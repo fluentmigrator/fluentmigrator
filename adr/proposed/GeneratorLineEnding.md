@@ -1,4 +1,4 @@
-# `GeneratorLineEnding`: the separator between a column's description lines
+# `GeneratorLineEnding`: the line ending of the text generators write
 
 ## Context
 
@@ -23,8 +23,22 @@ Windows, and `\n` when a Linux build agent ran it (#2477). #2479 makes it `\n` e
 it doesn't suit every team. A team that works on Windows and dumps catalog views to files wants `\r\n` there, the
 same line ending as the rest of its files.
 
-So the separator should be a setting. It must not depend on the machine that runs the migration, and the SDK should
-expose it.
+The separator alone isn't the whole problem:
+
+- **The text of a description has line breaks too.** A team that loads descriptions in a loop from CSV rows gets
+  whatever line breaks the file has inside its quoted fields. Excel writes CRLF, and under `core.autocrlf` git
+  rewrites the line breaks inside quoted fields on checkout, because it converts the whole file. The same migration
+  then stores `\r\n` on a developer's machine and `\n` on a Linux agent: #2477 again, through the data. Converting
+  only the separator would store a comment with mixed endings, which nobody asks for.
+- **More text FluentMigrator declares is on the way.** The SDK already models views, procedures, functions,
+  triggers and types under `Schema/`, and a top-level `Define` syntax (in the direction of #2410) would declare
+  definitions much as dbt does. A team that dumps `INFORMATION_SCHEMA.ROUTINES` wants one line ending in that file,
+  whether a line came from a comment or a procedure.
+- **Some line breaks are data, and must not change.** A team seeds a column with `\n` because the application that
+  reads it expects `\n`. No setting should be able to turn that into `\r\n`.
+
+So the line ending should be a setting, it must not depend on the machine that runs the migration, the SDK should
+expose it, and it must leave data alone.
 
 ## Decision
 
@@ -47,7 +61,38 @@ FluentMigrator wrote. The names are the abbreviations Unicode and the
 [Wikipedia article on newlines](https://en.wikipedia.org/wiki/Newline) use. Names are matched in any case and
 written in their canonical spelling, as the SDK already does for `Execution` (`FMSDK104`).
 
-### 2. The SDK property, `GeneratorLineEnding`, defaults to `Platform`
+### 2. It covers the text generators produce, and nothing the processor sends
+
+The setting is named for the component whose output it covers. That's a boundary the code already has: generators
+turn expressions into SQL text, and the processor runs it. Some text never passes through a generator:
+
+- `Execute.Sql(...)` calls `processor.Execute` directly (`ExecuteSqlStatementExpression`).
+- So do scripts, `Execute.Script` and `Execute.EmbeddedScript` (`ExecuteSqlScriptExpressionBase`), including the
+  SDK's `Migrations/Scripts/**/*.sql`.
+- The processor's own queries, such as `TableExists` and `SchemaExists`.
+
+That's SQL the author wrote, and FluentMigrator sends it as written. The setting can't reach it, so it doesn't need
+a rule to exclude it.
+
+### 3. Inside generator output, line breaks the generator writes are converted, and data is not
+
+| | Converted? |
+|---|---|
+| Line breaks the generator writes itself: between statements, between the lines of a batch, between descriptions | Yes |
+| The text of a description: table, column and additional descriptions | Yes |
+| Values from data expressions: `Insert.IntoTable(...).Row(...)`, `Update.Table(...).Set(...).Where(...)`, `Delete.FromTable(...).Row(...)` | Never |
+| Default values: `WithDefaultValue(...)` | Never |
+
+"Converted" means every line break of the six in §1, with CRLF as one, becomes the setting's line break. VT, FF and
+RS aren't line breaks to .NET, so they're left as they are.
+
+Descriptions are converted although SQL writes them as string literals (`COMMENT ON COLUMN ... IS '...'`,
+`sp_addextendedproperty`). They document the schema, and they're dumped with the definitions, which is the case that
+started this. Data values aren't converted because the value is what's stored, and something else reads it. A
+changed value in a `Where` or a `Delete` row would also match different rows. A default value becomes row data the first time a row
+takes it.
+
+### 4. The SDK property, `GeneratorLineEnding`, defaults to `Platform`
 
 ```xml
 <PropertyGroup>
@@ -82,15 +127,15 @@ other, so its two builds store different comments. That is what the two target f
 keeps a lock file, `FMSDK005` reports it, because two different manifests have no single lock. Setting a name makes
 them agree.
 
-### 3. Two warnings for a value that isn't a name
+### 5. Two warnings for a value that isn't a name
 
 Both are SDK warnings in the `FMSDK1xx` range, so `TreatSourceModelWarningsAsErrors` promotes them and `NoWarn`
 hides them, like the others. They're the next free codes on `main` today, and they'll be renumbered if another change
 takes them first.
 
-- **`FMSDK107`: the value is a separator written as characters, not by its name.** That covers `\r\n` typed as a
+- **`FMSDK107`: the value is a line break written as characters, not by its name.** That covers `\r\n` typed as a
   C# escape, `%0D%0A` (MSBuild's escape), `&#13;&#10;` (XML's), `U+2028`, or the characters themselves. The intent
-  is clear, so the build uses that separator, and the message gives the name to write instead, for example: "Use
+  is clear, so the build uses that line break, and the message gives the name to write instead, for example: "Use
   `CRLF`, not `\r\n`."
 - **`FMSDK108`: the value is none of the six names.** Examples are `VT`, `FF`, `RS`, `LFCR`, `NewLine` and
   `Environment.NewLine`. The build uses the default, `Platform`, and the message lists the six names. For `NewLine`
@@ -98,7 +143,7 @@ takes them first.
 
 An empty value is the default, with no warning.
 
-### 4. At run time, `GeneratorOptions.GeneratorLineEnding`, default `LF`
+### 6. At run time, `GeneratorOptions.GeneratorLineEnding`, default `LF`
 
 The runner gets the setting from `GeneratorOptions`, which every generator already receives as
 `IOptions<GeneratorOptions>`. Its type is an enum of the six names, so configuration such as
@@ -108,23 +153,57 @@ The run-time setting has no `Platform`. A runner on its own knows only the machi
 is `Environment.NewLine` again. Without the SDK, the default is `LF`, so a migration stores the same comment
 wherever it runs. With the SDK, the module's resolved name is passed in, as Implementation describes.
 
-### 5. Every generator that joins description lines uses it
+### 7. Every generator uses it
 
-`GenericDescriptionGenerator`, `MySqlColumn` and `SnowflakeColumn` all take the separator from the setting, so no
-database is left on `Environment.NewLine`. Snowflake matters most here: #2472 added `SnowflakeColumn.Describe` after
-#2477 was written, and the generator contract snapshots normalize `\r\n` to `\n`, so only a test that checks for
-the separator exactly would notice if it were left behind.
+`GenericDescriptionGenerator`, `MySqlColumn` and `SnowflakeColumn` take the line ending from the setting for the
+separator and for the text of each description, so no database is left on `Environment.NewLine`. Snowflake matters
+most here: #2472 added `SnowflakeColumn.Describe` after #2477 was written, and the generator contract snapshots
+normalize `\r\n` to `\n`, so only a test that checks the characters exactly would notice if it were left behind.
 
-SQL Server's `Alter.Column` path in `SqlServer2005DescriptionGenerator` joins whole *statements* with
-`Environment.NewLine`. That's whitespace between statements, not text in a comment, so this setting doesn't cover
-it.
+Line breaks between statements, and between the lines of a batch, are generator output too.
+`SqlServer2005DescriptionGenerator` joins its `Alter.Column` statements with `Environment.NewLine`, and the SQL Server
+2000 and 2005 generators build the batch that drops a default constraint line by line with it. They use the setting
+instead. Nothing is stored there, but a script written in preview or to a file then has the same line endings on
+every machine.
+
+### 8. Definitions read the same setting, when a generator renders them
+
+The SDK sends `Schema/` objects as their files are written today. When they, or a `Define` syntax, render through a
+generator, they read `GeneratorLineEnding`. There's one setting, not one for descriptions and one for definitions,
+because the case behind it is one dump of the catalog.
+
+The rule for the *body* of a definition is left to the ADR that introduces `Define`, because it needs a parser:
+
+- **A routine body can contain data.** A line break inside one of its string literals is part of a value, like the
+  data in §3. But git already rewrites those line breaks in a `.sql` file under `core.autocrlf` or `eol=crlf`.
+- **"Convert everything except string literals" is wrong.** A PostgreSQL function body *is* a dollar-quoted string,
+  so a lexer that skips literals skips the whole body. The rule has to know which string is the body. The schema
+  translation #2410 asks for, and the dependency extraction in
+  [`SourceControlledDatabaseModel.md`](SourceControlledDatabaseModel.md), need that parser anyway.
+- **Only some databases keep the text as sent.** SQL Server's `sys.sql_modules` and PostgreSQL's function bodies
+  do. PostgreSQL views don't: `pg_get_viewdef` rebuilds their text. So drift detection against a live database
+  can't compare definitions byte for byte.
+- **Extraction writes with the same setting.** When definitions are written out from a database, as #2410 proposes,
+  they use `GeneratorLineEnding`, so extracting, deploying and extracting again gives the same files.
+- **Checksums should normalize all six line breaks.** The SDK replaces CRLF with LF before hashing a source file. A
+  file saved with `CR` or `NEL` line endings should hash the same as the file saved with `LF`.
+
+### 9. CSV data files: a separate warning, `FMSDK109`
+
+Data is never converted (§3), so data that comes from a file is only as deterministic as the file's bytes. CSV seeds
+and migration data are exactly the files git converts. `FMSDK109`, described in
+[`SourceControlledDatabaseModel.md`](SourceControlledDatabaseModel.md#csv-data-files-and-git-line-ending-conversion),
+warns when git would convert them, and recommends `*.csv -text`. It's a source model warning and doesn't depend on
+this setting, so it can be implemented first.
 
 ## Implementation
 
 - **Runtime.**
   - Add `GeneratorLineEnding` to `GeneratorOptions`, defaulting to `LF`.
-  - Each generator constructor already receives the options. It passes the separator to its description generator,
-    and to `MySqlColumn` and `SnowflakeColumn`.
+  - Each generator constructor already receives the options. It passes the line ending to its description
+    generator, and to `MySqlColumn` and `SnowflakeColumn`.
+  - Description text is converted where the description is quoted, before escaping, with one helper shared by every
+    generator. Data values and default values take a different path and never call it.
   - The existing public constructors keep working, with `LF`.
   - #2479's constant becomes the default value.
 - **SDK.**
@@ -135,6 +214,8 @@ it.
 - **Tests.**
   - For each of the five places, a test checks the exact characters, for each name, without normalizing line
     endings.
+  - A description whose text has CRLF, LF and NEL line breaks is stored with one line ending.
+  - `Insert`, `Update`, `Delete` and `WithDefaultValue` values with line breaks are sent unchanged under every name.
   - SDK tests cover:
     - `Platform` with a `win` RID, with a non-Windows RID, with `net10.0-windows`, and portable;
     - each form `FMSDK107` accepts;
@@ -150,10 +231,34 @@ nothing in the migrations shows why. That's #2477. `Platform` gives the per-plat
 **`Platform` resolved from the build machine's OS.** Rejected for the same reason, one step earlier: a portable
 module would produce a different manifest, and different stored comments, depending on who built it.
 
+**Converting only the separator between descriptions.** Rejected. A team loads descriptions from a CSV that git
+checks out with CRLF on Windows. With `CRLF` set, the comment is consistent there, but on a Linux agent its
+separators are `\r\n` and its text is `\n`. Converting the text too gives one line ending on every machine.
+
+**One setting for all SQL.** Rejected. `Execute.Sql("INSERT INTO Notes VALUES ('line 1⏎line 2')")`, where ⏎ is a
+line break in the string, would store a different value than the author wrote. FluentMigrator can't tell the line breaks in a statement from the ones in its
+literals without a parser for each dialect, and the author already chose the characters.
+
+**`SqlCodeLineEnding` and `SqlDataLineEnding`.** Rejected. Code and data is the right distinction, but:
+
+- A data setting is only safe when it does nothing. A team seeds `\n` because the application that reads it
+  expects `\n`, and `SqlDataLineEnding=CRLF`, set for the catalog dump, changes those rows. A setting with one safe
+  value is a rule, and §3 states it.
+- By SQL's syntax a description is data, a string literal, yet it belongs with the definitions.
+- `Execute.Sql("CREATE PROCEDURE ...")` is code by syntax. A setting named for SQL code promises to convert it, and
+  that needs the parser §8 defers.
+
+**A name for what it covers, such as `DescriptionLineSeparator` or `DefinitionLineEnding`.** Rejected. Either name
+has to list what it covers and what it doesn't, and the list changes as definitions arrive. `GeneratorLineEnding`
+names the boundary the code has, and §3 states the one rule inside it.
+
+**Separate settings for descriptions and definitions.** Rejected. A team sets `CRLF` for routines, forgets
+descriptions, and gets mixed endings in one dump. A setting per kind can be added if someone needs one.
+
 **A member of `IConventionSet`.** Rejected for two reasons:
 - Adding a member to the interface breaks every custom convention set: `net48` and `netstandard2.0` have no default
   interface members. `Conventions.md` (#2461) keeps `IConventionSet` whole for the same reason.
-- Conventions rewrite expressions before generation, and the separator is applied inside the generators.
+- Conventions rewrite expressions before generation, and the line ending is applied inside the generators.
 `GeneratorOptions` already reaches every generator, and adding a property to it breaks nothing.
 
 **Characters as the value, not names.** Rejected. Characters are hard to write and hard to see:
@@ -179,23 +284,23 @@ Framework. The six names are written out instead, and they're the same set.
 
 ## Not in scope
 
-- **The line endings of SQL objects.** A view or procedure is sent as its `.sql` file is written, so
-  `INFORMATION_SCHEMA.ROUTINES` and the other catalog views show the file's line endings. The SDK normalizes them only
-  to compute checksums. A team that wants `\r\n` there on every machine sets `*.sql text eol=crlf` in
-  `.gitattributes`. Rewriting SQL object text would be a separate decision, because it would interact with
-  checksums and `onChange`.
+- **SQL the processor sends.** `Execute.Sql`, scripts and the processor's own queries are sent as written (§2).
+- **Replacing processor existence checks with `IfNotExists` on generator expressions.** It doesn't affect this
+  decision, because existence queries store nothing. It's a separate question, and a narrower one than it looks:
+  `if (!Schema.Table("Users").Column("Email").Exists()) { ... }` guards several expressions, which a per-statement
+  `IF NOT EXISTS` can't, and MySQL's `ADD COLUMN` and Oracle before 23ai have no `IF NOT EXISTS`.
 - **Comments already in the database.** Changing the setting changes what's written from then on. Nothing rewrites
   stored comments.
-- **Line breaks inside a description.** A multi-line description is the author's text, with the line endings of the
-  `.cs` file it came from. Only the separator FluentMigrator adds between descriptions is covered.
 
 ## Related
 
-- #2477: the bug, and #2479: the fix that makes `\n` the default for code that doesn't use the SDK.
+- #2477: the bug, and #2479: the fix that makes `\n` the default for code that doesn't use the SDK, and names this
+  setting.
+- #2410: schema extraction and translation, the direction `Define` takes.
 - `Conventions.md`, proposed in #2461 and not merged yet: settings from the project file, and the module factory that carries
   them to the runner.
 - [`SourceControlledDatabaseModel.md`](SourceControlledDatabaseModel.md): the SDK, its manifest and contract
-  properties.
+  properties, the `Schema/` objects, and `FMSDK109`.
 
 ## Status
 
