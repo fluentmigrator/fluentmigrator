@@ -740,6 +740,73 @@ emit a digest over the *extracted rows* — member name, value, `[Display]` text
 which the manifest records in place of the source checksum. This is also what
 makes the enum case genuinely incremental rather than approximately so.
 
+### CSV data files and git line-ending conversion
+
+A CSV seed or migration data file holds row values, and FluentMigrator never
+converts line breaks in data ([`GeneratorLineEnding.md`](GeneratorLineEnding.md),
+§3). So a value is only as deterministic as the file's bytes, and git changes
+those bytes. With `text` or `text=auto` in `.gitattributes`, or with no
+attribute and `core.autocrlf=true`, which Git for Windows sets when it installs,
+git rewrites every line break in the file on checkout, including the ones inside
+quoted fields. A multi-line value then stores `\r\n` from a Windows checkout and
+`\n` from a Linux one.
+
+**The checksum doesn't catch it.** The manifest hashes a file after replacing
+CRLF with LF, so both checkouts get the same checksum, agree that an `onChange`
+seed hasn't changed, and store different values. That normalization is right for
+SQL objects and wrong for the values in a CSV. For the same reason, the digest
+over extracted rows (above) keeps the line breaks inside values as they are.
+
+**`FMSDK109` warns when git would convert a CSV the SDK loads as data.**
+
+- **Which files:** the CSV items of the data and seed pivots
+  (`Migrations/Data/**/*.csv`, `Seed/**/*.csv`), not every CSV in the
+  repository.
+- **How:** one `git check-attr text eol --stdin` call with all their paths. Git
+  resolves its own precedence: per-directory `.gitattributes`,
+  `.git/info/attributes`, `core.attributesFile` and macros such as `binary`.
+- **When:** a file's `text` is `set`, `auto` or `unspecified`, and its `eol` is
+  `unspecified`. An unspecified `text` warns whatever this machine's
+  `core.autocrlf` is, because the conversion depends on every contributor's
+  setting. A Linux CI agent has to warn too, or only Windows developers would
+  see it.
+- **Silent:** `-text` (or `binary`) keeps the committed bytes, and `eol=lf` or
+  `eol=crlf` gives every checkout the same bytes. The message still recommends
+  `-text`, because `eol` turns CRLF inside quoted fields into LF when the file
+  is committed.
+- **The message** is one warning per project, with the number of files and the
+  first few paths, and the line to add:
+
+  ```
+  *.csv -text
+  ```
+
+  It also says that a file already checked out keeps its old bytes until it's
+  checked out again, so `git status` may show it as modified on Windows.
+- **Skipped**, without a message, when no `.git` directory or file (a worktree
+  or a submodule) is above the project, or `git` isn't on the `PATH`. Unlike
+  `FMSDK105`, which reports a failed `git status` because the user turned that
+  check on, this check is on by default, and a build without git, such as a
+  container build that excludes `.git`, isn't a mistake.
+- **Replaceable,** like provenance: the git check is one target in
+  `CheckSourceModelLineEndingsDependsOn`, so another VCS can replace it.
+
+It's an `FMSDK1xx` warning, so `TreatSourceModelWarningsAsErrors` promotes it,
+and `NoWarn` hides it. `SourceModelCheckLineEndings=false` skips the `git` call
+as well.
+
+Alternatives considered:
+
+- **Reading `.gitattributes` in the task.** Rejected. It misses the most common
+  case, a repository with no `.gitattributes` and a Windows contributor with
+  `core.autocrlf=true`. It would also have to reimplement git's precedence across
+  four sources, and macros.
+- **Normalizing line endings in the generated seed, or in the digest.**
+  Rejected. The stored values would still differ between checkouts, and the
+  checksum would hide it.
+- **Every `*.csv` in the repository.** Rejected. A CSV the SDK doesn't load
+  isn't its business, and a warning about one would be noise.
+
 ## Lock file
 
 The manifest plays the `project.deps.json` role: a build output describing what
