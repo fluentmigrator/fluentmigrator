@@ -1,4 +1,4 @@
-# The separator between a column's description lines
+# `GeneratorLineEnding`: the separator between a column's description lines
 
 ## Context
 
@@ -47,11 +47,11 @@ FluentMigrator wrote. The names are the abbreviations Unicode and the
 [Wikipedia article on newlines](https://en.wikipedia.org/wiki/Newline) use. Names are matched in any case and
 written in their canonical spelling, as the SDK already does for `Execution` (`FMSDK104`).
 
-### 2. The SDK property, `DescriptionLineSeparator`, defaults to `Platform`
+### 2. The SDK property, `GeneratorLineEnding`, defaults to `Platform`
 
 ```xml
 <PropertyGroup>
-  <DescriptionLineSeparator>CRLF</DescriptionLineSeparator>
+  <GeneratorLineEnding>CRLF</GeneratorLineEnding>
 </PropertyGroup>
 ```
 
@@ -70,10 +70,10 @@ portable module sets `CRLF`.
 
 The resolved name, never `Platform`, is what the rest of the pipeline sees:
 
-- **The manifest records it,** as `descriptionLineSeparator`. The lock file and provenance then show the module's
+- **The manifest records it,** as `generatorLineEnding`. The lock file and provenance then show the module's
   choice, and a change to it shows in review.
 - **It's a contract property.** It's added to `$(SourceModelContractProperties)`, like `DefaultSchema`, so a
-  `-p:DescriptionLineSeparator=...` that reaches a module through its references warns (`FMSDK106`).
+  `-p:GeneratorLineEnding=...` that reaches a module through its references warns (`FMSDK106`).
 - **It's compiler-visible,** like `DefaultSchema`. The generated module code passes it to the runner (see
   Implementation).
 
@@ -98,11 +98,11 @@ takes them first.
 
 An empty value is the default, with no warning.
 
-### 4. At run time, `GeneratorOptions.DescriptionLineSeparator`, default `LF`
+### 4. At run time, `GeneratorOptions.GeneratorLineEnding`, default `LF`
 
 The runner gets the setting from `GeneratorOptions`, which every generator already receives as
 `IOptions<GeneratorOptions>`. Its type is an enum of the six names, so configuration such as
-`"DescriptionLineSeparator": "CRLF"` binds by name, and an unknown name fails when the options are bound.
+`"GeneratorLineEnding": "CRLF"` binds by name, and an unknown name fails when the options are bound.
 
 The run-time setting has no `Platform`. A runner on its own knows only the machine it runs on, and choosing by that
 is `Environment.NewLine` again. Without the SDK, the default is `LF`, so a migration stores the same comment
@@ -122,16 +122,16 @@ it.
 ## Implementation
 
 - **Runtime.**
-  - Add `DescriptionLineSeparator` to `GeneratorOptions`, defaulting to `LF`.
+  - Add `GeneratorLineEnding` to `GeneratorOptions`, defaulting to `LF`.
   - Each generator constructor already receives the options. It passes the separator to its description generator,
     and to `MySqlColumn` and `SnowflakeColumn`.
   - The existing public constructors keep working, with `LF`.
   - #2479's constant becomes the default value.
 - **SDK.**
   - A target resolves `Platform` before the manifest is built, and validates the value (`FMSDK107`, `FMSDK108`).
-  - It writes the resolved name to the manifest and to `build_property.DescriptionLineSeparator`.
+  - It writes the resolved name to the manifest and to `build_property.GeneratorLineEnding`.
 - **Generated code.** The module factory that `Conventions.md` (#2461, not merged yet) proposes for `$(DefaultSchema)`
-  also sets `GeneratorOptions.DescriptionLineSeparator`, so the runner and the manifest use one value.
+  also sets `GeneratorOptions.GeneratorLineEnding`, so the runner and the manifest use one value.
 - **Tests.**
   - For each of the five places, a test checks the exact characters, for each name, without normalizing line
     endings.
