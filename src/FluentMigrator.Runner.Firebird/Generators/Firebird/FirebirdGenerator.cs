@@ -448,13 +448,13 @@ namespace FluentMigrator.Runner.Generators.Firebird
         public virtual string GenerateSetNull3(string tableName, ColumnDefinition column)
         {
             Truncator.Truncate(column);
-            var dropSet = !column.IsNullable.HasValue ? "DROP" : "SET";
-            var nullable = column.IsNullable.GetValueOrDefault() ? "NULL" : "NOT NULL";
+            // Firebird 3+ has only SET NOT NULL and DROP NOT NULL; there is no SET NULL.
+            var dropSet = column.IsNullable == false ? "SET" : "DROP";
             return FormatStatement(AlterColumnSetNullable3,
                 Quoter.QuoteTableName(tableName),
                 Quoter.QuoteColumnName(column.Name),
                 dropSet,
-                nullable
+                "NOT NULL"
             );
         }
 
