@@ -342,7 +342,12 @@ namespace FluentMigrator.Runner.Generators.DB2
             try
             {
                 // throws an exception of an attempt is made to alter an identity column, as it is not supported by most version of DB2.
-                return FormatStatement("ALTER TABLE {0} {1}", Quoter.QuoteTableName(expression.TableName, expression.SchemaName), ((Db2Column)Column).GenerateAlterClause(expression.Column));
+                // Db2 changes the type and the nullability with separate ALTER COLUMN clauses, and a statement can name
+                // a column in one of them only, so they are two statements.
+                var table = Quoter.QuoteTableName(expression.TableName, expression.SchemaName);
+                var column = (Db2Column)Column;
+                return FormatStatement("ALTER TABLE {0} {1}", table, column.GenerateAlterClause(expression.Column))
+                    + FormatStatement("ALTER TABLE {0} {1}", table, column.GenerateAlterNullableClause(expression.Column));
             }
             catch (NotSupportedException e)
             {

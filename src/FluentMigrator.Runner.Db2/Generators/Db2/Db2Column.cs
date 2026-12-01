@@ -40,9 +40,13 @@ namespace FluentMigrator.Runner.Generators.DB2
         {
             _writeUnicodeCcsid = writeUnicodeCcsid;
             ClauseOrder = new List<Func<ColumnDefinition, string>> { FormatString, FormatType, FormatCCSID, FormatExpression, FormatNullable, FormatDefaultValue, FormatIdentity };
-            AlterClauseOrder = new List<Func<ColumnDefinition, string>> { FormatType, FormatCCSID, FormatExpression, FormatNullable, FormatDefaultValue, FormatIdentity };
+            AlterClauseOrder = new List<Func<ColumnDefinition, string>> { FormatType, FormatCCSID, FormatExpression, FormatDefaultValue, FormatIdentity };
         }
 
+        /// <summary>
+        /// The clauses of the <c>SET DATA TYPE</c> change. Nullability is not among them: Db2 changes it with its own
+        /// <c>ALTER COLUMN</c> clause, see <see cref="GenerateAlterNullableClause"/>.
+        /// </summary>
         public List<Func<ColumnDefinition, string>> AlterClauseOrder
         {
             get; set;
@@ -79,6 +83,19 @@ namespace FluentMigrator.Runner.Generators.DB2
                 "ALTER COLUMN {0} SET DATA TYPE {1}",
                 Quoter.QuoteColumnName(column.Name),
                 alterClauses);
+        }
+
+        /// <summary>
+        /// The clause that sets the column's nullability: Db2 rejects <c>NOT NULL</c> inside <c>SET DATA TYPE</c>
+        /// (SQL0104N), and a column can be named in one <c>ALTER COLUMN</c> clause of a statement only (SQL0612N), so
+        /// the caller writes it as a statement of its own.
+        /// </summary>
+        public string GenerateAlterNullableClause(ColumnDefinition column)
+        {
+            return string.Format(
+                "ALTER COLUMN {0} {1}",
+                Quoter.QuoteColumnName(column.Name),
+                column.IsNullable == true ? "DROP NOT NULL" : "SET NOT NULL");
         }
 
         protected virtual string FormatCCSID(ColumnDefinition column)
