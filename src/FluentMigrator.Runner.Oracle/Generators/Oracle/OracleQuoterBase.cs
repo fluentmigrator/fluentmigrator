@@ -36,9 +36,11 @@ namespace FluentMigrator.Runner.Generators.Oracle
     {
 
         /// <summary>
-        /// The maximum chunk length for Oracle string literals.
+        /// The maximum chunk length for Oracle string literals, in bytes.
         /// </summary>
         /// <remarks>
+        /// Oracle limits a string literal to 4000 bytes, not 4000 characters, so a chunk is measured in
+        /// UTF-8 bytes, where a character takes up to four.
         /// See http://www.dba-oracle.com/t_ora_01704_string_literal_too_long.htm
         /// </remarks>
         public const int MaxChunkLength = 3900;
@@ -51,8 +53,12 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// <summary>
         /// Splits a string into chunks of the specified maximum length, considering escape characters.
         /// </summary>
+        /// <remarks>
+        /// The length of a chunk is its length in UTF-8 bytes, with one more byte for every escape character.
+        /// A chunk never ends inside a text element, so surrogate pairs and combining sequences stay together.
+        /// </remarks>
         /// <param name="str">The string to split.</param>
-        /// <param name="maxChunkLength">The maximum chunk length.</param>
+        /// <param name="maxChunkLength">The maximum chunk length, in bytes.</param>
         /// <returns>An enumerable of string chunks.</returns>
         public static IEnumerable<string> SplitBy(string str, int maxChunkLength)
         {
@@ -63,22 +69,57 @@ namespace FluentMigrator.Runner.Generators.Oracle
             if (maxChunkLength < 2)
                 throw new ArgumentException($"'{nameof(maxChunkLength)}' must be greater than 1.");
 
+            return SplitByTextElements(str, maxChunkLength);
+        }
+
+        private static IEnumerable<string> SplitByTextElements(string str, int maxChunkLength)
+        {
             var chunk = new StringBuilder();
             var chunkLength = 0;
 
-            foreach (var ch in str)
+            var textElements = StringInfo.GetTextElementEnumerator(str);
+            while (textElements.MoveNext())
             {
-                // Every escape character will give us two characters in the final query
-                chunkLength += EscapeCharacters.Contains(ch) ? 2 : 1;
-                if (chunkLength > maxChunkLength)
+                var textElement = textElements.GetTextElement();
+                var textElementLength = GetLiteralLength(textElement);
+
+                if (chunk.Length > 0 && chunkLength + textElementLength > maxChunkLength)
                 {
                     yield return chunk.ToString();
                     chunk.Clear();
                     chunkLength = 0;
                 }
-                chunk.Append(ch);
+
+                chunk.Append(textElement);
+                chunkLength += textElementLength;
             }
+
             yield return chunk.ToString();
+        }
+
+        /// <summary>
+        /// Gets the length of a string in a literal, in UTF-8 bytes, with one more byte for every escape character.
+        /// </summary>
+        private static int GetLiteralLength(string value)
+        {
+            var length = Encoding.UTF8.GetByteCount(value);
+
+            foreach (var ch in value)
+            {
+                if (EscapeCharacters.Contains(ch))
+                    length++;
+            }
+
+            return length;
+        }
+
+        /// <summary>
+        /// Returns <c>true</c> when the value fits into one string literal.
+        /// </summary>
+        private static bool FitsInOneLiteral(string value)
+        {
+            // No character takes more than four bytes, escapes included, so a short string needs no byte count.
+            return value.Length * 4 <= MaxChunkLength || GetLiteralLength(value) <= MaxChunkLength;
         }
 
         /// <inheritdoc />
@@ -149,7 +190,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// <returns>The formatted string.</returns>
         private static string FormatString(string value, string oracleFunction, Func<string, string> formatter)
         {
-            if (value.Length < MaxChunkLength)
+            if (FitsInOneLiteral(value))
             {
                 return formatter(value);
             }
@@ -163,7 +204,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// <inheritdoc />
         public override string FormatAnsiString(string value)
         {
-            if (value.Length < MaxChunkLength)
+            if (FitsInOneLiteral(value))
             {
                 return base.FormatAnsiString(value);
             }
@@ -174,7 +215,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// <inheritdoc />
         public override string FormatNationalString(string value)
         {
-            if (value.Length < MaxChunkLength)
+            if (FitsInOneLiteral(value))
             {
                 return base.FormatAnsiString(value);
             }
