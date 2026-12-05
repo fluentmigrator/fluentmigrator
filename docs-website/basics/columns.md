@@ -234,7 +234,7 @@ Column descriptions are supported by different databases with varying storage me
 | Firebird, Db2 | Not supported                                     | Descriptions are ignored                      |
 | SQLite        | Not supported                                     | Descriptions are ignored                      |
 
-A column's additional descriptions are stored with its description, in the same comment, one per line:
+A column's additional descriptions are stored with its description, in the same comment, one per line (`\n` on every OS):
 `Description:<description>`, then `<name>:<value>` for each. On SQL Server, `Alter.Column(...)` and
 `Alter.Table(...).AlterColumn(...)` instead store each one as an extended property of its own, `MS_<name>`.
 
