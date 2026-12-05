@@ -160,6 +160,19 @@ namespace FluentMigrator.Tests.Unit.Generators.Snowflake
         }
 
         [Test]
+        public void CreateColumnWithAdditionalDescriptionsJoinsTheLinesWithLf()
+        {
+            var expression = GeneratorTestHelper.GetCreateColumnExpressionWithDescriptionWithAdditionalDescriptions();
+            var result = Generator.Generate(expression);
+            result.ShouldBe(
+                @"ALTER TABLE ""PUBLIC"".""TestTable1"" ADD COLUMN ""TestColumn1"" VARCHAR(5) NOT NULL;"
+              + @"ALTER TABLE ""PUBLIC"".""TestTable1"" ALTER COLUMN ""TestColumn1"" COMMENT 'Description:TestColumn1Description"
+              + "\n"
+              + @"AdditionalColumnDescriptionKey1:AdditionalColumnDescriptionValue1';",
+                _quotingEnabled);
+        }
+
+        [Test]
         public void CreateColumnIfExistsCommentsOnlyWhenTheTableExists()
         {
             var expression = GeneratorTestHelper.GetCreateColumnExpressionWithDescription();
