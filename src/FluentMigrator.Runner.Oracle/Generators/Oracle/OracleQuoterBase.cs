@@ -74,27 +74,44 @@ namespace FluentMigrator.Runner.Generators.Oracle
 
         private static IEnumerable<string> SplitByTextElements(string str, int maxChunkLength)
         {
-            var chunk = new StringBuilder();
+            var elementStarts = StringInfo.ParseCombiningCharacters(str);
+            var chars = str.ToCharArray();
+            var chunkStart = 0;
             var chunkLength = 0;
 
-            var textElements = StringInfo.GetTextElementEnumerator(str);
-            while (textElements.MoveNext())
+            for (var i = 0; i < elementStarts.Length; i++)
             {
-                var textElement = textElements.GetTextElement();
-                var textElementLength = GetLiteralLength(textElement);
+                var elementStart = elementStarts[i];
+                var elementEnd = i + 1 < elementStarts.Length ? elementStarts[i + 1] : str.Length;
+                var elementLength = GetLiteralLength(chars, elementStart, elementEnd - elementStart);
 
-                if (chunk.Length > 0 && chunkLength + textElementLength > maxChunkLength)
+                if (elementStart > chunkStart && chunkLength + elementLength > maxChunkLength)
                 {
-                    yield return chunk.ToString();
-                    chunk.Clear();
+                    yield return str.Substring(chunkStart, elementStart - chunkStart);
+                    chunkStart = elementStart;
                     chunkLength = 0;
                 }
 
-                chunk.Append(textElement);
-                chunkLength += textElementLength;
+                chunkLength += elementLength;
             }
 
-            yield return chunk.ToString();
+            yield return str.Substring(chunkStart);
+        }
+
+        /// <summary>
+        /// Gets the length of a slice in a literal, in UTF-8 bytes, with one more byte for every escape character.
+        /// </summary>
+        private static int GetLiteralLength(char[] chars, int start, int count)
+        {
+            var length = Encoding.UTF8.GetByteCount(chars, start, count);
+
+            for (var i = start; i < start + count; i++)
+            {
+                if (EscapeCharacters.Contains(chars[i]))
+                    length++;
+            }
+
+            return length;
         }
 
         /// <summary>
