@@ -47,7 +47,7 @@ ALTER TABLE FmDescAddColumn ADD COLUMN Name VARGRAPHIC(100) DEFAULT;
 Descriptions: NotWritten
 
 ```sql
-ALTER TABLE FmDescAlterTableColumn ALTER COLUMN Name SET DATA TYPE VARGRAPHIC(100) NOT NULL;
+ALTER TABLE FmDescAlterTableColumn ALTER COLUMN Name SET DATA TYPE VARGRAPHIC(100);ALTER TABLE FmDescAlterTableColumn ALTER COLUMN Name SET NOT NULL;
 ```
 
 ## AlterColumn: `Alter.Column(...).OnTable(...)`
@@ -55,7 +55,7 @@ ALTER TABLE FmDescAlterTableColumn ALTER COLUMN Name SET DATA TYPE VARGRAPHIC(10
 Descriptions: NotWritten
 
 ```sql
-ALTER TABLE FmDescAlterColumn ALTER COLUMN Name SET DATA TYPE VARGRAPHIC(100) NOT NULL;
+ALTER TABLE FmDescAlterColumn ALTER COLUMN Name SET DATA TYPE VARGRAPHIC(100);ALTER TABLE FmDescAlterColumn ALTER COLUMN Name SET NOT NULL;
 ```
 
 ## AlterTableWithDescription: `Alter.Table(...).WithDescription(...)`
