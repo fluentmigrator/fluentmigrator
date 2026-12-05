@@ -164,18 +164,73 @@ namespace FluentMigrator.Tests.Unit.Generators.Oracle
         }
 
         [Test]
-        public void ChunksDoNotSplitCombiningSequences()
+        public void ChunksDoNotSplitLoneSurrogates()
         {
-            var chunks = OracleQuoterBase.SplitBy("éé", 4).ToList();
+            // An unpaired surrogate is kept, and counted as U+FFFD (three bytes), as UTF-8 encodes it.
+            var chunks = OracleQuoterBase.SplitBy("a\uD83Db", 4).ToList();
 
-            chunks.ShouldBe(new[] { "é", "é" });
+            chunks.ShouldBe(new[] { "a\uD83D", "b" });
+        }
+
+        // A chunk ends between Unicode scalars, not between text elements (grapheme clusters). The chunks are joined
+        // with ||, so the stored value is the same wherever they end, but text elements depend on the runtime:
+        // .NET 5 and later follow UAX #29, where CRLF, a flag and an emoji ZWJ sequence are each one text element,
+        // and .NET Framework splits all three. Splitting at text elements wrote different SQL on each runtime for
+        // the same migration. The next four tests failed on .NET 8 when chunks followed text elements, and passed on
+        // .NET Framework.
+
+        [Test]
+        public void CrLfCanBeSplitAcrossChunks()
+        {
+            var chunks = OracleQuoterBase.SplitBy("a\r\n", 4).ToList();
+
+            chunks.ShouldBe(new[] { "a\r", "\n" });
         }
 
         [Test]
-        public void CombiningSequenceLongerThanAChunkIsSplitBetweenScalars()
+        public void FlagCanBeSplitAcrossChunks()
         {
-            // One text element of 4001 bytes: no chunk boundary falls between text elements.
-            var str = "a" + new string('́', 2000);
+            // U+1F1FA U+1F1F8, the US flag: two regional indicators, four bytes each.
+            var chunks = OracleQuoterBase.SplitBy("a\U0001F1FA\U0001F1F8", 8).ToList();
+
+            chunks.ShouldBe(new[] { "a\U0001F1FA", "\U0001F1F8" });
+        }
+
+        [Test]
+        public void EmojiZwjSequenceCanBeSplitAcrossChunks()
+        {
+            // U+1F469 ZWJ U+1F4BB, woman technologist: 4 + 3 + 4 bytes.
+            var chunks = OracleQuoterBase.SplitBy("a\U0001F469\u200D\U0001F4BB", 11).ToList();
+
+            chunks.ShouldBe(new[] { "a\U0001F469\u200D", "\U0001F4BB" });
+        }
+
+        [Test]
+        public void QuotedValueWithCrLfIsTheSameOnEveryRuntime()
+        {
+            // 3898 bytes, then CR (2 with its escape) fills the chunk, and LF starts the next one.
+            var value = new string('a', 3898) + "\r\n";
+
+            var quoted = _quoter.QuoteValue(value);
+
+            quoted.ShouldBe("TO_NCLOB('" + new string('a', 3898) + "\r') || TO_NCLOB('\n')");
+        }
+
+        [Test]
+        public void CombiningMarkCanStartAChunk()
+        {
+            // Text elements kept "e\u0301" whole and wrote ["ab", "e\u0301"] on every runtime.
+            var chunks = OracleQuoterBase.SplitBy("abe\u0301", 4).ToList();
+
+            chunks.ShouldBe(new[] { "abe", "\u0301" });
+        }
+
+        [Test]
+        public void CombiningSequenceLongerThanAChunkIsSplit()
+        {
+            // One text element of 4001 bytes. When chunks followed text elements it was written as one literal,
+            // longer than Oracle allows (ORA-01704).
+            var str = "a" + new string('\u0301', 2000);
 
             var chunks = OracleQuoterBase.SplitBy(str, OracleQuoterBase.MaxChunkLength).ToList();
 
@@ -185,9 +240,10 @@ namespace FluentMigrator.Tests.Unit.Generators.Oracle
         }
 
         [Test]
-        public void CombiningSequenceLongerThanAChunkKeepsSurrogatePairs()
+        public void CombiningMarksOutsideTheBmpKeepTheirSurrogatePairs()
         {
-            // U+1D167 is a combining mark outside the BMP: a surrogate pair of four UTF-8 bytes.
+            // U+1D167 is a combining mark outside the BMP: a surrogate pair of four UTF-8 bytes. When chunks
+            // followed text elements, "a" and the three marks were one text element, written as one 13-byte chunk.
             var mark = char.ConvertFromUtf32(0x1D167);
             var str = "a" + string.Concat(Enumerable.Repeat(mark, 3));
 

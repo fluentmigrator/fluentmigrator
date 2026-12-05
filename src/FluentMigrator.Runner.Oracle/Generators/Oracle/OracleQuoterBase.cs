@@ -54,9 +54,16 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// Splits a string into chunks of the specified maximum length, considering escape characters.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// The length of a chunk is its length in UTF-8 bytes, with one more byte for every escape character.
-        /// A chunk never ends inside a text element, so combining sequences stay together, unless the text element
-        /// alone is longer than a chunk: it is then split between its Unicode scalars. A surrogate pair is never split.
+        /// A chunk ends between two Unicode scalars, never inside a surrogate pair: half a pair in a literal is not
+        /// valid text, and would be stored as a replacement character.
+        /// </para>
+        /// <para>
+        /// A chunk can end inside a text element, such as a combining sequence, an emoji sequence or CRLF. The chunks
+        /// are joined with <c>||</c>, so the stored value is the same wherever they end. Text element boundaries also
+        /// depend on the runtime (.NET Framework and .NET 5+ segment text differently), and the generated SQL must not.
+        /// </para>
         /// </remarks>
         /// <param name="str">The string to split.</param>
         /// <param name="maxChunkLength">The maximum chunk length, in bytes.</param>
@@ -70,74 +77,43 @@ namespace FluentMigrator.Runner.Generators.Oracle
             if (maxChunkLength < 2)
                 throw new ArgumentException($"'{nameof(maxChunkLength)}' must be greater than 1.");
 
-            return SplitByTextElements(str, maxChunkLength);
+            return SplitByScalars(str, maxChunkLength);
         }
 
-        private static IEnumerable<string> SplitByTextElements(string str, int maxChunkLength)
+        private static IEnumerable<string> SplitByScalars(string str, int maxChunkLength)
         {
-            var chars = str.ToCharArray();
             var chunkStart = 0;
             var chunkLength = 0;
 
-            foreach (var (unitStart, unitLength) in GetSplitUnits(chars, StringInfo.ParseCombiningCharacters(str), maxChunkLength))
+            for (var i = 0; i < str.Length;)
             {
-                if (unitStart > chunkStart && chunkLength + unitLength > maxChunkLength)
+                var isSurrogatePair = char.IsSurrogatePair(str, i);
+                var scalarLength = isSurrogatePair ? 4 : GetLiteralLength(str[i]);
+
+                if (i > chunkStart && chunkLength + scalarLength > maxChunkLength)
                 {
-                    yield return str.Substring(chunkStart, unitStart - chunkStart);
-                    chunkStart = unitStart;
+                    yield return str.Substring(chunkStart, i - chunkStart);
+                    chunkStart = i;
                     chunkLength = 0;
                 }
 
-                chunkLength += unitLength;
+                chunkLength += scalarLength;
+                i += isSurrogatePair ? 2 : 1;
             }
 
             yield return str.Substring(chunkStart);
         }
 
         /// <summary>
-        /// Gets the units a chunk can end between, with their lengths in a literal: the text elements, except that
-        /// a text element longer than a chunk, such as a letter with thousands of combining marks, is split into
-        /// its Unicode scalars, so no chunk exceeds the limit. A surrogate pair is never split.
+        /// Gets the length of a character outside a surrogate pair in a literal, in UTF-8 bytes, with one more
+        /// byte for an escape character. A lone surrogate is encoded as U+FFFD, three bytes.
         /// </summary>
-        private static IEnumerable<(int Start, int Length)> GetSplitUnits(char[] chars, int[] elementStarts, int maxChunkLength)
+        private static int GetLiteralLength(char ch)
         {
-            for (var i = 0; i < elementStarts.Length; i++)
-            {
-                var elementStart = elementStarts[i];
-                var elementEnd = i + 1 < elementStarts.Length ? elementStarts[i + 1] : chars.Length;
-                var elementLength = GetLiteralLength(chars, elementStart, elementEnd - elementStart);
+            if (ch < 0x80)
+                return EscapeCharacters.Contains(ch) ? 2 : 1;
 
-                if (elementLength <= maxChunkLength)
-                {
-                    yield return (elementStart, elementLength);
-                    continue;
-                }
-
-                for (var scalarStart = elementStart; scalarStart < elementEnd;)
-                {
-                    var scalarCount = char.IsHighSurrogate(chars[scalarStart])
-                        && scalarStart + 1 < elementEnd
-                        && char.IsLowSurrogate(chars[scalarStart + 1]) ? 2 : 1;
-                    yield return (scalarStart, GetLiteralLength(chars, scalarStart, scalarCount));
-                    scalarStart += scalarCount;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Gets the length of a slice in a literal, in UTF-8 bytes, with one more byte for every escape character.
-        /// </summary>
-        private static int GetLiteralLength(char[] chars, int start, int count)
-        {
-            var length = Encoding.UTF8.GetByteCount(chars, start, count);
-
-            for (var i = start; i < start + count; i++)
-            {
-                if (EscapeCharacters.Contains(chars[i]))
-                    length++;
-            }
-
-            return length;
+            return ch < 0x800 ? 2 : 3;
         }
 
         /// <summary>
