@@ -166,6 +166,14 @@ Line breaks between statements, and between the lines of a batch, are generator 
 instead. Nothing is stored there, but a script written in preview or to a file then has the same line endings on
 every machine.
 
+Those structural line breaks take the setting only when it's `LF`, `CRLF` or `CR`. Under `NEL`, `LS` or `PS` they're
+`LF`, while descriptions still get the setting. A batch separator has to start a line, and only CR, LF and CRLF end
+one for the tools that split batches: FluentMigrator's batch parser reads lines with `TextReader.ReadLine`
+(`TextReaderSource`), and `GoSearcher` matches `GO` only as a whole line, as sqlcmd and SSMS do. With
+`ALTER TABLE ...;<LS>GO<LS>EXEC ...`, the `GO` sits in the middle of one line, so it reaches the server and fails.
+Teaching the batch parser the other three wouldn't help a script written to a file, because sqlcmd and SSMS would
+still read it as one line.
+
 ### 8. Definitions read the same setting, when a generator renders them
 
 The SDK sends `Schema/` objects as their files are written today. When they, or a `Define` syntax, render through a
@@ -185,8 +193,11 @@ The rule for the *body* of a definition is left to the ADR that introduces `Defi
   can't compare definitions byte for byte.
 - **Extraction writes with the same setting.** When definitions are written out from a database, as #2410 proposes,
   they use `GeneratorLineEnding`, so extracting, deploying and extracting again gives the same files.
-- **Checksums should normalize all six line breaks.** The SDK replaces CRLF with LF before hashing a source file. A
-  file saved with `CR` or `NEL` line endings should hash the same as the file saved with `LF`.
+- **Checksums keep normalizing only CRLF.** The SDK replaces CRLF with LF before hashing a source file, which matches
+  what git already does to the file under `core.autocrlf`, literals included. Normalizing the other line breaks
+  would hide changes to data. A function that returns `'a<U+0085>b'`, changed to return `'a<LF>b'`, returns a
+  different value but would hash the same, so an `onChange` definition wouldn't be redeployed. Normalizing more
+  waits for the parser above, which can tell a line break in the code from one inside a literal.
 
 ### 9. CSV data files: a separate warning, `FMSDK109`
 
@@ -216,6 +227,8 @@ this setting, so it can be implemented first.
     endings.
   - A description whose text has CRLF, LF and NEL line breaks is stored with one line ending.
   - `Insert`, `Update`, `Delete` and `WithDefaultValue` values with line breaks are sent unchanged under every name.
+  - Under every name, a SQL Server script with a default constraint and a description still splits into its batches
+    at `GO` (§7).
   - SDK tests cover:
     - `Platform` with a `win` RID, with a non-Windows RID, with `net10.0-windows`, and portable;
     - each form `FMSDK107` accepts;
