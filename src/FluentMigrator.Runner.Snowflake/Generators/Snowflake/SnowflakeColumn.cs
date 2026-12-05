@@ -14,7 +14,6 @@
 // limitations under the License.
 #endregion
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -69,7 +68,7 @@ namespace FluentMigrator.Runner.Generators.Snowflake
             }
 
             return string.Join(
-                Environment.NewLine,
+                "\n",
                 new[] { "Description:" + column.ColumnDescription }
                     .Concat(column.AdditionalColumnDescriptions.Select(description => description.Key + ":" + description.Value)));
         }
