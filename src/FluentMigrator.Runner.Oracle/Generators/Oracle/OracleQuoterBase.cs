@@ -55,7 +55,8 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// </summary>
         /// <remarks>
         /// The length of a chunk is its length in UTF-8 bytes, with one more byte for every escape character.
-        /// A chunk never ends inside a text element, so surrogate pairs and combining sequences stay together.
+        /// A chunk never ends inside a text element, so combining sequences stay together, unless the text element
+        /// alone is longer than a chunk: it is then split between its Unicode scalars. A surrogate pair is never split.
         /// </remarks>
         /// <param name="str">The string to split.</param>
         /// <param name="maxChunkLength">The maximum chunk length, in bytes.</param>
@@ -74,28 +75,53 @@ namespace FluentMigrator.Runner.Generators.Oracle
 
         private static IEnumerable<string> SplitByTextElements(string str, int maxChunkLength)
         {
-            var elementStarts = StringInfo.ParseCombiningCharacters(str);
             var chars = str.ToCharArray();
             var chunkStart = 0;
             var chunkLength = 0;
 
-            for (var i = 0; i < elementStarts.Length; i++)
+            foreach (var (unitStart, unitLength) in GetSplitUnits(chars, StringInfo.ParseCombiningCharacters(str), maxChunkLength))
             {
-                var elementStart = elementStarts[i];
-                var elementEnd = i + 1 < elementStarts.Length ? elementStarts[i + 1] : str.Length;
-                var elementLength = GetLiteralLength(chars, elementStart, elementEnd - elementStart);
-
-                if (elementStart > chunkStart && chunkLength + elementLength > maxChunkLength)
+                if (unitStart > chunkStart && chunkLength + unitLength > maxChunkLength)
                 {
-                    yield return str.Substring(chunkStart, elementStart - chunkStart);
-                    chunkStart = elementStart;
+                    yield return str.Substring(chunkStart, unitStart - chunkStart);
+                    chunkStart = unitStart;
                     chunkLength = 0;
                 }
 
-                chunkLength += elementLength;
+                chunkLength += unitLength;
             }
 
             yield return str.Substring(chunkStart);
+        }
+
+        /// <summary>
+        /// Gets the units a chunk can end between, with their lengths in a literal: the text elements, except that
+        /// a text element longer than a chunk, such as a letter with thousands of combining marks, is split into
+        /// its Unicode scalars, so no chunk exceeds the limit. A surrogate pair is never split.
+        /// </summary>
+        private static IEnumerable<(int Start, int Length)> GetSplitUnits(char[] chars, int[] elementStarts, int maxChunkLength)
+        {
+            for (var i = 0; i < elementStarts.Length; i++)
+            {
+                var elementStart = elementStarts[i];
+                var elementEnd = i + 1 < elementStarts.Length ? elementStarts[i + 1] : chars.Length;
+                var elementLength = GetLiteralLength(chars, elementStart, elementEnd - elementStart);
+
+                if (elementLength <= maxChunkLength)
+                {
+                    yield return (elementStart, elementLength);
+                    continue;
+                }
+
+                for (var scalarStart = elementStart; scalarStart < elementEnd;)
+                {
+                    var scalarCount = char.IsHighSurrogate(chars[scalarStart])
+                        && scalarStart + 1 < elementEnd
+                        && char.IsLowSurrogate(chars[scalarStart + 1]) ? 2 : 1;
+                    yield return (scalarStart, GetLiteralLength(chars, scalarStart, scalarCount));
+                    scalarStart += scalarCount;
+                }
+            }
         }
 
         /// <summary>

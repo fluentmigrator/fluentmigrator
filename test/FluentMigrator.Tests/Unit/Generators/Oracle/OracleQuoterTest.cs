@@ -162,5 +162,38 @@ namespace FluentMigrator.Tests.Unit.Generators.Oracle
 
             chunks.ShouldBe(new[] { "a🐈", "🐈b" });
         }
+
+        [Test]
+        public void ChunksDoNotSplitCombiningSequences()
+        {
+            var chunks = OracleQuoterBase.SplitBy("éé", 4).ToList();
+
+            chunks.ShouldBe(new[] { "é", "é" });
+        }
+
+        [Test]
+        public void CombiningSequenceLongerThanAChunkIsSplitBetweenScalars()
+        {
+            // One text element of 4001 bytes: no chunk boundary falls between text elements.
+            var str = "a" + new string('́', 2000);
+
+            var chunks = OracleQuoterBase.SplitBy(str, OracleQuoterBase.MaxChunkLength).ToList();
+
+            chunks.Count.ShouldBe(2);
+            chunks.ShouldAllBe(c => Encoding.UTF8.GetByteCount(c) <= OracleQuoterBase.MaxChunkLength);
+            string.Concat(chunks).ShouldBe(str);
+        }
+
+        [Test]
+        public void CombiningSequenceLongerThanAChunkKeepsSurrogatePairs()
+        {
+            // U+1D167 is a combining mark outside the BMP: a surrogate pair of four UTF-8 bytes.
+            var mark = char.ConvertFromUtf32(0x1D167);
+            var str = "a" + string.Concat(Enumerable.Repeat(mark, 3));
+
+            var chunks = OracleQuoterBase.SplitBy(str, 5).ToList();
+
+            chunks.ShouldBe(new[] { "a" + mark, mark, mark });
+        }
     }
 }
