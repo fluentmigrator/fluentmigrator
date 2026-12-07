@@ -53,7 +53,7 @@ namespace FluentMigrator.Runner.Generators.Hana
         public HanaGenerator(
             [NotNull] HanaQuoter quoter,
             [NotNull] IOptions<GeneratorOptions> generatorOptions)
-            : base(new HanaColumn(quoter), quoter, new HanaDescriptionGenerator(), generatorOptions)
+            : base(new HanaColumn(quoter), quoter, new HanaDescriptionGenerator(quoter), generatorOptions)
         {
         }
 
@@ -231,7 +231,7 @@ namespace FluentMigrator.Runner.Generators.Hana
         {
             return string.IsNullOrEmpty(sql)
                 ? string.Empty
-                : FormatStatement("BEGIN {0} END", sql);
+                : FormatStatement("DO BEGIN {0} END", sql);
         }
     }
 }
