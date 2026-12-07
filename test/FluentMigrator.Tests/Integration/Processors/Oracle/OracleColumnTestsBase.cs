@@ -139,6 +139,67 @@ namespace FluentMigrator.Tests.Integration.Processors.Oracle
             }
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void CanAlterColumnToTheNullabilityItAlreadyHas(bool nullable)
+        {
+            var columnDefinition = nullable ? "TestColumn1 NVARCHAR2(5) NULL" : "TestColumn1 NVARCHAR2(5) NOT NULL";
+            using (var table = new OracleTestTable("ALTER_NULLABILITY", Processor, null, "id int, " + columnDefinition))
+            {
+                var expression = GeneratorTestHelper.GetAlterColumnExpression();
+                expression.TableName = table.Name;
+                expression.Column.IsNullable = nullable;
+
+                Processor.Process(expression);
+
+                ReadColumnLengthAndNullable(table.Name, expression.Column.Name).ShouldBe((20, nullable ? "Y" : "N"));
+            }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void CanAlterColumnToAnotherNullability(bool nullable)
+        {
+            var columnDefinition = nullable ? "TestColumn1 NVARCHAR2(5) NOT NULL" : "TestColumn1 NVARCHAR2(5) NULL";
+            using (var table = new OracleTestTable("ALTER_NULLABILITY", Processor, null, "id int, " + columnDefinition))
+            {
+                var expression = GeneratorTestHelper.GetAlterColumnExpression();
+                expression.TableName = table.Name;
+                expression.Column.IsNullable = nullable;
+
+                Processor.Process(expression);
+
+                ReadColumnLengthAndNullable(table.Name, expression.Column.Name).ShouldBe((20, nullable ? "Y" : "N"));
+            }
+        }
+
+        [Test]
+        public void CanAlterColumnWithDescriptionToTheNullabilityItAlreadyHas()
+        {
+            using (var table = new OracleTestTable("COLUMN_DESCRIPTIONS", Processor, null, "id int, TestColumn1 NVARCHAR2(5) NOT NULL"))
+            {
+                var expression = GeneratorTestHelper.GetAlterColumnExpressionWithDescription();
+                expression.TableName = table.Name;
+                expression.Column.IsNullable = false;
+
+                Processor.Process(expression);
+
+                ReadColumnLengthAndNullable(table.Name, expression.Column.Name).ShouldBe((20, "N"));
+                ReadColumnComment(table.Name, expression.Column.Name).ShouldBe(GeneratorTestHelper.TestColumn1Description);
+            }
+        }
+
+        private (int, string) ReadColumnLengthAndNullable(string tableName, string columnName)
+        {
+            var row = Processor.Read(
+                    "SELECT CHAR_LENGTH, NULLABLE FROM USER_TAB_COLUMNS WHERE UPPER(TABLE_NAME) = UPPER('{0}') AND UPPER(COLUMN_NAME) = UPPER('{1}')",
+                    tableName,
+                    columnName)
+                .Tables[0].Rows[0];
+
+            return (Convert.ToInt32(row[0]), (string)row[1]);
+        }
+
         private object ReadColumnComment(string tableName, string columnName)
         {
             return Processor.Read(
