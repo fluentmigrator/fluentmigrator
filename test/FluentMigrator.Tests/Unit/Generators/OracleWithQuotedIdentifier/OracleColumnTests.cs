@@ -64,7 +64,18 @@ namespace FluentMigrator.Tests.Unit.Generators.OracleWithQuotedIdentifier
             expression.SchemaName = "TestSchema";
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE \"TestSchema\".\"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE IN (-1451, -1442) THEN EXECUTE IMMEDIATE 'ALTER TABLE \"TestSchema\".\"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
+            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE \"TestSchema\".\"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 THEN EXECUTE IMMEDIATE 'ALTER TABLE \"TestSchema\".\"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
+        }
+
+        [Test]
+        public void CanAlterColumnNullWithCustomSchema()
+        {
+            var expression = GeneratorTestHelper.GetAlterColumnExpression();
+            expression.SchemaName = "TestSchema";
+            expression.Column.IsNullable = true;
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE \"TestSchema\".\"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20) NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1451 THEN FOR not_nullable IN (SELECT 1 FROM ALL_TAB_COLUMNS WHERE OWNER = 'TestSchema' AND TABLE_NAME = 'TestTable1' AND COLUMN_NAME = 'TestColumn1' AND NULLABLE = 'N') LOOP RAISE; END LOOP; EXECUTE IMMEDIATE 'ALTER TABLE \"TestSchema\".\"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
         }
 
         [Test]
@@ -73,7 +84,7 @@ namespace FluentMigrator.Tests.Unit.Generators.OracleWithQuotedIdentifier
             var expression = GeneratorTestHelper.GetAlterColumnExpression();
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE \"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE IN (-1451, -1442) THEN EXECUTE IMMEDIATE 'ALTER TABLE \"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
+            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE \"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 THEN EXECUTE IMMEDIATE 'ALTER TABLE \"TestTable1\" MODIFY \"TestColumn1\" NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
         }
 
         [Test]

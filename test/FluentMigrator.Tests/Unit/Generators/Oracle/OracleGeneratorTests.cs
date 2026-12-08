@@ -58,7 +58,18 @@ namespace FluentMigrator.Tests.Unit.Generators.Oracle
             expression.Column.IsNullable = true;
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE IN (-1451, -1442) THEN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
+            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1451 THEN FOR not_nullable IN (SELECT 1 FROM ALL_TAB_COLUMNS WHERE OWNER = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND TABLE_NAME = 'TESTTABLE1' AND COLUMN_NAME = 'TESTCOLUMN1' AND NULLABLE = 'N') LOOP RAISE; END LOOP; EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
+        }
+
+        [Test]
+        public void CanAlterColumnNullWithCustomSchema()
+        {
+            var expression = GeneratorTestHelper.GetAlterColumnExpression();
+            expression.SchemaName = "TestSchema";
+            expression.Column.IsNullable = true;
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestSchema.TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1451 THEN FOR not_nullable IN (SELECT 1 FROM ALL_TAB_COLUMNS WHERE OWNER = 'TESTSCHEMA' AND TABLE_NAME = 'TESTTABLE1' AND COLUMN_NAME = 'TESTCOLUMN1' AND NULLABLE = 'N') LOOP RAISE; END LOOP; EXECUTE IMMEDIATE 'ALTER TABLE TestSchema.TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
         }
 
         [Test]
@@ -68,7 +79,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Oracle
             expression.Column.IsNullable = false;
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE IN (-1451, -1442) THEN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
+            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 THEN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
         }
 
         [Test]
@@ -207,7 +218,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Oracle
 
             var result = Generator.Generate(expression);
 
-            result.ShouldBe("BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE IN (-1451, -1442) THEN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;EXECUTE IMMEDIATE 'COMMENT ON COLUMN TestTable1.TestColumn1 IS ''TestColumn1Description'''; END;");
+            result.ShouldBe("BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 THEN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;EXECUTE IMMEDIATE 'COMMENT ON COLUMN TestTable1.TestColumn1 IS ''TestColumn1Description'''; END;");
         }
 
         [Test]
@@ -217,7 +228,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Oracle
 
             var result = Generator.Generate(expression);
 
-            result.ShouldBe("BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE IN (-1451, -1442) THEN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;EXECUTE IMMEDIATE 'COMMENT ON COLUMN TestTable1.TestColumn1 IS ''Description:TestColumn1Description\n" +
+            result.ShouldBe("BEGIN BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 THEN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;EXECUTE IMMEDIATE 'COMMENT ON COLUMN TestTable1.TestColumn1 IS ''Description:TestColumn1Description\n" +
                 "AdditionalColumnDescriptionKey1:AdditionalColumnDescriptionValue1'''; END;");
         }
 
@@ -228,7 +239,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Oracle
 
             var result = Generator.Generate(expression);
 
-            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE IN (-1451, -1442) THEN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
+            result.ShouldBe("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20) NOT NULL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 THEN EXECUTE IMMEDIATE 'ALTER TABLE TestTable1 MODIFY TestColumn1 NVARCHAR2(20)'; ELSE RAISE; END IF; END;");
         }
     }
 }

@@ -174,6 +174,22 @@ namespace FluentMigrator.Tests.Integration.Processors.Oracle
         }
 
         [Test]
+        public void CallingAlterColumnToNullableOnAPrimaryKeyColumnStillFails()
+        {
+            using (var table = new OracleTestTable("ALTER_NULLABILITY", Processor, null, "TestColumn1 NVARCHAR2(5) PRIMARY KEY"))
+            {
+                var expression = GeneratorTestHelper.GetAlterColumnExpression();
+                expression.TableName = table.Name;
+                expression.Column.IsNullable = true;
+
+                var exception = Assert.Catch(() => Processor.Process(expression));
+
+                exception.ToString().ShouldContain("ORA-01451");
+                ReadColumnLengthAndNullable(table.Name, expression.Column.Name).ShouldBe((5, "N"));
+            }
+        }
+
+        [Test]
         public void CanAlterColumnWithDescriptionToTheNullabilityItAlreadyHas()
         {
             using (var table = new OracleTestTable("COLUMN_DESCRIPTIONS", Processor, null, "id int, TestColumn1 NVARCHAR2(5) NOT NULL"))
