@@ -389,15 +389,90 @@ namespace FluentMigrator.Runner.Generators.Oracle
             }
             var descriptionStatement = DescriptionGenerator.GenerateDescriptionStatement(expression);
 
+            // A block when the alter sets the nullability, which can hold the description statement as it is
+            var setsNullability = expression.Column.IsNullable.HasValue;
+            var alterColumnStatement = setsNullability
+                ? GenerateAlterColumnIgnoringSameNullability(expression)
+                : base.Generate(expression);
+
             if (string.IsNullOrEmpty(descriptionStatement))
-                return base.Generate(expression);
+                return alterColumnStatement;
 
-            var wrappedAlterColumnStatement = WrapStatementInExecuteImmediateBlock(base.Generate(expression));
-
-            var alterColumnWithDescriptionBuilder = new StringBuilder(wrappedAlterColumnStatement);
+            var alterColumnWithDescriptionBuilder = new StringBuilder(
+                setsNullability ? alterColumnStatement : WrapStatementInExecuteImmediateBlock(alterColumnStatement));
             alterColumnWithDescriptionBuilder.Append(WrapStatementInExecuteImmediateBlock(descriptionStatement));
 
             return WrapInBlock(alterColumnWithDescriptionBuilder.ToString());
+        }
+
+        /// <summary>
+        /// Generates a <c>MODIFY</c> that sets the column's nullability, and that still applies the rest of
+        /// the column definition when the column already has that nullability.
+        /// </summary>
+        /// <remarks>
+        /// Oracle rejects a <c>MODIFY</c> that restates the current nullability (ORA-01451 for <c>NULL</c>,
+        /// ORA-01442 for <c>NOT NULL</c>), and with it the rest of the statement, such as a new type. As the
+        /// current nullability isn't known without a connection, the statement runs in a block that runs it
+        /// again without the nullability clause when Oracle raises one of these errors.
+        /// ORA-01451 is also raised for a column that can't be made nullable, such as a primary key column,
+        /// so that error is raised again unless the column is nullable already.
+        /// </remarks>
+        /// <param name="expression">The alter column expression, which sets the nullability.</param>
+        /// <returns>The PL/SQL block.</returns>
+        private string GenerateAlterColumnIgnoringSameNullability(AlterColumnExpression expression)
+        {
+            var alterColumnStatement = base.Generate(expression);
+
+            // Empty when the expression isn't supported and the compatibility mode is loose
+            if (string.IsNullOrEmpty(alterColumnStatement))
+                return alterColumnStatement;
+
+            var withoutNullability = new AlterColumnExpression
+            {
+                SchemaName = expression.SchemaName,
+                TableName = expression.TableName,
+                IfExists = expression.IfExists,
+                Column = (ColumnDefinition)expression.Column.Clone(),
+            };
+            withoutNullability.Column.IsNullable = null;
+
+            var alterWithoutNullabilityStatement = WrapStatementInExecuteImmediateBlock(base.Generate(withoutNullability));
+
+            if (expression.Column.IsNullable == false)
+            {
+                // ORA-01442 only means that the column is NOT NULL already
+                return FormatStatement(
+                    "BEGIN {0} EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1442 THEN {1} ELSE RAISE; END IF; END",
+                    WrapStatementInExecuteImmediateBlock(alterColumnStatement),
+                    alterWithoutNullabilityStatement);
+            }
+
+            // A loop instead of a variable, as OracleSqlParser doesn't split a block that starts with DECLARE
+            return FormatStatement(
+                "BEGIN {0} EXCEPTION WHEN OTHERS THEN IF SQLCODE = -1451 THEN FOR not_nullable IN ({1}) LOOP RAISE; END LOOP; {2} ELSE RAISE; END IF; END",
+                WrapStatementInExecuteImmediateBlock(alterColumnStatement),
+                GenerateSelectNotNullableColumn(expression),
+                alterWithoutNullabilityStatement);
+        }
+
+        /// <summary>
+        /// Generates a query that returns a row when the column of the expression is <c>NOT NULL</c>.
+        /// </summary>
+        /// <remarks>
+        /// The names are looked up as the guard of <see cref="GenerateCreateTableIfNotExists"/> looks up the table:
+        /// stored as the quoter writes them, and in the session's current schema when the expression has none.
+        /// </remarks>
+        /// <param name="expression">The alter column expression.</param>
+        /// <returns>The query.</returns>
+        private string GenerateSelectNotNullableColumn(AlterColumnExpression expression)
+        {
+            var owner = string.IsNullOrEmpty(expression.SchemaName)
+                ? "SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')"
+                : $"'{FormatHelper.FormatSqlEscape(ToStoredName(expression.SchemaName))}'";
+            var tableName = FormatHelper.FormatSqlEscape(ToStoredName(expression.TableName));
+            var columnName = FormatHelper.FormatSqlEscape(ToStoredName(expression.Column.Name));
+
+            return $"SELECT 1 FROM ALL_TAB_COLUMNS WHERE OWNER = {owner} AND TABLE_NAME = '{tableName}' AND COLUMN_NAME = '{columnName}' AND NULLABLE = 'N'";
         }
 
         /// <inheritdoc />
