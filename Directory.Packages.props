@@ -60,6 +60,8 @@
     <PackageVersion Include="Net.IBM.Data.Db2" Version="9.0.0.300" />
     <PackageVersion Include="Net.IBM.Data.Db2-lnx" Version="9.0.0.300" />
     <PackageVersion Include="Npgsql" Version="8.0.7" />
+    <!-- SAP's license for this package must be accepted to restore it, so only test/FluentMigrator.Tests/Invoke-HanaTests.ps1 opts in. -->
+    <PackageVersion Include="Sap.Data.Hana.Net.v8.0" Version="2.30.32" />
     <!-- Oracle.DataAccess.x86.4 is the legacy unmanaged x86 driver used by the x86 Console build. -->
     <PackageVersion Include="Oracle.DataAccess.x86.4" Version="4.112.3" />
     <PackageVersion Include="Oracle.ManagedDataAccess" Version="23.8.0" />

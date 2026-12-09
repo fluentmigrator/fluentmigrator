@@ -16,9 +16,6 @@
 //
 #endregion
 
-using System;
-using System.Linq;
-
 using FluentMigrator.Runner;
 using FluentMigrator.Tests.SyntaxRoots;
 
@@ -43,19 +40,11 @@ namespace FluentMigrator.Tests.Integration.Processors.Db2
         [OneTimeSetUp]
         public void SkipOnABuildServer()
         {
-            if (IsBuildServer())
+            if (BuildServer.IsRunning)
             {
                 Assert.Ignore("Db2's description tests run on a developer machine only: see test/FluentMigrator.Tests/Invoke-Db2Tests.ps1.");
             }
         }
-
-        /// <summary>
-        /// GitHub Actions sets <c>GITHUB_ACTIONS</c>, Azure Pipelines <c>TF_BUILD</c>, and most CI systems <c>CI</c>.
-        /// </summary>
-        private static bool IsBuildServer() =>
-            new[] { "GITHUB_ACTIONS", "TF_BUILD", "CI" }
-                .Select(Environment.GetEnvironmentVariable)
-                .Any(value => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
 
         protected override IntegrationTestOptions.DatabaseServerOptions ServerOptions => IntegrationTestOptions.Db2;
 

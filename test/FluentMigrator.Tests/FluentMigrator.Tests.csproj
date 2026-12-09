@@ -49,6 +49,11 @@
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Net.IBM.Data.Db2" Condition=" '$(OS)' == 'Windows_NT' " />
     <PackageReference Include="Net.IBM.Data.Db2-lnx" Condition=" '$(OS)' != 'Windows_NT' " />
+    <!--
+      SAP HANA's driver comes with SAP's developer license, which restoring it accepts, so it is referenced only when
+      IncludeSapHanaDriver is true: Invoke-HanaTests.ps1 sets it. The build server and other builds never download it.
+    -->
+    <PackageReference Include="Sap.Data.Hana.Net.v8.0" Condition=" '$(IncludeSapHanaDriver)' == 'true' and '$(TargetFramework)' != 'net48' " />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit.Analyzers" />
     <PackageReference Include="NUnit.Console" />
