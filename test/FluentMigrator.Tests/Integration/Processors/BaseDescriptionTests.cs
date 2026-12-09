@@ -199,6 +199,12 @@ namespace FluentMigrator.Tests.Integration.Processors
                 Assert.Ignore("The database stores no descriptions, so there are none to keep.");
             }
 
+            var knownFailure = KnownFailure(scenario.Root);
+            if (knownFailure != null)
+            {
+                Assert.Ignore($"{scenario.Syntax} fails on this database: {knownFailure.Because}. {nameof(TheDatabaseStoresEveryDescription)} checks that it still does.");
+            }
+
             DropTable(scenario.TableName);
             try
             {

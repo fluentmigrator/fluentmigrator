@@ -37,6 +37,7 @@ namespace FluentMigrator.Tests.Integration
                 new PostgresContainer().Start(),
                 new FirebirdContainer().Start(),
                 new Db2Container().Start(),
+                new HanaContainer().Start(),
             ]);
         }
     }
