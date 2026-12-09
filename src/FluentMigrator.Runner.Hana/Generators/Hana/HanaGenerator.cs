@@ -53,7 +53,7 @@ namespace FluentMigrator.Runner.Generators.Hana
         public HanaGenerator(
             [NotNull] HanaQuoter quoter,
             [NotNull] IOptions<GeneratorOptions> generatorOptions)
-            : base(new HanaColumn(quoter), quoter, new HanaDescriptionGenerator(), generatorOptions)
+            : base(new HanaColumn(quoter), quoter, new HanaDescriptionGenerator(quoter), generatorOptions)
         {
         }
 
@@ -145,23 +145,8 @@ namespace FluentMigrator.Runner.Generators.Hana
         public override string Generate(CreateTableExpression expression)
         {
             var descriptionStatements = DescriptionGenerator.GenerateDescriptionStatements(expression);
-            var statements = descriptionStatements as string[] ?? descriptionStatements.ToArray();
 
-            if (!statements.Any())
-                return InnerGenerate(expression);
-
-            var wrappedCreateTableStatement = InnerGenerate(expression);
-            var createTableWithDescriptionsBuilder = new StringBuilder(wrappedCreateTableStatement);
-
-            foreach (var descriptionStatement in statements)
-            {
-                if (!string.IsNullOrEmpty(descriptionStatement))
-                {
-                    createTableWithDescriptionsBuilder.Append(descriptionStatement);
-                }
-            }
-
-            return WrapInBlock(createTableWithDescriptionsBuilder.ToString());
+            return JoinStatements(new[] { InnerGenerate(expression) }.Concat(descriptionStatements));
         }
 
         /// <inheritdoc />
@@ -177,15 +162,7 @@ namespace FluentMigrator.Runner.Generators.Hana
         {
             var descriptionStatement = DescriptionGenerator.GenerateDescriptionStatement(expression);
 
-            if (string.IsNullOrEmpty(descriptionStatement))
-                return base.Generate(expression);
-
-            var wrappedCreateColumnStatement = base.Generate(expression);
-
-            var createColumnWithDescriptionBuilder = new StringBuilder(wrappedCreateColumnStatement);
-            createColumnWithDescriptionBuilder.Append(descriptionStatement);
-
-            return WrapInBlock(createColumnWithDescriptionBuilder.ToString());
+            return JoinStatements(new[] { base.Generate(expression), descriptionStatement });
         }
 
         /// <inheritdoc />
@@ -193,15 +170,7 @@ namespace FluentMigrator.Runner.Generators.Hana
         {
             var descriptionStatement = DescriptionGenerator.GenerateDescriptionStatement(expression);
 
-            if (string.IsNullOrEmpty(descriptionStatement))
-                return base.Generate(expression);
-
-            var wrappedAlterColumnStatement = base.Generate(expression);
-
-            var alterColumnWithDescriptionBuilder = new StringBuilder(wrappedAlterColumnStatement);
-            alterColumnWithDescriptionBuilder.Append(descriptionStatement);
-
-            return WrapInBlock(alterColumnWithDescriptionBuilder.ToString());
+            return JoinStatements(new[] { base.Generate(expression), descriptionStatement });
         }
 
         /// <inheritdoc />
@@ -227,11 +196,15 @@ namespace FluentMigrator.Runner.Generators.Hana
             return CompatibilityMode.HandleCompatibility("Default constraints are not supported");
         }
 
-        private string WrapInBlock(string sql)
+        /// <summary>
+        /// Puts a line that holds only <c>;</c> between statements, where <c>HanaProcessor</c> splits them into separate
+        /// commands, since HANA runs one statement per command. They can't share an anonymous block
+        /// (<c>DO BEGIN … END</c>) either: HANA allows no DDL in one other than <c>CREATE TABLE</c> and <c>DROP TABLE</c>,
+        /// so it rejects <c>COMMENT ON</c> and <c>ALTER TABLE</c> there. HANA commits each DDL statement anyway.
+        /// </summary>
+        private static string JoinStatements(IEnumerable<string> statements)
         {
-            return string.IsNullOrEmpty(sql)
-                ? string.Empty
-                : FormatStatement("BEGIN {0} END", sql);
+            return string.Join("\n;\n", statements.Where(statement => !string.IsNullOrEmpty(statement)));
         }
     }
 }

@@ -1,3 +1,4 @@
+using FluentMigrator.Generation;
 using FluentMigrator.Runner.Generators.Generic;
 
 namespace FluentMigrator.Runner.Generators.Hana
@@ -12,6 +13,29 @@ namespace FluentMigrator.Runner.Generators.Hana
     /// </remarks>
     public class HanaDescriptionGenerator : GenericDescriptionGenerator
     {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="HanaDescriptionGenerator"/> class
+        /// that writes table and column names as given.
+        /// </summary>
+        public HanaDescriptionGenerator()
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="HanaDescriptionGenerator"/> class
+        /// that quotes table and column names with <paramref name="quoter"/>, as the generator does.
+        /// </summary>
+        /// <param name="quoter">The quoter used for table and column names.</param>
+        public HanaDescriptionGenerator(IQuoter quoter)
+        {
+            Quoter = quoter;
+        }
+
+        /// <summary>
+        /// Gets the quoter used for table and column names, or <c>null</c> when they are written as given.
+        /// </summary>
+        protected IQuoter Quoter { get; }
+
         #region Constants
 
         private const string TableDescriptionTemplate = "COMMENT ON TABLE {0} IS '{1}'";
@@ -21,6 +45,9 @@ namespace FluentMigrator.Runner.Generators.Hana
 
         private string GetFullTableName(string schemaName, string tableName)
         {
+            if (Quoter is not null)
+                return Quoter.QuoteTableName(tableName, schemaName);
+
             return string.IsNullOrEmpty(schemaName)
                ? tableName
                : $"{schemaName}.{tableName}";
@@ -33,7 +60,10 @@ namespace FluentMigrator.Runner.Generators.Hana
             if (string.IsNullOrEmpty(tableDescription))
                 return string.Empty;
 
-            return string.Format(TableDescriptionTemplate, GetFullTableName(schemaName, tableName), tableDescription);
+            return FormatStatement(
+                TableDescriptionTemplate,
+                GetFullTableName(schemaName, tableName),
+                tableDescription.Replace("'", "''"));
         }
 
         /// <inheritdoc />
@@ -43,11 +73,11 @@ namespace FluentMigrator.Runner.Generators.Hana
             if (string.IsNullOrEmpty(columnDescription))
                 return string.Empty;
 
-            return string.Format(
+            return FormatStatement(
                 ColumnDescriptionTemplate,
                 GetFullTableName(schemaName, tableName),
-                columnName,
-                columnDescription);
+                Quoter?.QuoteColumnName(columnName) ?? columnName,
+                columnDescription.Replace("'", "''"));
         }
     }
 }
