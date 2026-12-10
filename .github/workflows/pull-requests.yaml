@@ -254,7 +254,7 @@ jobs:
         find . -type f -iname "*cobertura.xml" || true
 
     - name: Combine Coverage Reports
-      uses: danielpalme/ReportGenerator-GitHub-Action@5.6.1
+      uses: danielpalme/ReportGenerator-GitHub-Action@5.6.3
       if: '!cancelled()'
       with:
         reports: "**/*.cobertura.xml"
