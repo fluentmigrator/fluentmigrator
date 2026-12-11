@@ -394,6 +394,9 @@ namespace FluentMigrator.Console
                 .AddSingleton<IConventionSet>(conventionSet)
                 .Configure<SelectingProcessorAccessorOptions>(opt => opt.ProcessorId = ProcessorType)
                 .Configure<AssemblySourceOptions>(opt => opt.AssemblyNames = new[] { TargetAssembly })
+                .Configure<ConfigFileConnectionStringReaderOptions>(
+                    opt => opt.ConnectionStringConfigPath = ConnectionStringConfigPath)
+                .AddScoped<IConnectionStringReader, ConfigFileConnectionStringReader>()
                 .Configure<TypeFilterOptions>(
                     opt =>
                     {

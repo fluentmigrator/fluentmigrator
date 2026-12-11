@@ -90,6 +90,52 @@ namespace FluentMigrator.Tests.Unit.Runners
         }
 
         [Test]
+        public void NamedConnectionStringIsResolvedFromConnectionStringConfigPath()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "fm-msbuild-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var databaseFileName = Path.Combine(directory, "named.db");
+                var configPath = Path.Combine(directory, "test-minimal.config");
+                File.WriteAllText(
+                    configPath,
+                    $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<configuration>
+  <connectionStrings>
+    <add name=""myConnection"" connectionString=""Data Source={databaseFileName};Pooling=False"" />
+  </connectionStrings>
+</configuration>");
+
+                var messages = new List<string>();
+                var buildEngine = new Mock<IBuildEngine>();
+                buildEngine.Setup(e => e.LogErrorEvent(It.IsAny<BuildErrorEventArgs>()))
+                    .Callback<BuildErrorEventArgs>(e => messages.Add("error: " + e.Message));
+
+                var task = new Migrate
+                {
+                    BuildEngine = buildEngine.Object,
+                    Database = ProcessorIdConstants.SQLite,
+                    Connection = "myConnection",
+                    ConnectionStringConfigPath = configPath,
+                    Target = typeof(MSBuildMigrateTaskTests).Assembly.Location,
+                    Namespace = "FluentMigrator.Tests.Unit.Runners.Migrations",
+                    Task = "migrate:up",
+                };
+
+                var succeeded = task.Execute();
+
+                var log = string.Join(Environment.NewLine, messages);
+                succeeded.ShouldBeTrue(log);
+                File.Exists(databaseFileName).ShouldBeTrue(log);
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
         public void PreviewFromNothingWithoutPreviewOnlyFails()
         {
             var messages = new List<string>();

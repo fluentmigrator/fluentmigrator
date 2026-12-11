@@ -210,6 +210,9 @@ namespace FluentMigrator.MSBuild
                 .AddSingleton<ILoggerProvider, FluentMigratorConsoleLoggerProvider>()
                 .Configure<SelectingProcessorAccessorOptions>(opt => opt.ProcessorId = DatabaseType)
                 .Configure<AssemblySourceOptions>(opt => opt.AssemblyNames = Targets)
+                .Configure<ConfigFileConnectionStringReaderOptions>(
+                    opt => opt.ConnectionStringConfigPath = ConnectionStringConfigPath)
+                .AddScoped<IConnectionStringReader, ConfigFileConnectionStringReader>()
                 .Configure<TypeFilterOptions>(
                     opt =>
                     {

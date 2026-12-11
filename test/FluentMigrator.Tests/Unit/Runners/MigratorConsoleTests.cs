@@ -206,6 +206,48 @@ namespace FluentMigrator.Tests.Unit.Runners
         }
 
         [Test]
+        public void NamedConnectionStringIsResolvedFromConfigPath()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "fm-console-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var databaseFileName = Path.Combine(directory, "named.db");
+                var configPath = Path.Combine(directory, "test-minimal.config");
+                File.WriteAllText(
+                    configPath,
+                    $@"<?xml version=""1.0"" encoding=""utf-8""?>
+<configuration>
+  <connectionStrings>
+    <add name=""myConnection"" connectionString=""Data Source={databaseFileName};Pooling=False"" />
+  </connectionStrings>
+</configuration>");
+
+                var sb = new StringBuilder();
+                var stringWriter = new StringWriter(sb);
+                System.Console.SetOut(stringWriter);
+                System.Console.SetError(stringWriter);
+
+                var exitCode = new MigratorConsole().Run(
+                    "/db", Database,
+                    "/configPath", configPath,
+                    "/connectionString", "myConnection",
+                    "/target", Target,
+                    "/namespace", "FluentMigrator.Tests.Unit.Runners.Migrations",
+                    "/task", "migrate:up");
+
+                var output = sb.ToString();
+                exitCode.ShouldBe(0, output);
+                output.ShouldContain($"Using connection myConnection from configuration file {configPath}");
+                File.Exists(databaseFileName).ShouldBeTrue(output);
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
         public void ConsoleAnnouncerHasMoreOutputWhenVerbose()
         {
             var sbNonVerbose = new StringBuilder();
