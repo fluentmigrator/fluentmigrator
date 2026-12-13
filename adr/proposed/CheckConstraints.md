@@ -132,10 +132,10 @@ Summary:
 - **Validate**: `ALTER TABLE "s"."t" VALIDATE CONSTRAINT "c"`. A `NOT VALID` constraint is
   still enforced for new and updated rows.
 - **Disable**: Versions before 18 cannot disable a check constraint. PostgreSQL 18 allows a
-  check constraint to be created `NOT ENFORCED`. Whether 18 can change an *existing* check
-  constraint with `ALTER CONSTRAINT ... [NOT] ENFORCED` needs to be verified before
-  implementation: the release notes describe this for foreign keys. FluentMigrator has no
-  PostgreSQL 18 generator yet.
+  check constraint to be created `NOT ENFORCED`, but can't change an *existing* one: on 18.7,
+  `ALTER CONSTRAINT ... [NOT] ENFORCED` on a check fails with "cannot alter enforceability of
+  constraint", and works only on foreign keys. FluentMigrator has no PostgreSQL 18 generator
+  yet ([#2496](https://github.com/fluentmigrator/fluentmigrator/issues/2496)).
 - **Drop**: `ALTER TABLE "s"."t" DROP CONSTRAINT [IF EXISTS] "c"`.
 - **Catalog**: `pg_constraint` (`contype = 'c'`, `convalidated`).
 - **Other**: Constraint names are unique per table. The condition cannot contain subqueries
@@ -291,7 +291,8 @@ Summary:
 #### Db2 for i
 - **Add**: `ALTER TABLE s.t ADD CONSTRAINT c CHECK (expr)`.
 - **Disable**: There is no SQL statement for this. The CL command `CHGPFCST ... STATE(*DISABLED)`
-  can disable a constraint, but a migration cannot run CL commands. `Alter.Check(...).Disabled()`
+  can disable a constraint, but a migration cannot run CL commands (unless through
+  `QSYS2.QCMDEXC`, see [#2498](https://github.com/fluentmigrator/fluentmigrator/issues/2498)). `Alter.Check(...).Disabled()`
   and `.Enabled()` go through `CompatibilityMode`, and `Create.Check(...).Disabled()` throws, like
   every unsupported create option.
 - **Drop**: `ALTER TABLE s.t DROP CHECK c`, or `DROP CONSTRAINT c`.
@@ -302,7 +303,7 @@ Summary:
 - **Drop**: `ALTER TABLE "s"."t" DROP CONSTRAINT "c"`.
 - **Enable/disable, validation**: HANA documents `ALTER TABLE ... ALTER CONSTRAINT ... {ENABLE | DISABLE} [VALIDATED | NOT VALIDATED]`
   for referential constraints. Whether this also works for `CHECK` constraints needs to be
-  verified before implementation. Until then, `Alter.Check(...).Disabled()` and `.Enabled()` go
+  verified before implementation ([#2497](https://github.com/fluentmigrator/fluentmigrator/issues/2497)). Until then, `Alter.Check(...).Disabled()` and `.Enabled()` go
   through `CompatibilityMode`, and `Create.Check(...).Disabled()` and `.WithNoCheck()` throw,
   like every unsupported create option.
 - **Catalog**: `SYS.CONSTRAINTS` (`CHECK_CONDITION`).
@@ -882,9 +883,12 @@ The [open questions](#open-questions) are settled as follows:
    constraints guide documents that it rejects MySQL's enforcement switches.
 6. **Validation as its own action:** no `Validate()`. On PostgreSQL, `Enabled()` validates.
 
-Not done in 9.0: changing enforcement on PostgreSQL 18, which needs a PostgreSQL 18 generator,
-and enforcement or validation options on SAP HANA and Db2 for i, which the constraints guide
-lists as unsupported. The "to be verified" notes above apply only to that later work.
+Not done in 9.0, each with a follow-up issue: creating a check `NOT ENFORCED` on PostgreSQL 18,
+which needs a PostgreSQL 18 generator ([#2496](https://github.com/fluentmigrator/fluentmigrator/issues/2496)),
+and enforcement or validation options on SAP HANA ([#2497](https://github.com/fluentmigrator/fluentmigrator/issues/2497))
+and Db2 for i ([#2498](https://github.com/fluentmigrator/fluentmigrator/issues/2498)), which the
+constraints guide lists as unsupported. The "to be verified" notes above apply only to that
+later work.
 
 ## References
 - [#1021 — How to add a CHECK constraint using fluentmigrator?](https://github.com/fluentmigrator/fluentmigrator/issues/1021)
