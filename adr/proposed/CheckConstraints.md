@@ -1,7 +1,8 @@
 # ADR: Create.Check / Alter.Check / Delete.Check Top-Level Syntax
 
 ## Status
-Proposed
+Accepted for 9.0. Implemented in [#2495](https://github.com/fluentmigrator/fluentmigrator/pull/2495),
+which carries @ScottishTapWater's PR #2457 forward. See [Decision](#decision).
 
 Written for [#2458](https://github.com/fluentmigrator/fluentmigrator/issues/2458), as the
 cross-provider design step for [#1021](https://github.com/fluentmigrator/fluentmigrator/issues/1021).
@@ -823,6 +824,8 @@ CheckConstraintConventions = new List<ICheckConstraintConvention> { new DefaultC
 
 ## Open questions
 
+All six are settled; [Decision](#decision) records how.
+
 1. **Naming.** This ADR uses `Check`, as in #2458. `CheckConstraint` would match
    `UniqueConstraint` and `DefaultConstraint` and is the name PR #2457 uses. Its drawback is
    that it is longer, and `Alter.CheckConstraint(...).Enabled()` reads less naturally.
@@ -843,14 +846,7 @@ CheckConstraintConventions = new List<ICheckConstraintConvention> { new DefaultC
 
 ## Decision
 
-Decided:
-
-- **`Alter.Check(...).Enabled().WithNoCheck()` throws in both modes on MySQL 8 and Db2 LUW.**
-  Skipping it in loose mode would leave a disabled check unenforced with nothing ever failing.
-  The other loose-mode skips stay, because each leaves the schema close to what was asked for
-  or fails later (see [Generated SQL per provider](#generated-sql-per-provider)).
-
-**The rest is to be decided by maintainers.** Recommended:
+Accepted. FluentMigrator 9.0 adopts the following:
 
 1. Add `Create.Check`, `Alter.Check` and `Delete.Check` to the core API, with dedicated
    expressions, and generate them on every provider. Providers that cannot express an
@@ -863,11 +859,32 @@ Decided:
    statement per command. Document that the change is not atomic on Oracle, SAP HANA and
    Firebird.
 4. Merge PR #2457 into the core implementation instead of releasing it as a PostgreSQL
-   extension.
+   extension. #2495 carries it forward with its commits and authorship unchanged.
 5. Name a check constraint that has columns but no name `CK_<Table>_<Column>`, through a new
    `ICheckConstraintConvention` in `IConventionSet`. Accept the break to custom
    `IConventionSet` implementations in 9.0, and document it in `CHANGELOG.md`, the release
    notes and the configuration docs.
+6. **`Alter.Check(...).Enabled().WithNoCheck()` throws in both modes on MySQL 8 and Db2 LUW.**
+   Skipping it in loose mode would leave a disabled check unenforced with nothing ever failing.
+   The other loose-mode skips stay, because each leaves the schema close to what was asked for
+   or fails later (see [Generated SQL per provider](#generated-sql-per-provider)).
+
+The [open questions](#open-questions) are settled as follows:
+
+1. **Naming:** `Check`, as in `Create.Check`, `Alter.Check` and `Delete.Check`.
+2. **Option names:** `WithNoCheck()`, on both `Create.Check` and `Alter.Check(...).Enabled()`.
+3. **Firebird default:** `Create.Check` emits the plain `ADD CONSTRAINT` with or without
+   `WithNoCheck()`, and the constraints guide documents that Firebird never validates the
+   existing rows.
+4. **Reverse of Enabled/Disabled:** irreversible. `AutoReversingMigration` reverses only
+   `Create.Check`; altering or deleting a check needs an explicit `Down()`.
+5. **MariaDB generator:** later. MariaDB runs through the MySQL 8 generator, and the
+   constraints guide documents that it rejects MySQL's enforcement switches.
+6. **Validation as its own action:** no `Validate()`. On PostgreSQL, `Enabled()` validates.
+
+Not done in 9.0: changing enforcement on PostgreSQL 18, which needs a PostgreSQL 18 generator,
+and enforcement or validation options on SAP HANA and Db2 for i, which the constraints guide
+lists as unsupported. The "to be verified" notes above apply only to that later work.
 
 ## References
 - [#1021 — How to add a CHECK constraint using fluentmigrator?](https://github.com/fluentmigrator/fluentmigrator/issues/1021)
