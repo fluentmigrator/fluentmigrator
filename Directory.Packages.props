@@ -40,16 +40,31 @@
       8.x already brings it in transitively; the explicit reference makes the dependency deliberate
       (adr/proposed/AsyncAllTheWay.md, "IAsyncDisposable placement").
     -->
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="[8.0.0,)" />
-    <PackageVersion Include="System.ComponentModel.Annotations" Version="5.0.0" />
-    <PackageVersion Include="System.ValueTuple" Version="4.6.1" />
+    <!--
+      Each Label below is a Redecker pin hint (https://github.com/fluentfoundation/redecker#pin-hints):
+      the reason for the version, in a form `redecker hints` can list and check. "until: review" means
+      only a deliberate decision, such as a major release that drops .NET 8, retires the floor.
+    -->
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Bcl.AsyncInterfaces@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Data.Sqlite@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Configuration.Abstractions@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.DependencyInjection@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Logging@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Logging.Console@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Logging.Debug@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Options@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="System.ComponentModel.Annotations" Version="5.0.0"
+                    Label="api-compat: #:package System.ComponentModel.Annotations@5.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="System.ValueTuple" Version="4.6.1"
+                    Label="api-compat: #:package System.ValueTuple@4.6.1; until: review; note: shipped dependency floor" />
   </ItemGroup>
 
   <ItemGroup Label="Database drivers">
@@ -83,7 +98,8 @@
       - 3.0.x replaces SQLitePCLRaw.lib.e_sqlite3 with SourceGear.sqlite3 and is netstandard2.0
         only, which is a larger change; take it deliberately rather than as a version bump.
     -->
-    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14"
+                    Label="api-compat: #:package SQLitePCLRaw.bundle_e_sqlite3@2.1.14; until: review; note: stay on 2.1.13 or a later 2.1.x, 3.x is a deliberate migration" />
   </ItemGroup>
 
   <ItemGroup Label="Runner and tooling">
