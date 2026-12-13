@@ -304,7 +304,7 @@ Proposed. Implemented under
 under `samples/FluentMigrator.Net.Sdk/` and a build-level test suite at
 `test/FluentMigrator.Net.Sdk.SmokeTests/smoke-test.sh`.
 
-Both SDK projects are in `FluentMigrator.sln` and carry no `<Version>` of their
+Both SDK projects are in `FluentMigrator.slnx` and carry no `<Version>` of their
 own, so `VersionPrefix` from `Global.props` and CI's `-p:Version=$(semVer)`
 govern them exactly as they govern the runtime libraries. This is the
 `Microsoft.NET.Sdk` model — an MSBuild SDK ships with the thing it targets —

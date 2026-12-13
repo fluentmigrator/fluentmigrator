@@ -1,0 +1,92 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/analyzers/">
+    <Project Path="src/FluentMigrator.Analyzers/FluentMigrator.Analyzers.csproj" />
+  </Folder>
+  <Folder Name="/build/">
+    <File Path=".github/dependabot.yml" />
+    <File Path="azure-pipelines-pullrequests.yml" />
+    <File Path="azure-pipelines.yml" />
+    <File Path="Directory.Build.props" />
+    <File Path="DotNetSdkMono.props" />
+    <File Path="FluentMigrator.snk" />
+    <File Path="FluentMigrator.v3.ncrunchsolution" />
+    <File Path="GitVersion.yml" />
+    <File Path="Global.props" />
+    <File Path="nuget-upload.sh" />
+    <File Path="nuget.config" />
+    <File Path="PackageTool.props" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="docs/README-nuget.md" />
+  </Folder>
+  <Folder Name="/gh-actions/">
+    <File Path=".github/workflows/pull-requests.yaml" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/FluentMigrator.Example.Migrations/FluentMigrator.Example.Migrations.csproj" />
+    <Project Path="samples/FluentMigrator.Example.Migrator/FluentMigrator.Example.Migrator.csproj" />
+    <Project Path="samples/FluentMigrator.Example.MSBuild/FluentMigrator.Example.MSBuild.csproj" />
+    <Project Path="samples/FluentMigrator.Example.TypeMapper/FluentMigrator.Example.TypeMapper.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="CHANGELOG.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="docs/logo.png" />
+    <File Path="nuget.config" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/Solution Items/packaging/">
+    <File Path="Global.props" />
+    <File Path="PackageLibrary.props" />
+    <File Path="PackageTool.props" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/FluentMigrator.Abstractions/FluentMigrator.Abstractions.csproj" />
+    <Project Path="src/FluentMigrator.Net.Sdk.Host/FluentMigrator.Net.Sdk.Host.csproj" />
+    <Project Path="src/FluentMigrator.Net.Sdk/FluentMigrator.Net.Sdk.csproj" />
+    <Project Path="src/FluentMigrator/FluentMigrator.csproj" />
+  </Folder>
+  <Folder Name="/src/db-support/">
+    <Project Path="src/FluentMigrator.Runner.Db2/FluentMigrator.Runner.Db2.csproj" />
+    <Project Path="src/FluentMigrator.Runner.Firebird/FluentMigrator.Runner.Firebird.csproj" />
+    <Project Path="src/FluentMigrator.Runner.Hana/FluentMigrator.Runner.Hana.csproj" />
+    <Project Path="src/FluentMigrator.Runner.MySql/FluentMigrator.Runner.MySql.csproj" />
+    <Project Path="src/FluentMigrator.Runner.Oracle/FluentMigrator.Runner.Oracle.csproj" />
+    <Project Path="src/FluentMigrator.Runner.Postgres/FluentMigrator.Runner.Postgres.csproj" />
+    <Project Path="src/FluentMigrator.Runner.Redshift/FluentMigrator.Runner.Redshift.csproj" />
+    <Project Path="src/FluentMigrator.Runner.Snowflake/FluentMigrator.Runner.Snowflake.csproj" />
+    <Project Path="src/FluentMigrator.Runner.SQLite/FluentMigrator.Runner.SQLite.csproj" />
+    <Project Path="src/FluentMigrator.Runner.SqlServer/FluentMigrator.Runner.SqlServer.csproj" />
+  </Folder>
+  <Folder Name="/src/extensions/">
+    <Project Path="src/FluentMigrator.Extensions.MySql/FluentMigrator.Extensions.MySql.csproj" />
+    <Project Path="src/FluentMigrator.Extensions.Oracle/FluentMigrator.Extensions.Oracle.csproj" />
+    <Project Path="src/FluentMigrator.Extensions.Postgres/FluentMigrator.Extensions.Postgres.csproj" />
+    <Project Path="src/FluentMigrator.Extensions.Snowflake/FluentMigrator.Extensions.Snowflake.csproj" />
+    <Project Path="src/FluentMigrator.Extensions.SQLite/FluentMigrator.Extensions.SQLite.csproj" />
+    <Project Path="src/FluentMigrator.Extensions.SqlServer/FluentMigrator.Extensions.SqlServer.csproj" />
+  </Folder>
+  <Folder Name="/src/runners/">
+    <Project Path="src/FluentMigrator.Console/FluentMigrator.Console.csproj">
+      <Platform Solution="*|x64" Project="x64" />
+      <Platform Solution="*|x86" Project="x86" />
+    </Project>
+    <Project Path="src/FluentMigrator.DotNet.Cli/FluentMigrator.DotNet.Cli.csproj" />
+    <Project Path="src/FluentMigrator.MSBuild/FluentMigrator.MSBuild.csproj" />
+    <Project Path="src/FluentMigrator.Runner.Core/FluentMigrator.Runner.Core.csproj" />
+    <Project Path="src/FluentMigrator.Runner/FluentMigrator.Runner.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/FluentMigrator.Analyzers.Tests/FluentMigrator.Analyzers.Tests.csproj" />
+    <Project Path="test/FluentMigrator.Tests/FluentMigrator.Tests.csproj">
+      <Platform Solution="Debug|x64" Project="x64" />
+    </Project>
+  </Folder>
+</Solution>

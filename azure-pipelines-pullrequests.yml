@@ -16,7 +16,7 @@ pool:
   vmImage: 'windows-latest'
 
 variables:
-  solution: '**/FluentMigrator.sln'
+  solution: '**/FluentMigrator.slnx'
   buildPlatform: 'Any CPU'
   buildConfiguration: 'Release'
 

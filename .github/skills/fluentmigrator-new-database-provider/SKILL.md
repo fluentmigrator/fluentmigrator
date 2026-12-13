@@ -139,7 +139,7 @@ src/FluentMigrator.Runner.<Db>/
 
 Then add `ProcessorIdConstants.<Db>` and `GeneratorIdConstants.<Db>` (use
 `nameof(<Db>)`; add aliases like `"IBM DB2"` only when users would type them), add the
-project to `FluentMigrator.sln`, and register `.Add<Db>()` in the four aggregator call
+project to `FluentMigrator.slnx`, and register `.Add<Db>()` in the four aggregator call
 sites (`FluentMigrator.Runner`, `DotNet.Cli`, `Console`, `MSBuild`) plus the test
 harness call sites. Package versions go in `Directory.Packages.props` (central package
 management — no `Version=` on `PackageReference`).
