@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 
 using FluentMigrator.Expressions;
 using FluentMigrator.Generation;
+using FluentMigrator.Model;
 using FluentMigrator.Runner.Generators.Hana;
 using FluentMigrator.Runner.Helpers;
 using FluentMigrator.Runner.Initialization;
@@ -186,12 +187,30 @@ namespace FluentMigrator.Runner.Processors.Hana
 
         /// <inheritdoc />
         /// <remarks>
-        /// Runs the drop and the add of a replaced condition as separate commands, from the list the generator returns,
-        /// as the Firebird and Db2 processors do.
+        /// Replacing the condition logs the script the generator writes, with the line holding only <c>;</c> between the
+        /// drop and the add, so a script logged in preview or in a live run can be run again through this processor.
+        /// A live run then sends the drop and the add as two commands, from the list the generator returns, without
+        /// splitting them again: a line holding only <c>;</c> inside a string literal of the condition stays in the add.
         /// </remarks>
         public override void Process(AlterCheckConstraintExpression expression)
         {
-            ProcessCheckConstraintAlterationInSeparateCommands(expression);
+            if (expression.Action != CheckConstraintAction.ChangeCondition)
+            {
+                base.Process(expression);
+                return;
+            }
+
+            Logger.LogSql(Generator.Generate(expression));
+
+            if (Options.PreviewOnly)
+                return;
+
+            EnsureConnectionIsOpen();
+
+            foreach (var statement in ((HanaGenerator)Generator).GenerateCheckConstraintReplacementCommands(expression))
+            {
+                ExecuteStatement(statement);
+            }
         }
 
         /// <inheritdoc />
@@ -226,13 +245,23 @@ namespace FluentMigrator.Runner.Processors.Hana
 
             foreach (var batch in batches)
             {
-                var batchCommand = batch.EndsWith(";")
-                    ? batch.Remove(batch.Length - 1)
-                    : batch;
-
-                using (var command = CreateCommand(batchCommand))
-                    command.ExecuteNonQuery();
+                ExecuteStatement(batch);
             }
+        }
+
+        /// <summary>
+        /// Runs one statement as one command, without its trailing <c>;</c>, which HANA doesn't accept in a command.
+        /// </summary>
+        private void ExecuteStatement(string statement)
+        {
+            var commandText = statement.Trim();
+            if (commandText.EndsWith(";"))
+            {
+                commandText = commandText.Remove(commandText.Length - 1);
+            }
+
+            using (var command = CreateCommand(commandText))
+                command.ExecuteNonQuery();
         }
     }
 }

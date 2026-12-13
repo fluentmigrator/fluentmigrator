@@ -201,6 +201,17 @@ namespace FluentMigrator.Runner.Generators.Hana
             return JoinStatements(GenerateCheckConstraintReplacement(expression));
         }
 
+        /// <summary>
+        /// The drop and the add that replace a CHECK constraint's condition, one statement each, for
+        /// <c>HanaProcessor</c> to run as separate commands.
+        /// </summary>
+        /// <param name="expression">The expression that changes the condition</param>
+        /// <returns>The drop, then the add</returns>
+        internal IReadOnlyList<string> GenerateCheckConstraintReplacementCommands(AlterCheckConstraintExpression expression)
+        {
+            return GenerateCheckConstraintReplacement(expression);
+        }
+
         /// <inheritdoc />
         public override string Generate(AlterDefaultConstraintExpression expression)
         {
