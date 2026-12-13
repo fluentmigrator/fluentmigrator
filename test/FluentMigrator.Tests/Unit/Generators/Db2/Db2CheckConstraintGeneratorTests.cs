@@ -124,12 +124,13 @@ public class Db2CheckConstraintGeneratorTests
         Assert.That(generator.Generate(expression), Is.EqualTo($"ALTER TABLE \"App-Schema\".ITEMS ALTER CHECK \"Good-Check\" {enforcement};"));
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public void EnablingWithoutValidatingExistingRowsIsUnsupported(bool iSeries)
+    [TestCase(false, CompatibilityMode.STRICT)]
+    [TestCase(false, CompatibilityMode.LOOSE)]
+    [TestCase(true, CompatibilityMode.STRICT)]
+    public void EnablingWithoutValidatingExistingRowsIsUnsupported(bool iSeries, CompatibilityMode mode)
     {
         var generator = iSeries ? new Db2ISeriesGenerator() : new Db2Generator();
-        generator.CompatibilityMode = CompatibilityMode.STRICT;
+        generator.CompatibilityMode = mode;
         var expression = new AlterCheckConstraintExpression { Action = CheckConstraintAction.Enable, Constraint = NewConstraint() };
         expression.Constraint.Condition = null;
         expression.Constraint.NoCheck = true;

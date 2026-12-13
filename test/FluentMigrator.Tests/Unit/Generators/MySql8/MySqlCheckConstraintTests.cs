@@ -65,10 +65,11 @@ public class MySqlCheckConstraintTests
         Assert.That(_generator.Generate(create), Is.EqualTo("ALTER TABLE `items` ADD CONSTRAINT `ck` CHECK (qty > 0) NOT ENFORCED;"));
     }
 
-    [Test]
-    public void StrictModeExplainsWhyEnablingWithoutValidationIsUnsupported()
+    [TestCase(CompatibilityMode.STRICT)]
+    [TestCase(CompatibilityMode.LOOSE)]
+    public void EnablingWithoutValidationThrowsInEveryCompatibilityMode(CompatibilityMode mode)
     {
-        var generator = new MySql8Generator { CompatibilityMode = CompatibilityMode.STRICT };
+        var generator = new MySql8Generator { CompatibilityMode = mode };
         var alter = new AlterCheckConstraintExpression
         {
             Action = CheckConstraintAction.Enable,

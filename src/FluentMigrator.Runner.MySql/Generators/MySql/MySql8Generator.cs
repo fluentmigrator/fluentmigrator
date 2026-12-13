@@ -17,6 +17,7 @@
 using System.Collections.Generic;
 using System.Text;
 
+using FluentMigrator.Exceptions;
 using FluentMigrator.Expressions;
 using FluentMigrator.Generation;
 using FluentMigrator.Infrastructure.Extensions;
@@ -56,7 +57,8 @@ namespace FluentMigrator.Runner.Generators.MySql
             var constraint = expression.Constraint;
             if (constraint.NoCheck && expression.Action == CheckConstraintAction.Enable)
             {
-                return CompatibilityMode.HandleCompatibility("MySQL cannot enforce a CHECK constraint without validating existing rows.");
+                // Throws in loose mode too: skipping it would leave a disabled check unenforced with nothing ever failing.
+                throw new DatabaseOperationNotSupportedException("MySQL cannot enforce a CHECK constraint without validating existing rows.");
             }
 
             if (constraint.NoCheck)

@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
+using FluentMigrator.Exceptions;
 using FluentMigrator.Model;
 using FluentMigrator.Runner.Generators.Generic;
 using FluentMigrator.Runner.Helpers;
@@ -313,8 +314,9 @@ namespace FluentMigrator.Runner.Generators.DB2
 
             return expression.Action switch
             {
+                // Throws in loose mode too: skipping it would leave a disabled check unenforced with nothing ever failing.
                 CheckConstraintAction.Enable when expression.Constraint.NoCheck
-                    => CompatibilityMode.HandleCompatibility("Enabling a CHECK constraint without validating existing rows is not supported"),
+                    => throw new DatabaseOperationNotSupportedException("Enabling a CHECK constraint without validating existing rows is not supported"),
                 CheckConstraintAction.Enable => GenerateCheckConstraintEnforcement(expression.Constraint, "ENFORCED ENABLE QUERY OPTIMIZATION"),
                 CheckConstraintAction.Disable => GenerateCheckConstraintEnforcement(expression.Constraint, "NOT ENFORCED DISABLE QUERY OPTIMIZATION"),
                 _ => base.Generate(expression),
