@@ -56,7 +56,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Hana
         }
 
         [Test]
-        public void ReplacesCheckConstraintInOneAnonymousBlockAndEscapesSqlLiterals()
+        public void ReplacesCheckConstraintAsSeparateCommandsWithoutDynamicSql()
         {
             var expression = new AlterCheckConstraintExpression
             {
@@ -64,9 +64,27 @@ namespace FluentMigrator.Tests.Unit.Generators.Hana
                 Constraint = { TableName = "Items", ConstraintName = "Item's check", Condition = "\"Code\" <> 'Don''t;stop'" },
             };
 
+            // A line holding only ; is where HanaProcessor splits the script into commands (#2499).
             new HanaGenerator().Generate(expression).ShouldBe(
-                "DO BEGIN EXECUTE IMMEDIATE 'ALTER TABLE \"Items\" DROP CONSTRAINT \"Item''s check\"'; " +
-                "EXECUTE IMMEDIATE 'ALTER TABLE \"Items\" ADD CONSTRAINT \"Item''s check\" CHECK (\"Code\" <> ''Don''''t;stop'')'; END;");
+                "ALTER TABLE \"Items\" DROP CONSTRAINT \"Item's check\";\n" +
+                ";\n" +
+                "ALTER TABLE \"Items\" ADD CONSTRAINT \"Item's check\" CHECK (\"Code\" <> 'Don''t;stop');");
+        }
+
+        [Test]
+        public void ReplacementCommandsAreTheDropThenTheAdd()
+        {
+            var expression = new AlterCheckConstraintExpression
+            {
+                Action = CheckConstraintAction.ChangeCondition,
+                Constraint = { TableName = "Items", ConstraintName = "CK Items", Condition = "\"Quantity\" >= 0" },
+            };
+
+            new HanaGenerator().GenerateCheckConstraintReplacement(expression).ShouldBe(new[]
+            {
+                "ALTER TABLE \"Items\" DROP CONSTRAINT \"CK Items\";",
+                "ALTER TABLE \"Items\" ADD CONSTRAINT \"CK Items\" CHECK (\"Quantity\" >= 0);",
+            });
         }
 
         [TestCase(true, true)]
