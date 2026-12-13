@@ -74,14 +74,15 @@
     -->
     <PackageVersion Include="Snowflake.Data" Version="5.7.0" />
     <!--
-      Held at 2.1.11 despite NU1903 (GHSA-2m69-gcr7-jv3q), which lists no patched version:
+      2.1.11 and earlier bundle a vulnerable SQLite (GHSA-2m69-gcr7-jv3q, CVE-2025-6965), and the
+      Console and dotnet-fm ship this native library to users (#2505). Stay at 2.1.13 or later:
       - 2.1.12 drops the win-arm native asset but its buildTransitive/net461 targets still copies
-        runtimes/win-arm/native/e_sqlite3.dll, so every net48 build fails with MSB3030.
+        runtimes/win-arm/native/e_sqlite3.dll, so every net48 build fails with MSB3030. The
+        targets in 2.1.13 and later no longer reference it.
       - 3.0.x replaces SQLitePCLRaw.lib.e_sqlite3 with SourceGear.sqlite3 and is netstandard2.0
-        only, which is a larger change than a warning cleanup should make unreviewed.
-      Revisit when a 2.1.x ships with the net461 targets fixed, or take the 3.0.x move deliberately.
+        only, which is a larger change; take it deliberately rather than as a version bump.
     -->
-    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.11" />
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
   </ItemGroup>
 
   <ItemGroup Label="Runner and tooling">
