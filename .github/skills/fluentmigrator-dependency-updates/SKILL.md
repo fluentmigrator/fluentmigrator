@@ -43,8 +43,14 @@ No update tool catches these on its own, so follow the steps below for every ver
 4. **A known high or critical advisory fails CI.** In CI (`CI=true` or `TF_BUILD=True`),
    `Directory.Build.props` turns NU1903 and NU1904 into errors. Don't suppress them with
    `NoWarn` or `-p:FluentMigratorAuditAsErrors=false` to get a PR green: fix the version, or get
-   the maintainers to decide in an issue. The audit covers direct references only (the SDK
-   default); transitive mode would also report test-only packages, which aren't pinned yet.
+   the maintainers to decide in an issue. The audit mode is the SDK's per-framework default:
+   all packages, transitive ones included, for net10.0 and later (dotnet-fm,
+   FluentMigrator.MSBuild, Runner.SqlServer, the samples, Tests.Aot), and direct references only
+   before that. So a transitive advisory in a net10.0+ graph is an error too. To lift such a
+   package, add a direct `<PackageReference>` to it in the affected project, because
+   `CentralPackageTransitivePinningEnabled` is off and a `<PackageVersion>` alone doesn't change
+   a transitive version. Give its `<PackageVersion>` a `security-floor` hint saying which
+   package brings it in and when it can go.
 
 ## Step 1: find candidates
 
