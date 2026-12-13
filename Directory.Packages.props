@@ -104,7 +104,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Packaging">
-    <PackageVersion Include="JetBrains.Annotations" Version="2025.2.4" />
+    <PackageVersion Include="JetBrains.Annotations" Version="2026.2.0" />
     <PackageVersion Include="SourceLink.Copy.PdbFiles" Version="2.8.3" />
     <PackageVersion Include="SourceLink.Create.CommandLine" Version="2.8.3" />
     <PackageVersion Include="SourceLink.Embed.AllSourceFiles" Version="2.8.3" />
