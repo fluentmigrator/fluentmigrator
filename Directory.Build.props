@@ -8,6 +8,24 @@
     -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
   </PropertyGroup>
+  <!--
+    NuGet Audit: in CI, a package with a known high (NU1903) or critical (NU1904) advisory fails
+    restore instead of printing a warning nobody reads. SQLitePCLRaw 2.1.11 printed NU1903 on
+    every restore for over a year before #2505. GitHub Actions sets CI=true and Azure Pipelines
+    sets TF_BUILD=True; pass -p:FluentMigratorAuditAsErrors=false to turn it off for one build.
+
+    The audit mode is left to the SDK, which sets NuGetAuditMode per target framework: all
+    packages for net10.0 and later, direct references only before that (NuGet.targets). So a high
+    transitive advisory fails the net10.0/net11.0 builds of dotnet-fm, FluentMigrator.MSBuild,
+    Runner.SqlServer, the samples and Tests.Aot, which is intended: the tools ship their
+    transitive packages. The net48 and net8.0 projects stay direct-only, because there "all"
+    also reports test-only and runtime-graph packages (SSH.NET via Testcontainers,
+    System.Formats.Asn1 5.0.0, System.Private.Uri 4.3.0) that would need their own pins first.
+  -->
+  <PropertyGroup>
+    <FluentMigratorAuditAsErrors Condition="'$(FluentMigratorAuditAsErrors)' == '' and ('$(CI)' == 'true' or '$(TF_BUILD)' == 'true')">true</FluentMigratorAuditAsErrors>
+    <WarningsAsErrors Condition="'$(FluentMigratorAuditAsErrors)' == 'true'">$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(TestingAot)' == 'true'">
     <DefineConstants>$(DefineConstants);TESTING_AOT</DefineConstants>
   </PropertyGroup>
