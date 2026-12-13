@@ -185,31 +185,25 @@ namespace FluentMigrator.Tests.Integration.CreationScript.Example
     /// <summary>
     /// Identity columns, with rows the database numbers.
     /// </summary>
-    /// <remarks>
-    /// Firebird's identity is a sequence and a trigger that its processor creates, so a script without a connection
-    /// has neither, and an insert without an id fails (#2440).
-    /// </remarks>
     [Migration(10, "Identity")]
     public class M0010_Identity : Migration
     {
         public override void Up()
         {
-            var withIdentity = IfDatabase(Db.Except(Db.Firebird));
-
-            withIdentity.Create.Table("AuditEntry")
+            Create.Table("AuditEntry")
                 .WithColumn("Id").AsInt32().NotNullable().PrimaryKey("PK_AuditEntry").Identity()
                 .WithColumn("EventName").AsAnsiString(50).NotNullable()
                 .WithColumn("RecordedAt").AsDateTime().NotNullable().WithDefault(SystemMethods.CurrentDateTime);
 
             // One insert per row: Oracle writes a multi-row insert as INSERT ALL, which gives every row the same
             // identity value.
-            withIdentity.Insert.IntoTable("AuditEntry").Row(new { EventName = "created" });
-            withIdentity.Insert.IntoTable("AuditEntry").Row(new { EventName = "updated" });
+            Insert.IntoTable("AuditEntry").Row(new { EventName = "created" });
+            Insert.IntoTable("AuditEntry").Row(new { EventName = "updated" });
         }
 
         public override void Down()
         {
-            IfDatabase(Db.Except(Db.Firebird)).Delete.Table("AuditEntry");
+            Delete.Table("AuditEntry");
         }
     }
 }

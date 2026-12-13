@@ -107,6 +107,35 @@ namespace FluentMigrator.Tests.Unit.Generators.Firebird
         }
 
         [Test]
+        public void CanCreateIdentityColumn()
+        {
+            var expression = GeneratorTestHelper.GetCreateColumnExpression();
+            expression.Column.Type = System.Data.DbType.Int32;
+            expression.Column.Size = null;
+            expression.Column.IsIdentity = true;
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe(
+                "ALTER TABLE TestTable1 ADD TestColumn1 INTEGER NOT NULL;" + Environment.NewLine +
+                "CREATE SEQUENCE gen_TestTable1_TestColumn1;" + Environment.NewLine +
+                "SET TERM ^ ;" + Environment.NewLine +
+                "CREATE TRIGGER gen_id_TestTable1_TestColumn1 FOR TestTable1 ACTIVE before insert POSITION 0 as begin if (NEW.TestColumn1 is NULL) then NEW.TestColumn1 = GEN_ID(gen_TestTable1_TestColumn1, 1); end^" + Environment.NewLine +
+                "SET TERM ; ^");
+        }
+
+        [Test]
+        public void CanCreateIdentityColumnWithoutTheIdentityStatements()
+        {
+            var expression = GeneratorTestHelper.GetCreateColumnExpression();
+            expression.Column.Type = System.Data.DbType.Int32;
+            expression.Column.Size = null;
+            expression.Column.IsIdentity = true;
+
+            var result = Generator.GenerateCreateColumnStatement(expression);
+            result.ShouldBe("ALTER TABLE TestTable1 ADD TestColumn1 INTEGER NOT NULL;");
+        }
+
+        [Test]
         public override void CanCreateColumnWithDefaultSchema()
         {
             var expression = GeneratorTestHelper.GetCreateColumnExpression();

@@ -151,7 +151,7 @@ namespace FluentMigrator.Tests.Integration.CreationScript.Example
                     }
 
                     // 10: identity
-                    Table("AuditEntry", exists: !On(Db.Firebird));
+                    Table("AuditEntry");
 
                     // 16: not selected by its tag
                     Table("Excluded", exists: false);
@@ -183,10 +183,7 @@ namespace FluentMigrator.Tests.Integration.CreationScript.Example
 
             Assert.That(Rows(processor, "note").Select(r => Long(r, "id")), Is.EquivalentTo(NoteIds), "note ids");
 
-            if (!On(Db.Firebird))
-            {
-                Assert.That(Rows(processor, "AuditEntry"), Has.Count.EqualTo(2), "AuditEntry rows numbered by the database");
-            }
+            Assert.That(Rows(processor, "AuditEntry").Select(r => Long(r, "Id")).Distinct().Count(), Is.EqualTo(2), "AuditEntry rows numbered by the database");
 
             var versionOne = Rows(processor, "VersionInfo").Single(r => Long(r, "Version") == 1);
             Assert.That(versionOne["Description"], Is.EqualTo("Customers"), "VersionInfo.Description");

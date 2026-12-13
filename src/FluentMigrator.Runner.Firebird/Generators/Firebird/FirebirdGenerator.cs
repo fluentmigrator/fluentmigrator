@@ -240,6 +240,23 @@ namespace FluentMigrator.Runner.Generators.Firebird
                 return GenerateCreateTableIfNotExists(expression);
             }
 
+            return WithIdentityStatements(base.Generate(expression), expression.TableName, expression.Columns);
+        }
+
+        /// <summary>
+        /// Generates the <c>CREATE TABLE</c> statement alone, without the sequences and triggers of its identity columns,
+        /// for a caller that creates those itself, as <see cref="FirebirdProcessor"/> does.
+        /// </summary>
+        /// <param name="expression">The expression, without <see cref="CreateTableExpression.IfNotExists"/>.</param>
+        /// <returns>The SQL statement.</returns>
+        public string GenerateCreateTableStatement(CreateTableExpression expression)
+        {
+            Truncator.Truncate(expression);
+            if (expression.Columns.Any(x => x.ExpressionStored))
+            {
+                CompatibilityMode.HandleCompatibility("Stored computed columns are not supported");
+            }
+
             return base.Generate(expression);
         }
 
@@ -268,7 +285,9 @@ namespace FluentMigrator.Runner.Generators.Firebird
                 return createTable;
             }
 
-            var statements = new[] { createTable }.Concat(GenerateExpressionsForNewTable(expression, e => GeneratesWithTable(expression, e)));
+            var statements = new[] { createTable }
+                .Concat(expression.Columns.Where(c => c.IsIdentity).SelectMany(c => GenerateIdentityStatements(expression.TableName, c.Name)))
+                .Concat(GenerateExpressionsForNewTable(expression, e => GeneratesWithTable(expression, e)));
 
             // The name as the CREATE TABLE stores it: as written when quoted (by the migration, or by the quoter for a
             // keyword or with ForceQuote), otherwise in upper case. Compared exactly, since USERS and "Users" are
@@ -343,7 +362,105 @@ namespace FluentMigrator.Runner.Generators.Firebird
             {
                 CompatibilityMode.HandleCompatibility("Stored computed columns are not supported");
             }
+            return WithIdentityStatements(base.Generate(expression), expression.TableName, new[] { expression.Column });
+        }
+
+        /// <summary>
+        /// Generates the <c>ALTER TABLE ... ADD</c> statement alone, without the sequence and trigger of an identity
+        /// column, for a caller that creates those itself, as <see cref="FirebirdProcessor"/> does.
+        /// </summary>
+        /// <param name="expression">The expression.</param>
+        /// <returns>The SQL statement.</returns>
+        public string GenerateCreateColumnStatement(CreateColumnExpression expression)
+        {
+            Truncator.Truncate(expression);
+            if (expression.Column.ExpressionStored)
+            {
+                CompatibilityMode.HandleCompatibility("Stored computed columns are not supported");
+            }
             return base.Generate(expression);
+        }
+
+        /// <summary>
+        /// The statement, followed by what makes each identity column an identity: Firebird's identity is a sequence and
+        /// a <c>BEFORE INSERT</c> trigger that takes a value from it, which <see cref="FirebirdProcessor"/> creates after
+        /// the table or column. The trigger is wrapped in <c>SET TERM</c>, as script tools need for a body with <c>;</c>.
+        /// </summary>
+        private string WithIdentityStatements(string sql, string tableName, IEnumerable<ColumnDefinition> columns)
+        {
+            var identityColumns = columns.Where(c => c.IsIdentity).ToList();
+            if (string.IsNullOrEmpty(sql) || identityColumns.Count == 0)
+            {
+                return sql;
+            }
+
+            var builder = new StringBuilder(sql);
+            foreach (var column in identityColumns)
+            {
+                var statements = GenerateIdentityStatements(tableName, column.Name).ToList();
+                builder.AppendLine();
+                builder.AppendLine(statements[0]);
+                builder.AppendLine("SET TERM ^ ;");
+                builder.AppendLine(statements[1] + "^");
+                builder.Append("SET TERM ; ^");
+            }
+
+            return builder.ToString();
+        }
+
+        /// <summary>
+        /// The <c>CREATE SEQUENCE</c> statement, with its terminator, and the <c>CREATE TRIGGER</c> statement, without
+        /// one, of an identity column.
+        /// </summary>
+        private IEnumerable<string> GenerateIdentityStatements(string tableName, string columnName)
+        {
+            var sequenceName = GetIdentitySequenceName(tableName, columnName);
+            yield return FormatStatement("CREATE SEQUENCE {0}", Quoter.QuoteSequenceName(sequenceName));
+            yield return FormatCreateTrigger(
+                Truncator.Truncate(tableName),
+                GetIdentityTriggerName(tableName, columnName),
+                true,
+                TriggerEvent.Insert,
+                GetIdentityTriggerBody(sequenceName, columnName));
+        }
+
+        /// <summary>
+        /// The name of the sequence that numbers an identity column.
+        /// </summary>
+        internal string GetIdentitySequenceName(string tableName, string columnName)
+        {
+            return Truncator.Truncate($"gen_{tableName}_{columnName}");
+        }
+
+        /// <summary>
+        /// The name of the trigger that numbers an identity column.
+        /// </summary>
+        internal string GetIdentityTriggerName(string tableName, string columnName)
+        {
+            return Truncator.Truncate($"gen_id_{tableName}_{columnName}");
+        }
+
+        /// <summary>
+        /// The body of the trigger that numbers an identity column from its sequence, when an insert leaves it out.
+        /// </summary>
+        internal string GetIdentityTriggerBody(string sequenceName, string columnName)
+        {
+            var quotedColumn = _quoter.Quote(columnName);
+            return $"as begin if (NEW.{quotedColumn} is NULL) then NEW.{quotedColumn} = GEN_ID({_quoter.QuoteSequenceName(sequenceName, string.Empty)}, 1); end";
+        }
+
+        /// <summary>
+        /// A <c>CREATE TRIGGER</c> statement, without a terminator.
+        /// </summary>
+        internal string FormatCreateTrigger(string tableName, string triggerName, bool onBefore, TriggerEvent onEvent, string triggerBody)
+        {
+            return string.Format(
+                "CREATE TRIGGER {0} FOR {1} ACTIVE {2} {3} POSITION 0 {4}",
+                _quoter.Quote(triggerName),
+                _quoter.Quote(tableName),
+                onBefore ? "before" : "after",
+                onEvent.ToString().ToLowerInvariant(),
+                triggerBody);
         }
 
         /// <inheritdoc />

@@ -90,6 +90,37 @@ namespace FluentMigrator.Tests.Unit.Generators.Firebird
         }
 
         [Test]
+        public void CanCreateTableWithIdentityWithoutTheIdentityStatements()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithAutoIncrementExpression();
+
+            var result = Generator.GenerateCreateTableStatement(expression);
+            result.ShouldBe("CREATE TABLE TestTable1 (TestColumn1 INTEGER NOT NULL, TestColumn2 INTEGER NOT NULL);");
+        }
+
+        [Test]
+        public void CanCreateTableIfNotExistsWithIdentity()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithAutoIncrementExpression();
+            expression.IfNotExists = true;
+
+            var result = Generator.Generate(expression);
+
+            result.ShouldBe(
+                "SET TERM ^ ;" + Environment.NewLine +
+                "EXECUTE BLOCK AS" + Environment.NewLine +
+                "BEGIN" + Environment.NewLine +
+                "IF (NOT EXISTS (SELECT 1 FROM RDB$RELATIONS WHERE (RDB$FLAGS IS NOT NULL) AND (RDB$RELATION_NAME = 'TESTTABLE1'))) THEN" + Environment.NewLine +
+                "BEGIN" + Environment.NewLine +
+                "IN AUTONOMOUS TRANSACTION DO EXECUTE STATEMENT 'CREATE TABLE TestTable1 (TestColumn1 INTEGER NOT NULL, TestColumn2 INTEGER NOT NULL)';" + Environment.NewLine +
+                "IN AUTONOMOUS TRANSACTION DO EXECUTE STATEMENT 'CREATE SEQUENCE gen_TestTable1_TestColumn1';" + Environment.NewLine +
+                "IN AUTONOMOUS TRANSACTION DO EXECUTE STATEMENT 'CREATE TRIGGER gen_id_TestTable1_TestColumn1 FOR TestTable1 ACTIVE before insert POSITION 0 as begin if (NEW.TestColumn1 is NULL) then NEW.TestColumn1 = GEN_ID(gen_TestTable1_TestColumn1, 1); end';" + Environment.NewLine +
+                "END" + Environment.NewLine +
+                "END^" + Environment.NewLine +
+                "SET TERM ; ^");
+        }
+
+        [Test]
         public void CanCreateTableIfNotExistsWithIndexAndForeignKey()
         {
             var expression = GeneratorTestHelper.GetCreateTableIfNotExistsWithIndexAndForeignKey();
@@ -197,7 +228,15 @@ namespace FluentMigrator.Tests.Unit.Generators.Firebird
             expression.SchemaName = "TestSchema";
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("CREATE TABLE TestTable1 (TestColumn1 INTEGER NOT NULL, TestColumn2 INTEGER NOT NULL);");
+
+            // The sequence and trigger that FirebirdProcessor creates for an identity column, so that a script made
+            // without a connection numbers the rows too (#2440).
+            result.ShouldBe(
+                "CREATE TABLE TestTable1 (TestColumn1 INTEGER NOT NULL, TestColumn2 INTEGER NOT NULL);" + Environment.NewLine +
+                "CREATE SEQUENCE gen_TestTable1_TestColumn1;" + Environment.NewLine +
+                "SET TERM ^ ;" + Environment.NewLine +
+                "CREATE TRIGGER gen_id_TestTable1_TestColumn1 FOR TestTable1 ACTIVE before insert POSITION 0 as begin if (NEW.TestColumn1 is NULL) then NEW.TestColumn1 = GEN_ID(gen_TestTable1_TestColumn1, 1); end^" + Environment.NewLine +
+                "SET TERM ; ^");
         }
 
         [Test]
@@ -206,7 +245,15 @@ namespace FluentMigrator.Tests.Unit.Generators.Firebird
             var expression = GeneratorTestHelper.GetCreateTableWithAutoIncrementExpression();
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("CREATE TABLE TestTable1 (TestColumn1 INTEGER NOT NULL, TestColumn2 INTEGER NOT NULL);");
+
+            // The sequence and trigger that FirebirdProcessor creates for an identity column, so that a script made
+            // without a connection numbers the rows too (#2440).
+            result.ShouldBe(
+                "CREATE TABLE TestTable1 (TestColumn1 INTEGER NOT NULL, TestColumn2 INTEGER NOT NULL);" + Environment.NewLine +
+                "CREATE SEQUENCE gen_TestTable1_TestColumn1;" + Environment.NewLine +
+                "SET TERM ^ ;" + Environment.NewLine +
+                "CREATE TRIGGER gen_id_TestTable1_TestColumn1 FOR TestTable1 ACTIVE before insert POSITION 0 as begin if (NEW.TestColumn1 is NULL) then NEW.TestColumn1 = GEN_ID(gen_TestTable1_TestColumn1, 1); end^" + Environment.NewLine +
+                "SET TERM ; ^");
         }
 
         [Test]

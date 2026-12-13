@@ -166,6 +166,8 @@ namespace FluentMigrator.Runner.Processors.Firebird
         /// <c>true</c> if the Firebird database version is 3.0 or higher; otherwise, <c>false</c>.
         /// </value>
         public bool IsFirebird3 => _firebirdVersionFunc.Value >= new Version(3, 0);
+
+        private FirebirdGenerator FirebirdGenerator => (FirebirdGenerator) Generator;
         /// <summary>
         /// Gets the migration generator used to create SQL statements for database migrations.
         /// </summary>
@@ -640,7 +642,7 @@ namespace FluentMigrator.Runner.Processors.Firebird
             CheckColumn(expression.TableName, expression.Column.Name);
             LockColumn(expression.TableName, expression.Column.Name);
             RegisterColumnCreation(expression.TableName, expression.Column.Name);
-            InternalProcess(Generator.Generate(expression));
+            InternalProcess(FirebirdGenerator.GenerateCreateColumnStatement(expression));
 
             if (expression.Column.IsIdentity)
             {
@@ -799,7 +801,7 @@ namespace FluentMigrator.Runner.Processors.Firebird
 
             LockTable(expression.TableName);
             RegisterTableCreation(expression.TableName);
-            InternalProcess(Generator.Generate(expression));
+            InternalProcess(FirebirdGenerator.GenerateCreateTableStatement(expression));
             foreach (ColumnDefinition colDef in expression.Columns)
             {
                 if (colDef.IsIdentity)
@@ -1213,9 +1215,7 @@ namespace FluentMigrator.Runner.Processors.Firebird
                 Process(sequence);
             }
             string triggerName = GetIdentityTriggerName(tableName, columnName);
-            string quotedColumn = _quoter.Quote(columnName);
-            string trigger =
-                $"as begin if (NEW.{quotedColumn} is NULL) then NEW.{quotedColumn} = GEN_ID({_quoter.QuoteSequenceName(sequenceName, string.Empty)}, 1); end";
+            string trigger = FirebirdGenerator.GetIdentityTriggerBody(sequenceName, columnName);
 
             PerformDBOperationExpression createTrigger = CreateTriggerExpression(tableName, triggerName, true, TriggerEvent.Insert, trigger);
             Process(createTrigger);
@@ -1315,13 +1315,7 @@ namespace FluentMigrator.Runner.Processors.Firebird
             PerformDBOperationExpression createTrigger = new PerformDBOperationExpression();
             createTrigger.Operation = (connection, transaction) =>
             {
-                string triggerSql = string.Format(@"CREATE TRIGGER {0} FOR {1} ACTIVE {2} {3} POSITION 0
-                    {4}
-                    ", _quoter.Quote(triggerName), _quoter.Quote(tableName),
-                     onBefore ? "before" : "after",
-                     onEvent.ToString().ToLowerInvariant(),
-                     triggerBody
-                     );
+                string triggerSql = FirebirdGenerator.FormatCreateTrigger(tableName, triggerName, onBefore, onEvent, triggerBody);
                 Logger.LogSql(triggerSql);
                 using (var cmd = CreateCommand(triggerSql, connection, transaction))
                 {
