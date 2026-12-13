@@ -40,6 +40,9 @@ namespace FluentMigrator.Runner.Generators.SQLite
     public class SQLiteGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator
     {
         /// <inheritdoc />
+        protected override bool SupportsTableCheckConstraints => false;
+
+        /// <inheritdoc />
         public SQLiteGenerator()
             : this(new SQLiteQuoter())
         {
