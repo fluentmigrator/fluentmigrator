@@ -152,7 +152,9 @@ outside the PR's scope.
 - **NuGet.** The repository uses Central Package Management. Versions live only in
   `Directory.Packages.props`: no `Version=` on `<PackageReference>` and no MSBuild
   properties holding versions. Raising the `[8.0.0,)` floors of `Microsoft.Extensions.*`
-  or `Microsoft.Data.Sqlite` is a breaking change. Runner packages must not hard-reference
+  or `Microsoft.Data.Sqlite` is a breaking change, and raising `Microsoft.CodeAnalysis.*`
+  (5.0.0) past the Roslyn of the oldest supported SDK disables `FluentMigrator.Analyzers`
+  for its users (CS9057). Runner packages must not hard-reference
   ADO.NET drivers. Check new dependencies for an Apache-2.0-compatible licence and for
   known advisories. A version change must respect the `Label` pin hints and be checked as
   the `fluentmigrator-dependency-updates` skill describes: package inspection, and a net48

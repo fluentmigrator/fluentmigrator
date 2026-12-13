@@ -28,6 +28,13 @@ No update tool catches these on its own, so follow the steps below for every ver
    in the published `.nuspec` files. Only a deliberate breaking-change decision for a major
    release raises them. `.github/dependabot.yml` ignores every package in that ItemGroup, so
    when you add a floor, add an ignore entry too.
+   **Roslyn is a floor too.** `FluentMigrator.Analyzers` ships as an analyzer, and the
+   `Microsoft.CodeAnalysis.Common`, `.CSharp`, `.CSharp.Workspaces` and `.Workspaces.Common`
+   version it compiles against is the oldest compiler it runs in. An older compiler reports
+   CS9057 and skips the analyzer. Roslyn's assembly version changes with every minor release,
+   and .NET SDK 10.0.400 ships Roslyn 5.9, so raising these past the Roslyn of the oldest
+   supported SDK turns the analyzer off for those users (#2511). Dependabot skips their minor
+   and major updates.
 3. **Read the `Label` before changing a version.** A `Label` of the form
    `<kind>: #:package Id@Version; until: <condition>; note: <text>` is a
    [Redecker pin hint](https://github.com/fluentfoundation/redecker#pin-hints): it says why the
@@ -65,7 +72,7 @@ Any of these can propose a version. Treat every proposal as a suggestion:
 
 | The package is… | Then |
 |---|---|
-| a shipped floor (rule 2) | Stop. Raise the floor only as a breaking change for a major release. A tool or test that needs a newer version uses a `VersionOverride`, with a comment. |
+| a shipped floor, Roslyn included (rule 2) | Stop. Raise the floor only as a breaking change for a major release. A tool or test that needs a newer version uses a `VersionOverride`, with a comment. |
 | held by a hint or a comment | Do what its `until:` says. Run `redecker hints . --check` to see whether the condition is now met. |
 | part of a family that moves together | Move the whole family at once: `Microsoft.CodeAnalysis.*`, `Testcontainers*`, `SQLitePCLRaw.*` (the bundle brings `lib`, `core` and `provider`), `Oracle.ManagedDataAccess*`, `Net.IBM.Data.Db2` and `Net.IBM.Data.Db2-lnx`, `SourceLink.*`. |
 | a database driver | The runner packages load drivers by reflection and must not reference them. Only the tools, tests and samples do. |
@@ -113,6 +120,15 @@ redecker inspect <PackageId> --from <current> --to <proposed>
    so this needs the .NET 11 SDK.
 3. When you fix a build break, show that the build you ran reproduces it with the old
    version. A build that passes with both versions proves nothing.
+   **Run the net48 tests, not only the build.** Packages from the same .NET release family
+   (`System.Text.Json`, `Microsoft.Bcl.AsyncInterfaces`, `System.Collections.Immutable`,
+   `System.Threading.Channels`, ...) can resolve to different majors in one .NET Framework
+   graph. If the generated `.dll.config` then lacks a binding redirect, loading throws
+   `FileLoadException` at run time, while the build and the net8.0 tests pass. In #2511,
+   Roslyn 5.12 lifted `Microsoft.Bcl.AsyncInterfaces` to 10.0.10, while `System.Text.Json`
+   8.0.5 (from NuGet.Protocol, under `Microsoft.CodeAnalysis.*.Testing` 1.1.4) still referenced
+   8.0.0.0, and all 72 analyzer tests failed on net48. Compare the versions in
+   `obj/project.assets.json` and the redirects in `bin/.../*.dll.config`.
 4. Run the tests that use the package, such as the SQLite tests
    (`--filter FullyQualifiedName~SQLite`) for SQLitePCLRaw or the provider's integration tests
    for a driver. Compare what ends up in `bin/` (native `runtimes/` folders) with the old
