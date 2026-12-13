@@ -524,9 +524,9 @@ depends on the provider:
   `ALTER TABLE t DROP CONSTRAINT c, ADD CONSTRAINT c CHECK (x)`. This makes the change atomic
   there too. PR #2457's integration tests confirm that both servers accept dropping and adding a
   constraint of the same name in one statement.
-- **Oracle and SAP HANA** wrap the statements in a block, as `OracleGenerator.WrapInBlock` and
-  `HanaGenerator.WrapInBlock` already do for other multi-statement output.
-- **Firebird, Db2 LUW and Db2 for i** run the drop and the add as separate commands, the way
+- **Oracle** wraps the statements in a block, as `OracleGenerator.WrapInBlock` already does for
+  other multi-statement output.
+- **Firebird, Db2 LUW, Db2 for i and SAP HANA** run the drop and the add as separate commands, the way
   `FirebirdProcessor` already runs an identity column's sequence after `CREATE TABLE`.
 
 #### One extension point for preview and execution
@@ -535,14 +535,19 @@ depends on the provider:
 the replacement as a list of commands, in the order they run. Both paths use it:
 
 - `Generate(AlterCheckConstraintExpression)` joins the list, for preview and connectionless
-  output.
+  output. SAP HANA puts a line holding only `;` between the commands, where a HANA script is
+  split into commands.
 - A processor that runs one statement per command (Firebird, Db2 LUW, Db2 for i) calls
   `ProcessCheckConstraintAlterationInSeparateCommands`, which runs each command in turn.
+- `HanaProcessor` runs the commands itself. The shared helper would pass each command through
+  `HanaProcessor.Process(string)`, which splits a script at lines holding only `;`, and so
+  could cut a condition whose string literal contains such a line. The processor logs the
+  joined script, separator included, and then sends each command whole.
 
 A provider changes the replacement in one of two places:
 
 - `FormatCheckConstraintReplacement(deleteSql, createSql)` to wrap the generated drop and add,
-  as Oracle and SAP HANA do with a block.
+  as Oracle does with a block.
 - `GenerateCheckConstraintReplacement` to produce different commands, as MySQL 8 does with its
   single `ALTER TABLE`.
 

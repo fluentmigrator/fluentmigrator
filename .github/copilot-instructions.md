@@ -248,7 +248,7 @@ public class SqlServerMigrationTests
 ## Documentation
 
 - Update documentation in `docs-website/` for user-facing changes
-- Document breaking changes in CHANGELOG.md
+- Add a CHANGELOG.md entry, under the prerelease heading at the top, for every breaking change, new feature and user-visible behavior change, ending with the issue and PR numbers
 - Provide migration examples for new features
 - Reference the documentation website: https://fluentmigrator.github.io
 - Keep README.md up to date with major changes

@@ -30,7 +30,8 @@
     They are written as open-ended ranges to make that intent explicit: consumers are free to use
     any 8.x/9.x/10.x, and raising the floor is a *breaking change* for anyone still on .NET 8.
 
-    Do not "upgrade" these just because a newer version exists.
+    Do not "upgrade" these just because a newer version exists. .github/dependabot.yml ignores
+    every package in this ItemGroup; add a package here and add it to that ignore list too.
     ============================================================================================
   -->
   <ItemGroup Label="Shipped dependency floors - raising these is a breaking change">
