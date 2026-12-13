@@ -86,7 +86,7 @@ container, and `none` for none. The **Monthly Integration Tests** workflow runs 
 # How to create NuGet packages
 
 ```bash
-dotnet pack ./FluentMigrator.sln --output "absolute-path-to-output-directory"
+dotnet pack ./FluentMigrator.slnx --output "absolute-path-to-output-directory"
 ```
 
 # ReSharper/Rider specific support
@@ -96,7 +96,7 @@ There is a new template `ctorc` which creates a StyleCop-compatible constructor 
 # Code style
 
 Please use an editor that supports the [.editorconfig](https://raw.githubusercontent.com/fluentmigrator/fluentmigrator/main/.editorconfig)
-and/or the ReSharper/Rider settings [FluentMigrator.sln.DotSettings](https://raw.githubusercontent.com/fluentmigrator/fluentmigrator/main/FluentMigrator.sln.DotSettings).
+and/or the ReSharper/Rider settings [FluentMigrator.slnx.DotSettings](https://raw.githubusercontent.com/fluentmigrator/fluentmigrator/main/FluentMigrator.slnx.DotSettings).
 
 ## Generic
 

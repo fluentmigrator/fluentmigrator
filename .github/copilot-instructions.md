@@ -195,7 +195,7 @@ public class SqlServerMigrationTests
 
 ## Building and Testing
 
-- Build using `dotnet build FluentMigrator.sln`
+- Build using `dotnet build FluentMigrator.slnx`
 - Run tests using `dotnet test`
 - Integration tests require database connections (configure via environment)
 - Follow Azure Pipelines configuration for CI/CD patterns
