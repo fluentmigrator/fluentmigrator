@@ -97,6 +97,17 @@ updates:
     - dependency-name: Microsoft.Extensions.Options
     - dependency-name: System.ComponentModel.Annotations
     - dependency-name: System.ValueTuple
+    # Compiler floor of FluentMigrator.Analyzers: the Roslyn version it compiles against is the
+    # oldest compiler it runs in (CS9057 otherwise), and Roslyn's assembly version changes with
+    # every minor release. See the "Roslyn analyzers" ItemGroup in Directory.Packages.props (#2511).
+    - dependency-name: Microsoft.CodeAnalysis.Common
+      update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    - dependency-name: Microsoft.CodeAnalysis.CSharp
+      update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    - dependency-name: Microsoft.CodeAnalysis.CSharp.Workspaces
+      update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    - dependency-name: Microsoft.CodeAnalysis.Workspaces.Common
+      update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
 # --------------------------------------------------------------------------------------------
 # GitHub Actions used by the workflows in .github/workflows

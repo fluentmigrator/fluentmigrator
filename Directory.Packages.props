@@ -112,10 +112,23 @@
 
   <ItemGroup Label="Roslyn analyzers">
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="5.0.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.Common" Version="5.0.0" />
+    <!--
+      Compiler floor of FluentMigrator.Analyzers. The analyzer ships in its own package
+      (analyzers/dotnet/cs), and the Roslyn version it compiles against is the oldest compiler it
+      can run in: an older one reports CS9057 and skips it. The assembly version follows the
+      package's (5.0.0 -> 5.0.0.0). For example, .NET SDK 10.0.400 ships Roslyn 5.9 and SDK
+      11.0.101 ships 5.12, so 5.12 here would turn the analyzer off on every .NET 10 SDK (#2511).
+      Raise it only when the oldest supported SDK ships the new version. The tests use the same
+      version through central management. .github/dependabot.yml skips minor and major updates.
+    -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="5.0.0"
+                    Label="api-compat: #:package Microsoft.CodeAnalysis.Common@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0"
+                    Label="api-compat: #:package Microsoft.CodeAnalysis.CSharp@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0"
+                    Label="api-compat: #:package Microsoft.CodeAnalysis.CSharp.Workspaces@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.Common" Version="5.0.0"
+                    Label="api-compat: #:package Microsoft.CodeAnalysis.Workspaces.Common@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.2" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" Version="1.1.2" />
   </ItemGroup>
