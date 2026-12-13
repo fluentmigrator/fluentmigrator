@@ -185,6 +185,16 @@ namespace FluentMigrator.Runner.Processors.Hana
         }
 
         /// <inheritdoc />
+        /// <remarks>
+        /// Runs the drop and the add of a replaced condition as separate commands, from the list the generator returns,
+        /// as the Firebird and Db2 processors do.
+        /// </remarks>
+        public override void Process(AlterCheckConstraintExpression expression)
+        {
+            ProcessCheckConstraintAlterationInSeparateCommands(expression);
+        }
+
+        /// <inheritdoc />
         public override void Process(PerformDBOperationExpression expression)
         {
             var message = string.IsNullOrEmpty(expression.Description) 

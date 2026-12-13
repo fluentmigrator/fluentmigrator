@@ -23,8 +23,8 @@ using System.Linq;
 using System.Text;
 
 using FluentMigrator.Expressions;
+using FluentMigrator.Model;
 using FluentMigrator.Runner.Generators.Generic;
-using FluentMigrator.Runner.Helpers;
 
 using JetBrains.Annotations;
 
@@ -186,13 +186,19 @@ namespace FluentMigrator.Runner.Generators.Hana
         }
 
         /// <inheritdoc />
-        protected override IReadOnlyList<string> FormatCheckConstraintReplacement(string deleteSql, string createSql)
+        /// <remarks>
+        /// Replacing the condition writes the drop and the add as separate commands (see <see cref="JoinStatements"/>).
+        /// Running them in one anonymous block would need DDL in dynamic SQL (<c>EXECUTE IMMEDIATE</c>), which SAP HANA
+        /// reports as a "not recommended feature" and can be configured to reject.
+        /// </remarks>
+        public override string Generate(AlterCheckConstraintExpression expression)
         {
-            var block = FormatStatement(
-                "DO BEGIN EXECUTE IMMEDIATE '{0}'; EXECUTE IMMEDIATE '{1}'; END",
-                FormatHelper.FormatSqlEscape(deleteSql.TrimEnd(';')),
-                FormatHelper.FormatSqlEscape(createSql.TrimEnd(';')));
-            return new[] { block };
+            if (expression.Action != CheckConstraintAction.ChangeCondition)
+            {
+                return base.Generate(expression);
+            }
+
+            return JoinStatements(GenerateCheckConstraintReplacement(expression));
         }
 
         /// <inheritdoc />
@@ -211,7 +217,8 @@ namespace FluentMigrator.Runner.Generators.Hana
         /// Puts a line that holds only <c>;</c> between statements, where <c>HanaProcessor</c> splits them into separate
         /// commands, since HANA runs one statement per command. They can't share an anonymous block
         /// (<c>DO BEGIN … END</c>) either: HANA allows no DDL in one other than <c>CREATE TABLE</c> and <c>DROP TABLE</c>,
-        /// so it rejects <c>COMMENT ON</c> and <c>ALTER TABLE</c> there. HANA commits each DDL statement anyway.
+        /// so it rejects <c>COMMENT ON</c> and <c>ALTER TABLE</c> there, and running them through <c>EXECUTE IMMEDIATE</c>
+        /// is DDL in dynamic SQL, which HANA reports as not recommended. HANA commits each DDL statement anyway.
         /// </summary>
         private static string JoinStatements(IEnumerable<string> statements)
         {
