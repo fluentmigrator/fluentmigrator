@@ -238,6 +238,13 @@ public class SqlServerMigrationTests
   `.github/skills/code-review/SKILL.md`, which lists the FluentMigrator-specific invariants
   and compatibility rules to check
 
+## Dependency Updates
+
+- Before changing any NuGet package version (`Directory.Packages.props`, a `VersionOverride`,
+  a Dependabot PR or a NuGet MCP server plan), apply the `fluentmigrator-dependency-updates`
+  agent skill in `.github/skills/fluentmigrator-dependency-updates/SKILL.md`: it explains the
+  shipped dependency floors, the Redecker pin hints, and how to inspect and build an upgrade
+
 ## Documentation
 
 - Update documentation in `docs-website/` for user-facing changes
