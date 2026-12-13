@@ -998,10 +998,11 @@ namespace FluentMigrator.Runner.Processors.Firebird
         public override void Process(CreateSequenceExpression expression)
         {
             Truncator.Truncate(expression);
-            InternalProcess(Generator.Generate(expression));
+            var generator = (FirebirdGenerator) Generator;
+            InternalProcess(generator.GenerateCreateSequence(expression));
 
             if (expression.Sequence.StartWith != null)
-                InternalProcess(((FirebirdGenerator) Generator).GenerateAlterSequence(expression.Sequence));
+                InternalProcess(generator.GenerateAlterSequence(expression.Sequence));
         }
 
         /// <inheritdoc />

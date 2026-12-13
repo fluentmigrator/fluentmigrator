@@ -193,7 +193,27 @@ namespace FluentMigrator.Runner.Generators.Firebird
         }
 
         /// <inheritdoc />
+        /// <remarks>
+        /// A start value is set by a second statement, <c>ALTER SEQUENCE ... RESTART WITH</c>, because Firebird 2.5 has
+        /// no <c>START WITH</c> in <c>CREATE SEQUENCE</c>. <see cref="FirebirdProcessor"/> runs the two statements
+        /// separately (<see cref="GenerateCreateSequence"/> and <see cref="GenerateAlterSequence"/>); this returns both,
+        /// so that a script made without a connection sets the start value too.
+        /// </remarks>
         public override string Generate(CreateSequenceExpression expression)
+        {
+            var createSequence = GenerateCreateSequence(expression);
+            var alterSequence = GenerateAlterSequence(expression.Sequence);
+            return string.IsNullOrEmpty(alterSequence)
+                ? createSequence
+                : createSequence + Environment.NewLine + alterSequence;
+        }
+
+        /// <summary>
+        /// Generates the <c>CREATE SEQUENCE</c> statement alone, without the statement that sets the start value.
+        /// </summary>
+        /// <param name="expression">The expression.</param>
+        /// <returns>The SQL statement.</returns>
+        public string GenerateCreateSequence(CreateSequenceExpression expression)
         {
             Truncator.Truncate(expression);
             return FormatStatement("CREATE SEQUENCE {0}", Quoter.QuoteSequenceName(expression.Sequence.Name));

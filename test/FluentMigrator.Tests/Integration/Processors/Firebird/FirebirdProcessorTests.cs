@@ -273,6 +273,30 @@ namespace FluentMigrator.Tests.Integration.Processors.Firebird
         }
 
         [Test]
+        public void ConnectionlessSequenceScriptSetsTheStartValue()
+        {
+            // What a script made without a connection (--no-connection --preview) holds for the sequence, run
+            // statement by statement as the creation script is.
+            var script = new FirebirdGenerator(FirebirdOptions.StandardBehaviour()).Generate(new CreateSequenceExpression
+            {
+                Sequence = { Name = "Sequence", StartWith = 6 }
+            });
+
+            foreach (var statement in script.Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                Processor.Execute(statement);
+            }
+
+            using (DataSet ds = Processor.Read("SELECT GEN_ID(\"Sequence\", 1) as generated_value FROM RDB$DATABASE"))
+            {
+                ds.Tables[0].Rows[0]["generated_value"].ShouldBe(6);
+            }
+
+            Processor.Process(new DeleteSequenceExpression { SequenceName = "Sequence" });
+            Processor.SequenceExists("", "Sequence").ShouldBeFalse();
+        }
+
+        [Test]
         public void CallingSequenceExistsReturnsFalseIfSequenceDoesNotExist()
         {
             Processor.SequenceExists("", "DoesNotExist").ShouldBeFalse();
