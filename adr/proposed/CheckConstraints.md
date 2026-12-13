@@ -537,8 +537,12 @@ the replacement as a list of commands, in the order they run. Both paths use it:
 - `Generate(AlterCheckConstraintExpression)` joins the list, for preview and connectionless
   output. SAP HANA puts a line holding only `;` between the commands, where a HANA script is
   split into commands.
-- A processor that runs one statement per command (Firebird, Db2 LUW, Db2 for i, SAP HANA) calls
+- A processor that runs one statement per command (Firebird, Db2 LUW, Db2 for i) calls
   `ProcessCheckConstraintAlterationInSeparateCommands`, which runs each command in turn.
+- `HanaProcessor` runs the commands itself. The shared helper would pass each command through
+  `HanaProcessor.Process(string)`, which splits a script at lines holding only `;`, and so
+  could cut a condition whose string literal contains such a line. The processor logs the
+  joined script, separator included, and then sends each command whole.
 
 A provider changes the replacement in one of two places:
 
