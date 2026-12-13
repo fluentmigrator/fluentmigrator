@@ -26,6 +26,7 @@ using FluentMigrator.Expressions;
 using FluentMigrator.Generation;
 using FluentMigrator.Model;
 using FluentMigrator.Runner.Announcers;
+using FluentMigrator.Runner.Generators;
 using FluentMigrator.Runner.Generators.Generic;
 using FluentMigrator.Runner.Logging;
 
@@ -136,6 +137,11 @@ namespace FluentMigrator.Runner.Processors
         public virtual void Process(CreateTableExpression expression)
         {
             Process(Generator.Generate(expression));
+
+            foreach (var expressionForNewTable in expression.GetExpressionsProcessedSeparately(Generator))
+            {
+                expressionForNewTable.ExecuteWith(this);
+            }
         }
 
         /// <inheritdoc />

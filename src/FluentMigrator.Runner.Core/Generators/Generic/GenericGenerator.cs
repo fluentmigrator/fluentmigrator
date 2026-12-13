@@ -117,6 +117,46 @@ namespace FluentMigrator.Runner.Generators.Generic
         /// </summary>
         protected virtual bool SupportsTableCheckConstraints => true;
 
+        /// <summary>
+        /// The SQL for each of the <see cref="CreateTableExpression.ExpressionsForNewTable"/> that
+        /// <paramref name="generatesWithTable"/> selects, for a generator that writes them inside the table's existence
+        /// check. Empty statements are left out.
+        /// </summary>
+        /// <exception cref="NotSupportedException">An expression is neither an index nor a foreign key.</exception>
+        protected IEnumerable<string> GenerateExpressionsForNewTable(
+            CreateTableExpression expression,
+            Func<IMigrationExpression, bool> generatesWithTable)
+        {
+            foreach (var expressionForNewTable in (expression.ExpressionsForNewTable ?? Enumerable.Empty<IMigrationExpression>()).Where(generatesWithTable))
+            {
+                string sql;
+                switch (expressionForNewTable)
+                {
+                    case CreateIndexExpression index:
+                        sql = Generate(index);
+                        break;
+                    case CreateForeignKeyExpression foreignKey:
+                        sql = Generate(foreignKey);
+                        break;
+                    default:
+                        throw new NotSupportedException(
+                            $"{expressionForNewTable.GetType().Name} can't be created along with the table of Create.Table(...).IfNotExists()");
+                }
+
+                if (!string.IsNullOrWhiteSpace(sql))
+                {
+                    yield return sql;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="expressionForNewTable"/> is an index or a foreign key, the kinds
+        /// <see cref="GenerateExpressionsForNewTable"/> can write.
+        /// </summary>
+        protected static bool IsIndexOrForeignKey(IMigrationExpression expressionForNewTable) =>
+            expressionForNewTable is CreateIndexExpression || expressionForNewTable is CreateForeignKeyExpression;
+
         /// <inheritdoc />
         [StringFormatMethod("format")]
         protected string FormatStatement(string format, params object[] args)
@@ -491,6 +531,45 @@ namespace FluentMigrator.Runner.Generators.Generic
         protected virtual StringBuilder AppendSqlStatementEndToken(StringBuilder stringBuilder)
         {
             return stringBuilder.Append(";");
+        }
+
+        /// <summary>
+        /// <paramref name="sql"/> followed by each of <paramref name="statements"/> that isn't empty, each ended once.
+        /// </summary>
+        /// <remarks>
+        /// For statements that may already end with the statement end token, such as a description generator's: ending
+        /// them again would write <c>;;</c>, an empty statement. An empty <paramref name="sql"/> is returned as it is.
+        /// </remarks>
+        /// <param name="sql">The SQL the statements follow</param>
+        /// <param name="statements">The statements, ended or not</param>
+        /// <returns>The SQL followed by the statements</returns>
+        protected string AppendStatements(string sql, IEnumerable<string> statements)
+        {
+            if (string.IsNullOrEmpty(sql))
+            {
+                return sql;
+            }
+
+            var builder = new StringBuilder(sql);
+            foreach (var statement in (statements ?? Enumerable.Empty<string>()).Where(s => !string.IsNullOrEmpty(s)))
+            {
+                builder.Append(EndStatement(statement));
+            }
+
+            return builder.ToString();
+        }
+
+        /// <summary>
+        /// <paramref name="statement"/> ended with the statement end token, once.
+        /// </summary>
+        /// <param name="statement">The statement, ended or not</param>
+        /// <returns>The statement, ended once</returns>
+        protected string EndStatement(string statement)
+        {
+            var trimmed = statement.TrimEnd();
+            return trimmed.EndsWith(";", StringComparison.Ordinal)
+                ? trimmed
+                : AppendSqlStatementEndToken(new StringBuilder(trimmed)).ToString();
         }
 
         /// <inheritdoc />

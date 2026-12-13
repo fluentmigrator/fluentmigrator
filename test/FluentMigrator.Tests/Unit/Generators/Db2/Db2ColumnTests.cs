@@ -79,7 +79,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Db2
             expression.SchemaName = "TestSchema";
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE TestSchema.TestTable1 ALTER COLUMN TestColumn1 SET DATA TYPE VARGRAPHIC(20) NOT NULL;");
+            result.ShouldBe("ALTER TABLE TestSchema.TestTable1 ALTER COLUMN TestColumn1 SET DATA TYPE VARGRAPHIC(20);ALTER TABLE TestSchema.TestTable1 ALTER COLUMN TestColumn1 SET NOT NULL;");
         }
 
         [Test]
@@ -89,7 +89,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Db2
             expression.Column.IsNullable = null;
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE TestTable1 ALTER COLUMN TestColumn1 SET DATA TYPE VARGRAPHIC(20) NOT NULL;");
+            result.ShouldBe("ALTER TABLE TestTable1 ALTER COLUMN TestColumn1 SET DATA TYPE VARGRAPHIC(20);ALTER TABLE TestTable1 ALTER COLUMN TestColumn1 SET NOT NULL;");
         }
 
         [Test]
@@ -251,7 +251,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Db2
             var expression = GeneratorTestHelper.GetAlterColumnExpressionWithComputed();
             
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE TestTable1 ALTER COLUMN TestColumn1 SET DATA TYPE GENERATED ALWAYS AS (Price * Quantity) NOT NULL;");
+            result.ShouldBe("ALTER TABLE TestTable1 ALTER COLUMN TestColumn1 SET DATA TYPE GENERATED ALWAYS AS (Price * Quantity);ALTER TABLE TestTable1 ALTER COLUMN TestColumn1 SET NOT NULL;");
         }
 
         [Test]
@@ -260,7 +260,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Db2
             var expression = GeneratorTestHelper.GetAlterColumnExpressionWithStoredComputed();
             
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE TestTable1 ALTER COLUMN TestColumn1 SET DATA TYPE GENERATED ALWAYS AS (Price * Quantity) STORED NOT NULL;");
+            result.ShouldBe("ALTER TABLE TestTable1 ALTER COLUMN TestColumn1 SET DATA TYPE GENERATED ALWAYS AS (Price * Quantity) STORED;ALTER TABLE TestTable1 ALTER COLUMN TestColumn1 SET NOT NULL;");
         }
 
         [SetUp]
