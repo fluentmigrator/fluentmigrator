@@ -1,9 +1,10 @@
 # ADR: Table-Level (Composite) Foreign Keys in Create.Table
 
 ## Status
-Proposed
+Implemented for [#2090](https://github.com/fluentmigrator/fluentmigrator/issues/2090), with the changes to the
+decision listed under [Implementation](#implementation).
 
-Written as the intermediate design step requested in [#2090](https://github.com/fluentmigrator/fluentmigrator/issues/2090). No implementation is proposed here; the intent is to settle the syntax first.
+Written as the intermediate design step requested in [#2090](https://github.com/fluentmigrator/fluentmigrator/issues/2090), to settle the syntax first.
 
 ## Context
 
@@ -199,10 +200,49 @@ If accepted, the implementation should carry:
   violating insert is actually rejected — syntax acceptance alone does not prove the
   constraint landed.
 
+## Implementation
+
+Option B, as decided, with these differences:
+
+- **Vocabulary.** Decision 1 proposed `ToTable(string schema, string table)` and `Named(string)`. The
+  implementation uses the calls of `Create.ForeignKey()` instead, so one concept keeps one set of names:
+  `ToTable("AreaGroup").InSchema("catalog")`, and the name as the argument of `WithForeignKey("FK_...")`, as in
+  `Create.ForeignKey("FK_...")`. `ForeignColumn(string)` and `PrimaryColumn(string)` exist beside the plural forms,
+  as they do there.
+- **Syntax.** `WithForeignKey()` is on `ICreateTableWithColumnSyntax`, the interface that has `WithColumn`, so it
+  is available wherever a column can be added, including before the first one. After `PrimaryColumns(...)` the
+  chain offers `OnDelete`, `OnUpdate` and `OnDeleteOrUpdate`, and `WithColumn` and `WithForeignKey` to go on.
+- **Generation.** Decision 3 placed the clauses in `ColumnBase.Generate(IEnumerable<ColumnDefinition>, string)`,
+  but that method gets only the columns. They are written by `GenericGenerator.GenerateTableDefinitions`, which
+  every provider's `CREATE TABLE` goes through, after the columns and the primary key, with each generator's
+  `IColumn.FormatForeignKey`, the code that formats the key of `Create.ForeignKey()`. SQLite's
+  `FormatForeignKey` leaves out the referenced table's schema there, as it does for the column-level keys, whose
+  path (decision 4) is unchanged.
+- **Rules.** Db2 leaves out the UPDATE rule, as its `Create.ForeignKey()` does. Oracle writes it, as its
+  `Create.ForeignKey()` does, although Oracle has no `ON UPDATE`.
+- **Names.** `CreateTableExpression.ForeignKeys` gets the foreign key conventions of a `Create.ForeignKey()`, so an
+  unnamed key is named `FK_<Table>_<Columns>_<PrimaryTable>_<PrimaryColumns>` and gets the default schema. A
+  generator given a key without a name, which only happens without the conventions, leaves out the `CONSTRAINT`
+  clause and the database names it.
+- **Validation.** The neutral consequence is settled by the existing `ForeignKeyDefinition` validation: the
+  migration's validation reports keys with different numbers of foreign and primary columns, a missing referenced
+  table or missing columns before any SQL runs. No analyzer was added.
+- **SQLite's error.** For a `Create.ForeignKey()` with more than one column, the message now shows the
+  `WithForeignKey()` form built from that key's tables and columns.
+
+The validation plan is covered by the `CanCreateTableWithTableLevelForeignKeyWithDefaultSchema` and
+`CanCreateTableWithUnnamedTableLevelForeignKeyWithCustomSchema` generator tests of every provider,
+`CanCreateTableWithColumnLevelAndTableLevelForeignKeys` for SQLite (the column-level clause is unchanged and
+its separate statement still skipped), and `TableLevelForeignKeyTests`, which creates the #2090 tables and checks
+that a row without a parent is rejected and that `ON DELETE CASCADE` deletes, on SQLite (with
+`PRAGMA foreign_key_list`), SQL Server, PostgreSQL, MySQL, Oracle and Firebird.
+
 ## References
 
 - [#2090](https://github.com/fluentmigrator/fluentmigrator/issues/2090) — the request, and both proposed syntaxes
 - [#1747](https://github.com/fluentmigrator/fluentmigrator/issues/1747) — related SQLite primary key report
 - [#1784](https://github.com/fluentmigrator/fluentmigrator/issues/1784), [#2117](https://github.com/fluentmigrator/fluentmigrator/issues/2117) — the SQLite `Create.ForeignKey` reports this feature would give a real answer to
-- `src/FluentMigrator.Runner.SQLite/Generators/SQLite/SQLiteColumn.cs` — the existing inline FK generation to generalise
+- `src/FluentMigrator.Runner.SQLite/Generators/SQLite/SQLiteColumn.cs` — the existing inline FK generation
+- `src/FluentMigrator.Runner.Core/Generators/Generic/GenericGenerator.cs` — `GenerateTableDefinitions`, which writes the table-level keys
+- `src/FluentMigrator/Builders/Create/Table/CreateTableForeignKeyBuilder.cs` — the builder of `WithForeignKey()`
 - `src/FluentMigrator.Abstractions/Builders/IColumnOptionSyntax.cs` — the current column-level surface

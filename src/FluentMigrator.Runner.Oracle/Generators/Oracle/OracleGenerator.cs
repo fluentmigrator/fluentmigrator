@@ -232,7 +232,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
             var tableName = Quoter.QuoteTableName(expression.TableName);
             var schemaName = Quoter.QuoteSchemaName(expression.SchemaName);
 
-            return FormatStatement("CREATE TABLE {0} ({1})", ExpandTableName(schemaName, tableName), Column.Generate(expression.Columns, tableName));
+            return FormatStatement("CREATE TABLE {0} ({1})", ExpandTableName(schemaName, tableName), GenerateTableDefinitions(expression, tableName));
         }
 
         /// <inheritdoc />

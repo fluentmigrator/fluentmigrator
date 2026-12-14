@@ -326,5 +326,23 @@ namespace FluentMigrator.Tests.Unit.Generators.Snowflake
             var result = Generator.Generate(expression);
             result.ShouldBe(@"ALTER TABLE ""PUBLIC"".""TestTable1"" RENAME TO ""PUBLIC"".""TestTable2"";", _quotingEnabled);
         }
+
+        [Test]
+        public override void CanCreateTableWithTableLevelForeignKeyWithDefaultSchema()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithTableLevelForeignKey();
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE \"PUBLIC\".\"Area\" (\"ArticleId\" VARCHAR NOT NULL, \"AreaGroupIndex\" NUMBER NOT NULL, \"Index\" NUMBER NOT NULL, PRIMARY KEY (\"ArticleId\", \"AreaGroupIndex\", \"Index\"), CONSTRAINT \"FK_Area_AreaGroup\" FOREIGN KEY (\"ArticleId\", \"AreaGroupIndex\") REFERENCES \"PUBLIC\".\"AreaGroup\" (\"ArticleId\", \"Index\") ON DELETE CASCADE);", _quotingEnabled);
+        }
+
+        [Test]
+        public override void CanCreateTableWithUnnamedTableLevelForeignKeyWithCustomSchema()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithUnnamedTableLevelForeignKeyInSchema();
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE \"TestSchema\".\"Area\" (\"ArticleId\" VARCHAR NOT NULL, \"AreaGroupIndex\" NUMBER NOT NULL, \"Index\" NUMBER NOT NULL, PRIMARY KEY (\"ArticleId\", \"AreaGroupIndex\", \"Index\"), FOREIGN KEY (\"ArticleId\", \"AreaGroupIndex\") REFERENCES \"TestSchema\".\"AreaGroup\" (\"ArticleId\", \"Index\") ON DELETE CASCADE ON UPDATE CASCADE);", _quotingEnabled);
+        }
     }
 }

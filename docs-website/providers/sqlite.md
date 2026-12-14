@@ -208,18 +208,17 @@ public class SQLitePragmas : Migration
             .WithColumn("OrderId").AsInt32().NotNullable()
             .WithColumn("ProductName").AsString(100).NotNullable()
             .WithColumn("Quantity").AsInt32().NotNullable()
-            .WithColumn("UnitPrice").AsDecimal(10, 2).NotNullable();
-
-        // Foreign key will be enforced because we enabled foreign_keys pragma
-        Create.ForeignKey("FK_OrderItems_Orders")
-            .FromTable("OrderItems").ForeignColumn("OrderId")
-            .ToTable("Orders").PrimaryColumn("Id")
-            .OnDelete(Rule.Cascade);
+            .WithColumn("UnitPrice").AsDecimal(10, 2).NotNullable()
+            // SQLite can't add a foreign key to an existing table, so Create.ForeignKey() fails:
+            // declare the key with the table. It is enforced when foreign_keys is on.
+            .WithForeignKey("FK_OrderItems_Orders")
+                .ForeignColumn("OrderId")
+                .ToTable("Orders").PrimaryColumn("Id")
+                .OnDelete(Rule.Cascade);
     }
 
     public override void Down()
     {
-        Delete.ForeignKey("FK_OrderItems_Orders").OnTable("OrderItems");
         Delete.Table("OrderItems");
         Delete.Table("Orders");
     }
@@ -249,7 +248,12 @@ public class SQLiteTroubleshooting : Migration
         Create.Table("TroubleshootingChild")
             .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
             .WithColumn("ParentId").AsInt32().NotNullable()
-            .WithColumn("ChildName").AsString(100).NotNullable();
+            .WithColumn("ChildName").AsString(100).NotNullable()
+            // Declared with the table: SQLite can't add a foreign key afterwards
+            .WithForeignKey("FK_TroubleshootingChild_Parent")
+                .ForeignColumn("ParentId")
+                .ToTable("TroubleshootingParent").PrimaryColumn("Id")
+                .OnDelete(Rule.Cascade);
 
         // Insert parent record first to avoid FK violations
         Insert.IntoTable("TroubleshootingParent")
@@ -259,12 +263,6 @@ public class SQLiteTroubleshooting : Migration
         // SQLite is flexible but can cause issues - use proper types
         Insert.IntoTable("TroubleshootingChild")
             .Row(new { ParentId = 1, ChildName = "Child 1" }); // Correct: integer
-
-        // Create FK after data exists
-        Create.ForeignKey("FK_TroubleshootingChild_Parent")
-            .FromTable("TroubleshootingChild").ForeignColumn("ParentId")
-            .ToTable("TroubleshootingParent").PrimaryColumn("Id")
-            .OnDelete(Rule.Cascade);
 
         // Problem 4: Performance issues with large datasets
         // Solution: Proper indexing and query optimization
@@ -296,7 +294,6 @@ public class SQLiteTroubleshooting : Migration
 
     public override void Down()
     {
-        Delete.ForeignKey("FK_TroubleshootingChild_Parent").OnTable("TroubleshootingChild");
         Delete.Table("TroubleshootingChild");
         Delete.Table("TroubleshootingParent");
     }

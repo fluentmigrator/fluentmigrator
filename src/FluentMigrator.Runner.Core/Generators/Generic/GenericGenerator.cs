@@ -201,12 +201,48 @@ namespace FluentMigrator.Runner.Generators.Generic
                 return errors;
             }
 
+            var definitions = GenerateTableDefinitions(expression, quotedTableName);
+
             if (expression.IfNotExists)
             {
-                return FormatStatement(CreateTableIfNotExists, quotedTableName, Column.Generate(expression.Columns, quotedTableName));
+                return FormatStatement(CreateTableIfNotExists, quotedTableName, definitions);
             }
 
-            return FormatStatement(CreateTable, quotedTableName, Column.Generate(expression.Columns, quotedTableName));
+            return FormatStatement(CreateTable, quotedTableName, definitions);
+        }
+
+        /// <summary>
+        /// The body of the table's <c>CREATE TABLE</c> statement: its columns and primary key, then its table-level
+        /// foreign keys (see <see cref="CreateTableExpression.ForeignKeys"/>).
+        /// </summary>
+        /// <param name="expression">The table to create</param>
+        /// <param name="tableName">The table name, as the generator's <see cref="IColumn.Generate(IEnumerable{ColumnDefinition}, string)"/> takes it</param>
+        /// <returns>The definitions, separated by commas, without the enclosing parentheses</returns>
+        protected virtual string GenerateTableDefinitions(CreateTableExpression expression, string tableName)
+        {
+            var definitions = new StringBuilder(Column.Generate(expression.Columns, tableName));
+
+            foreach (var foreignKey in expression.ForeignKeys ?? Enumerable.Empty<ForeignKeyDefinition>())
+            {
+                definitions.Append(", ").Append(FormatTableForeignKey(foreignKey));
+            }
+
+            return definitions.ToString();
+        }
+
+        /// <summary>
+        /// A table-level foreign key of a <c>CREATE TABLE</c> statement, <c>CONSTRAINT name FOREIGN KEY (...) REFERENCES ...</c>,
+        /// in the form of the generator's <c>Create.ForeignKey()</c>.
+        /// </summary>
+        /// <remarks>
+        /// A key without a name, which the foreign key naming convention gives every key the runner executes, has no
+        /// <c>CONSTRAINT</c> clause, so the database names it.
+        /// </remarks>
+        /// <param name="foreignKey">The foreign key</param>
+        /// <returns>The foreign key's clause</returns>
+        protected virtual string FormatTableForeignKey(ForeignKeyDefinition foreignKey)
+        {
+            return Column.FormatForeignKey(foreignKey, _ => null);
         }
 
         /// <inheritdoc />
