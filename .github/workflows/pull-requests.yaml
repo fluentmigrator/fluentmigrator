@@ -254,7 +254,7 @@ jobs:
         find . -type f -iname "*cobertura.xml" || true
 
     - name: Combine Coverage Reports
-      uses: danielpalme/ReportGenerator-GitHub-Action@5.6.1
+      uses: danielpalme/ReportGenerator-GitHub-Action@5.6.3
       if: '!cancelled()'
       with:
         reports: "**/*.cobertura.xml"
@@ -281,7 +281,7 @@ jobs:
         retention-days: 5
 
     - name: Add Coverage PR Comment
-      uses: marocchino/sticky-pull-request-comment@v3
+      uses: marocchino/sticky-pull-request-comment@v4
       # Only the Linux leg comments: both matrix legs share one sticky comment
       # id, so without this they race and clobber each other.
       # Fork PRs get a read-only token, so commenting is best-effort.
