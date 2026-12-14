@@ -36,9 +36,11 @@ namespace FluentMigrator.Runner.Generators.Oracle
     {
 
         /// <summary>
-        /// The maximum chunk length for Oracle string literals.
+        /// The maximum chunk length for Oracle string literals, in bytes.
         /// </summary>
         /// <remarks>
+        /// Oracle limits a string literal to 4000 bytes, not 4000 characters, so a chunk is measured in
+        /// UTF-8 bytes, where a character takes up to four.
         /// See http://www.dba-oracle.com/t_ora_01704_string_literal_too_long.htm
         /// </remarks>
         public const int MaxChunkLength = 3900;
@@ -51,8 +53,20 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// <summary>
         /// Splits a string into chunks of the specified maximum length, considering escape characters.
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The length of a chunk is its length in UTF-8 bytes, with one more byte for every escape character.
+        /// A chunk ends between two Unicode scalars, never inside a surrogate pair: half a pair in a literal is not
+        /// valid text, and would be stored as a replacement character.
+        /// </para>
+        /// <para>
+        /// A chunk can end inside a text element, such as a combining sequence, an emoji sequence or CRLF. The chunks
+        /// are joined with <c>||</c>, so the stored value is the same wherever they end. Text element boundaries also
+        /// depend on the runtime (.NET Framework and .NET 5+ segment text differently), and the generated SQL must not.
+        /// </para>
+        /// </remarks>
         /// <param name="str">The string to split.</param>
-        /// <param name="maxChunkLength">The maximum chunk length.</param>
+        /// <param name="maxChunkLength">The maximum chunk length, in bytes.</param>
         /// <returns>An enumerable of string chunks.</returns>
         public static IEnumerable<string> SplitBy(string str, int maxChunkLength)
         {
@@ -63,22 +77,68 @@ namespace FluentMigrator.Runner.Generators.Oracle
             if (maxChunkLength < 2)
                 throw new ArgumentException($"'{nameof(maxChunkLength)}' must be greater than 1.");
 
-            var chunk = new StringBuilder();
+            return SplitByScalars(str, maxChunkLength);
+        }
+
+        private static IEnumerable<string> SplitByScalars(string str, int maxChunkLength)
+        {
+            var chunkStart = 0;
             var chunkLength = 0;
 
-            foreach (var ch in str)
+            for (var i = 0; i < str.Length;)
             {
-                // Every escape character will give us two characters in the final query
-                chunkLength += EscapeCharacters.Contains(ch) ? 2 : 1;
-                if (chunkLength > maxChunkLength)
+                var isSurrogatePair = char.IsSurrogatePair(str, i);
+                var scalarLength = isSurrogatePair ? 4 : GetLiteralLength(str[i]);
+
+                if (i > chunkStart && chunkLength + scalarLength > maxChunkLength)
                 {
-                    yield return chunk.ToString();
-                    chunk.Clear();
+                    yield return str.Substring(chunkStart, i - chunkStart);
+                    chunkStart = i;
                     chunkLength = 0;
                 }
-                chunk.Append(ch);
+
+                chunkLength += scalarLength;
+                i += isSurrogatePair ? 2 : 1;
             }
-            yield return chunk.ToString();
+
+            yield return str.Substring(chunkStart);
+        }
+
+        /// <summary>
+        /// Gets the length of a character outside a surrogate pair in a literal, in UTF-8 bytes, with one more
+        /// byte for an escape character. A lone surrogate is encoded as U+FFFD, three bytes.
+        /// </summary>
+        private static int GetLiteralLength(char ch)
+        {
+            if (ch < 0x80)
+                return EscapeCharacters.Contains(ch) ? 2 : 1;
+
+            return ch < 0x800 ? 2 : 3;
+        }
+
+        /// <summary>
+        /// Gets the length of a string in a literal, in UTF-8 bytes, with one more byte for every escape character.
+        /// </summary>
+        private static int GetLiteralLength(string value)
+        {
+            var length = Encoding.UTF8.GetByteCount(value);
+
+            foreach (var ch in value)
+            {
+                if (EscapeCharacters.Contains(ch))
+                    length++;
+            }
+
+            return length;
+        }
+
+        /// <summary>
+        /// Returns <c>true</c> when the value fits into one string literal.
+        /// </summary>
+        private static bool FitsInOneLiteral(string value)
+        {
+            // No character takes more than four bytes, escapes included, so a short string needs no byte count.
+            return value.Length * 4 <= MaxChunkLength || GetLiteralLength(value) <= MaxChunkLength;
         }
 
         /// <inheritdoc />
@@ -149,7 +209,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// <returns>The formatted string.</returns>
         private static string FormatString(string value, string oracleFunction, Func<string, string> formatter)
         {
-            if (value.Length < MaxChunkLength)
+            if (FitsInOneLiteral(value))
             {
                 return formatter(value);
             }
@@ -163,7 +223,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// <inheritdoc />
         public override string FormatAnsiString(string value)
         {
-            if (value.Length < MaxChunkLength)
+            if (FitsInOneLiteral(value))
             {
                 return base.FormatAnsiString(value);
             }
@@ -174,7 +234,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
         /// <inheritdoc />
         public override string FormatNationalString(string value)
         {
-            if (value.Length < MaxChunkLength)
+            if (FitsInOneLiteral(value))
             {
                 return base.FormatAnsiString(value);
             }

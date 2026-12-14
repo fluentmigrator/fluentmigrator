@@ -3,10 +3,11 @@
 1. [Fork on GitHub](https://github.com/fluentmigrator/fluentmigrator)
 2. [Create a branch](https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell)
 3. Code (and add tests)
-4. Create a pull request on GitHub
+4. Add an entry to [`CHANGELOG.md`](https://github.com/fluentmigrator/fluentmigrator/blob/main/CHANGELOG.md), under the prerelease heading at the top, for anything a user would notice: a breaking change, a new feature, or changed behavior. Say what changed for the user, and end with the issue and pull request numbers. Changes to tests, CI and the build alone need no entry
+5. Create a pull request on GitHub
     * Target the `main` branch for all changes
-5. Get the pull request merged
-6. Done
+6. Get the pull request merged
+7. Done
 
 # How to build the code
 
@@ -86,7 +87,7 @@ container, and `none` for none. The **Monthly Integration Tests** workflow runs 
 # How to create NuGet packages
 
 ```bash
-dotnet pack ./FluentMigrator.sln --output "absolute-path-to-output-directory"
+dotnet pack ./FluentMigrator.slnx --output "absolute-path-to-output-directory"
 ```
 
 # ReSharper/Rider specific support
@@ -96,7 +97,7 @@ There is a new template `ctorc` which creates a StyleCop-compatible constructor 
 # Code style
 
 Please use an editor that supports the [.editorconfig](https://raw.githubusercontent.com/fluentmigrator/fluentmigrator/main/.editorconfig)
-and/or the ReSharper/Rider settings [FluentMigrator.sln.DotSettings](https://raw.githubusercontent.com/fluentmigrator/fluentmigrator/main/FluentMigrator.sln.DotSettings).
+and/or the ReSharper/Rider settings [FluentMigrator.slnx.DotSettings](https://raw.githubusercontent.com/fluentmigrator/fluentmigrator/main/FluentMigrator.slnx.DotSettings).
 
 ## Generic
 

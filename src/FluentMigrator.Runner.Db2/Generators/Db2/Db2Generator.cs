@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
+using FluentMigrator.Exceptions;
 using FluentMigrator.Model;
 using FluentMigrator.Runner.Generators.Generic;
 using FluentMigrator.Runner.Helpers;
@@ -286,6 +287,73 @@ namespace FluentMigrator.Runner.Generators.DB2
                 constraintName);
         }
 
+        /// <summary>
+        /// Gets a value indicating whether the database can change CHECK constraint enforcement.
+        /// </summary>
+        protected virtual bool SupportsCheckConstraintEnforcement => true;
+
+        /// <inheritdoc />
+        public override string Generate(Expressions.CreateCheckConstraintExpression expression)
+        {
+            if (SupportsTableCheckConstraints && SupportsCheckConstraintEnforcement
+                && !expression.Constraint.Enabled && !expression.Constraint.NoCheck)
+            {
+                return GenerateCreateCheckConstraint(expression.Constraint);
+            }
+
+            return base.Generate(expression);
+        }
+
+        /// <inheritdoc />
+        public override string Generate(Expressions.AlterCheckConstraintExpression expression)
+        {
+            if (!SupportsTableCheckConstraints || !SupportsCheckConstraintEnforcement)
+            {
+                return base.Generate(expression);
+            }
+
+            return expression.Action switch
+            {
+                // Throws in loose mode too: skipping it would leave a disabled check unenforced with nothing ever failing.
+                CheckConstraintAction.Enable when expression.Constraint.NoCheck
+                    => throw new DatabaseOperationNotSupportedException("Enabling a CHECK constraint without validating existing rows is not supported"),
+                CheckConstraintAction.Enable => GenerateCheckConstraintEnforcement(expression.Constraint, "ENFORCED ENABLE QUERY OPTIMIZATION"),
+                CheckConstraintAction.Disable => GenerateCheckConstraintEnforcement(expression.Constraint, "NOT ENFORCED DISABLE QUERY OPTIMIZATION"),
+                _ => base.Generate(expression),
+            };
+        }
+
+        /// <inheritdoc />
+        protected override string GenerateCreateCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            // Db2 must not use a disabled constraint to optimise queries.
+            var enforcement = constraint.Enabled ? string.Empty : " NOT ENFORCED DISABLE QUERY OPTIMIZATION";
+            return FormatStatement(
+                "ALTER TABLE {0} ADD CONSTRAINT {1} CHECK ({2}){3}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName, constraint.SchemaName),
+                constraint.Condition,
+                enforcement);
+        }
+
+        /// <inheritdoc />
+        protected override string GenerateDeleteCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            return FormatStatement(
+                "ALTER TABLE {0} DROP CHECK {1}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName, constraint.SchemaName));
+        }
+
+        private string GenerateCheckConstraintEnforcement(CheckConstraintDefinition constraint, string enforcement)
+        {
+            return FormatStatement(
+                "ALTER TABLE {0} ALTER CHECK {1} {2}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName, constraint.SchemaName),
+                enforcement);
+        }
+
         /// <inheritdoc />
         public override string Generate(Expressions.DeleteForeignKeyExpression expression)
         {
@@ -342,7 +410,12 @@ namespace FluentMigrator.Runner.Generators.DB2
             try
             {
                 // throws an exception of an attempt is made to alter an identity column, as it is not supported by most version of DB2.
-                return FormatStatement("ALTER TABLE {0} {1}", Quoter.QuoteTableName(expression.TableName, expression.SchemaName), ((Db2Column)Column).GenerateAlterClause(expression.Column));
+                // Db2 changes the type and the nullability with separate ALTER COLUMN clauses, and a statement can name
+                // a column in one of them only, so they are two statements.
+                var table = Quoter.QuoteTableName(expression.TableName, expression.SchemaName);
+                var column = (Db2Column)Column;
+                return FormatStatement("ALTER TABLE {0} {1}", table, column.GenerateAlterClause(expression.Column))
+                    + FormatStatement("ALTER TABLE {0} {1}", table, column.GenerateAlterNullableClause(expression.Column));
             }
             catch (NotSupportedException e)
             {

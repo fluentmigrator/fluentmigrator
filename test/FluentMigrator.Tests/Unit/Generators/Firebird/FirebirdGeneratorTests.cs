@@ -16,11 +16,14 @@
 //
 #endregion
 
+using System.Data;
+
 using NUnit.Framework;
 
 using FluentMigrator.Runner.Processors.Firebird;
 using FluentMigrator.Runner.Generators.Firebird;
 using FluentMigrator.Expressions;
+using FluentMigrator.Model;
 
 using Shouldly;
 
@@ -60,6 +63,24 @@ namespace FluentMigrator.Tests.Unit.Generators.Firebird
 
             var result = Generator.GenerateAlterSequence(expression.Sequence);
             result.ShouldBe("ALTER SEQUENCE \"Sequence\" RESTART WITH 2;");
+        }
+
+        [TestCase(true, "ALTER TABLE TestTable1 ALTER TestColumn1 DROP NOT NULL;")]
+        [TestCase(null, "ALTER TABLE TestTable1 ALTER TestColumn1 DROP NOT NULL;")]
+        [TestCase(false, "ALTER TABLE TestTable1 ALTER TestColumn1 SET NOT NULL;")]
+        public void CanSetNullabilityOnFirebird3(bool? isNullable, string expected)
+        {
+            var column = new ColumnDefinition
+            {
+                Name = "TestColumn1",
+                TableName = "TestTable1",
+                IsNullable = isNullable,
+                Type = DbType.String,
+                Size = 100
+            };
+
+            var result = Generator.GenerateSetNull3("TestTable1", column);
+            result.ShouldBe(expected);
         }
     }
 }

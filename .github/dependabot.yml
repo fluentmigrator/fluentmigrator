@@ -39,19 +39,12 @@ updates:
       patterns:
         - "Autofac*"
         - "Microsoft.Build.Utilities.Core"
-        # There may be a bug in dependabot with wildcards, so enumerating all "Microsoft.Extensions*" packages below
-        - "Microsoft.Extensions.Configuration.Abstractions"
+        # There may be a bug in dependabot with wildcards, so enumerating all "Microsoft.Extensions*" packages below.
+        # The shipped dependency floors are not listed: they are ignored below.
         - "Microsoft.Extensions.Configuration.Binder"
         - "Microsoft.Extensions.Configuration.EnvironmentVariables"
         - "Microsoft.Extensions.Configuration.UserSecrets"
-        - "Microsoft.Extensions.DependencyInjection"
-        - "Microsoft.Extensions.Logging"
-        - "Microsoft.Extensions.Logging.Console"
-        - "Microsoft.Extensions.Logging.Debug"
-        - "Microsoft.Extensions.Options"
         - "Microsoft.Extensions.Options.ConfigurationExtensions"
-        - "System.ComponentModel.Annotations"
-        - "System.ValueTuple"
 
     test-dependencies:
       patterns:
@@ -85,6 +78,36 @@ updates:
     # of ourselves. FluentMigrator.MSBuild is deliberately excluded - the MSBuild sample consumes
     # it as a real package so it exercises the same path a consumer would.
     - dependency-name: FluentMigrator
+    # Shipped dependency floors. Directory.Packages.props lists them under "Shipped dependency
+    # floors - raising these is a breaking change": their versions become the minimum versions in
+    # the published .nuspec files, so a newer release is never a reason to raise them. Keep this
+    # list in step with that ItemGroup.
+    #
+    # Dependabot matches ignore entries by package name, not by file, so this also stops updates
+    # to the VersionOverride copies of these packages in the tools and the tests (for example
+    # Microsoft.Extensions.Logging in FluentMigrator.DotNet.Cli, Microsoft.Data.Sqlite in
+    # FluentMigrator.Tests). Those are raised by hand.
+    - dependency-name: Microsoft.Bcl.AsyncInterfaces
+    - dependency-name: Microsoft.Data.Sqlite
+    - dependency-name: Microsoft.Extensions.Configuration.Abstractions
+    - dependency-name: Microsoft.Extensions.DependencyInjection
+    - dependency-name: Microsoft.Extensions.Logging
+    - dependency-name: Microsoft.Extensions.Logging.Console
+    - dependency-name: Microsoft.Extensions.Logging.Debug
+    - dependency-name: Microsoft.Extensions.Options
+    - dependency-name: System.ComponentModel.Annotations
+    - dependency-name: System.ValueTuple
+    # Compiler floor of FluentMigrator.Analyzers: the Roslyn version it compiles against is the
+    # oldest compiler it runs in (CS9057 otherwise), and Roslyn's assembly version changes with
+    # every minor release. See the "Roslyn analyzers" ItemGroup in Directory.Packages.props (#2511).
+    - dependency-name: Microsoft.CodeAnalysis.Common
+      update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    - dependency-name: Microsoft.CodeAnalysis.CSharp
+      update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    - dependency-name: Microsoft.CodeAnalysis.CSharp.Workspaces
+      update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    - dependency-name: Microsoft.CodeAnalysis.Workspaces.Common
+      update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
 # --------------------------------------------------------------------------------------------
 # GitHub Actions used by the workflows in .github/workflows

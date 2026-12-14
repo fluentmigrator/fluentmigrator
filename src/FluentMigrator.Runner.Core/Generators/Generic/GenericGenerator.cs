@@ -22,6 +22,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
+using FluentMigrator.Exceptions;
 using FluentMigrator.Expressions;
 using FluentMigrator.Generation;
 using FluentMigrator.Infrastructure;
@@ -110,6 +111,51 @@ namespace FluentMigrator.Runner.Generators.Generic
         /// <c>ALTER TABLE ... ADD/ALTER COLUMN</c> statements with an <c>IF EXISTS</c> table existence check.
         /// </summary>
         protected virtual bool SupportsAlterTableIfExistsForColumns => false;
+
+        /// <summary>
+        /// Gets a value indicating whether the database supports adding and dropping CHECK constraints on existing tables.
+        /// </summary>
+        protected virtual bool SupportsTableCheckConstraints => true;
+
+        /// <summary>
+        /// The SQL for each of the <see cref="CreateTableExpression.ExpressionsForNewTable"/> that
+        /// <paramref name="generatesWithTable"/> selects, for a generator that writes them inside the table's existence
+        /// check. Empty statements are left out.
+        /// </summary>
+        /// <exception cref="NotSupportedException">An expression is neither an index nor a foreign key.</exception>
+        protected IEnumerable<string> GenerateExpressionsForNewTable(
+            CreateTableExpression expression,
+            Func<IMigrationExpression, bool> generatesWithTable)
+        {
+            foreach (var expressionForNewTable in (expression.ExpressionsForNewTable ?? Enumerable.Empty<IMigrationExpression>()).Where(generatesWithTable))
+            {
+                string sql;
+                switch (expressionForNewTable)
+                {
+                    case CreateIndexExpression index:
+                        sql = Generate(index);
+                        break;
+                    case CreateForeignKeyExpression foreignKey:
+                        sql = Generate(foreignKey);
+                        break;
+                    default:
+                        throw new NotSupportedException(
+                            $"{expressionForNewTable.GetType().Name} can't be created along with the table of Create.Table(...).IfNotExists()");
+                }
+
+                if (!string.IsNullOrWhiteSpace(sql))
+                {
+                    yield return sql;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="expressionForNewTable"/> is an index or a foreign key, the kinds
+        /// <see cref="GenerateExpressionsForNewTable"/> can write.
+        /// </summary>
+        protected static bool IsIndexOrForeignKey(IMigrationExpression expressionForNewTable) =>
+            expressionForNewTable is CreateIndexExpression || expressionForNewTable is CreateForeignKeyExpression;
 
         /// <inheritdoc />
         [StringFormatMethod("format")]
@@ -348,6 +394,96 @@ namespace FluentMigrator.Runner.Generators.Generic
         }
 
         /// <inheritdoc />
+        public override string Generate(CreateCheckConstraintExpression expression)
+        {
+            if (!SupportsTableCheckConstraints)
+            {
+                return CompatibilityMode.HandleCompatibility("Adding CHECK constraints is not supported");
+            }
+
+            if (!expression.Constraint.Enabled || expression.Constraint.NoCheck)
+            {
+                throw new DatabaseOperationNotSupportedException("Adding a CHECK constraint with the requested validation or enforcement options is not supported");
+            }
+
+            return GenerateCreateCheckConstraint(expression.Constraint);
+        }
+
+        /// <inheritdoc />
+        public override string Generate(AlterCheckConstraintExpression expression)
+        {
+            if (!SupportsTableCheckConstraints || expression.Action != CheckConstraintAction.ChangeCondition)
+            {
+                return CompatibilityMode.HandleCompatibility($"The {expression.Action} operation for CHECK constraints is not supported");
+            }
+
+            return string.Join(Environment.NewLine, GenerateCheckConstraintReplacement(expression));
+        }
+
+        /// <summary>
+        /// Generates the commands to replace a CHECK constraint, in execution order.
+        /// Override this method to customise replacement for both script generation and live execution.
+        /// Some drivers execute each command separately, so generate all commands before returning.
+        /// </summary>
+        protected internal virtual IReadOnlyList<string> GenerateCheckConstraintReplacement(AlterCheckConstraintExpression expression)
+        {
+            var createSql = Generate(new CreateCheckConstraintExpression { Constraint = expression.Constraint });
+            if (string.IsNullOrEmpty(createSql))
+            {
+                return Array.Empty<string>();
+            }
+
+            var deleteSql = Generate(new DeleteCheckConstraintExpression { Constraint = expression.Constraint.Clone() });
+            return string.IsNullOrEmpty(deleteSql) ? Array.Empty<string>() : FormatCheckConstraintReplacement(deleteSql, createSql);
+        }
+
+        /// <summary>
+        /// Formats the drop and add as separate commands or a provider-specific block.
+        /// </summary>
+        protected virtual IReadOnlyList<string> FormatCheckConstraintReplacement(string deleteSql, string createSql)
+        {
+            return new[] { deleteSql, createSql };
+        }
+
+        /// <inheritdoc />
+        public override string Generate(DeleteCheckConstraintExpression expression)
+        {
+            if (!SupportsTableCheckConstraints)
+            {
+                return CompatibilityMode.HandleCompatibility("Dropping CHECK constraints is not supported");
+            }
+
+            return GenerateDeleteCheckConstraint(expression.Constraint);
+        }
+
+        /// <summary>
+        /// Generates the standard ADD CONSTRAINT statement for a CHECK constraint.
+        /// </summary>
+        /// <param name="constraint">The constraint to add</param>
+        /// <returns>The generated SQL</returns>
+        protected virtual string GenerateCreateCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            return FormatStatement(
+                "ALTER TABLE {0} ADD CONSTRAINT {1} CHECK ({2})",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName),
+                constraint.Condition);
+        }
+
+        /// <summary>
+        /// Generates the standard DROP CONSTRAINT statement for a CHECK constraint.
+        /// </summary>
+        /// <param name="constraint">The constraint to drop</param>
+        /// <returns>The generated SQL</returns>
+        protected virtual string GenerateDeleteCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            return FormatStatement(
+                "ALTER TABLE {0} DROP CONSTRAINT {1}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName));
+        }
+
+        /// <inheritdoc />
         public virtual string GenerateForeignKeyName(ForeignKeyDefinition foreignKey)
         {
             return Column.GenerateForeignKeyName(foreignKey);
@@ -395,6 +531,45 @@ namespace FluentMigrator.Runner.Generators.Generic
         protected virtual StringBuilder AppendSqlStatementEndToken(StringBuilder stringBuilder)
         {
             return stringBuilder.Append(";");
+        }
+
+        /// <summary>
+        /// <paramref name="sql"/> followed by each of <paramref name="statements"/> that isn't empty, each ended once.
+        /// </summary>
+        /// <remarks>
+        /// For statements that may already end with the statement end token, such as a description generator's: ending
+        /// them again would write <c>;;</c>, an empty statement. An empty <paramref name="sql"/> is returned as it is.
+        /// </remarks>
+        /// <param name="sql">The SQL the statements follow</param>
+        /// <param name="statements">The statements, ended or not</param>
+        /// <returns>The SQL followed by the statements</returns>
+        protected string AppendStatements(string sql, IEnumerable<string> statements)
+        {
+            if (string.IsNullOrEmpty(sql))
+            {
+                return sql;
+            }
+
+            var builder = new StringBuilder(sql);
+            foreach (var statement in (statements ?? Enumerable.Empty<string>()).Where(s => !string.IsNullOrEmpty(s)))
+            {
+                builder.Append(EndStatement(statement));
+            }
+
+            return builder.ToString();
+        }
+
+        /// <summary>
+        /// <paramref name="statement"/> ended with the statement end token, once.
+        /// </summary>
+        /// <param name="statement">The statement, ended or not</param>
+        /// <returns>The statement, ended once</returns>
+        protected string EndStatement(string statement)
+        {
+            var trimmed = statement.TrimEnd();
+            return trimmed.EndsWith(";", StringComparison.Ordinal)
+                ? trimmed
+                : AppendSqlStatementEndToken(new StringBuilder(trimmed)).ToString();
         }
 
         /// <inheritdoc />

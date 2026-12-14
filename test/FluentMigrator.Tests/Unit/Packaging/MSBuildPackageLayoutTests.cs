@@ -157,13 +157,13 @@ namespace FluentMigrator.Tests.Unit.Packaging
         private static string FindRepositoryRoot()
         {
             var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
-            while (directory != null && !File.Exists(Path.Combine(directory.FullName, "FluentMigrator.sln")))
+            while (directory != null && !File.Exists(Path.Combine(directory.FullName, "FluentMigrator.slnx")))
             {
                 directory = directory.Parent;
             }
 
             return directory?.FullName
-                ?? throw new InvalidOperationException($"FluentMigrator.sln not found above {TestContext.CurrentContext.TestDirectory}.");
+                ?? throw new InvalidOperationException($"FluentMigrator.slnx not found above {TestContext.CurrentContext.TestDirectory}.");
         }
     }
 }
