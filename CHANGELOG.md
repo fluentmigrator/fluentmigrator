@@ -74,6 +74,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - New ADR: Connection Management (`adr/proposed/ConnectionManagement.md`; PR #2320 by @Copilot)
 - New ADR: FluentMigrator.Runner.Host — a general command-hosting framework (`adr/proposed/FluentMigrator-Host-Design.md`)
 - New ADR: A source-controlled database model (`adr/proposed/SourceControlledDatabaseModel.md`)
+- New ADR: Conventions (`adr/proposed/Conventions.md`) names three kinds of convention (SQL object, source and discovery) and proposes configuring SQL object naming and the default schema from the SDK project file, with dialect-specific patterns resolved at run time and an opt-in hashed fallback for names longer than the dialect allows
 - ADR accepted: `Create.Check` / `Alter.Check` / `Delete.Check` top-level syntax for CHECK constraints, with what each provider supports and a `CK_<Table>_<Column>` naming convention (`adr/proposed/CheckConstraints.md`, Issue #2458, related to Issue #1021; implemented in PR #2495, which carries PR #2457 by @ScottishTapWater forward)
 - ADRs AsyncAllTheWay (D4) and ParallelAsyncAllTheWay (§4.5) note where `PreviewFromNothing`'s version-table step must go in 10.0, so the async runner and the `VersionInfoStep` table keep the script complete (PR #2370)
 - New ADR: renaming primary key constraints, with each provider's syntax and level of support (`adr/proposed/RenamePrimaryKey.md`, Issue #2250; PR #2251 by @Copilot)
