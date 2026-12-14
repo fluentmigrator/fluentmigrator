@@ -23,12 +23,12 @@ markdown table rather than one of 35,000 opaque case names.
 |---|---|---|---|
 | 1 | Token style | `$(name)` raw, `$[name]` safe-quoted | Different code paths: raw bypasses the quoter entirely |
 | 2 | Quoter presence | supplied only | A `null` quoter no longer renders anything - it throws when `$[name]` is expanded, identically for every value and dialect. Covered once in `SqlScriptTokenReplacerTests` rather than as a matrix column; see `adr/implemented/RequireQuoterForTokenSubstitution.md` |
-| 3 | Value type | every branch of `GenericQuoter.QuoteValue`, plus uncased fall-through, plus `RawSql` | The reported defects are all value-type specific |
+| 3 | Value type | every type cased in `GenericQuoter.QuoteValue`, plus `RawSql` | The reported defects are all value-type specific |
 | 4 | Dialect | ~30 `Add*()` registrations on `IMigrationRunnerBuilder` | Each wires a different quoter/typemap/generator triple |
 | 5 | `IQuoter` switch | `binaryGuid`, `ForceQuote`, quoted-identifier variants | Orthogonal to dialect; changes value rendering |
 | 6 | `ITypeMap` switch | `useStrictTables`, version lineage | Orthogonal to dialect; must *not* change value rendering |
 | 7 | `IGenerator` switch | `GeneratorOptions.CompatibilityMode` | Orthogonal to both |
-| 8 | `CurrentCulture` | `en-US`, `de-DE` | Invariant-culture regressions are invisible on an en-US agent |
+| 8 | `CurrentCulture` | `en-US`, against `de-DE`, `nb-NO` and `th-TH` | Invariant-culture regressions are invisible on an en-US agent. Each culture catches a different one: a decimal comma (`de-DE`), the U+2212 minus sign with ICU (`nb-NO`, #2445), the Buddhist calendar year (`th-TH`, #2447) |
 
 Axes 4-7 become test cases. Axes 1-3 become the snapshot payload. Axis 8 is a dedicated invariance
 test rather than a doubling of the snapshot.
@@ -53,9 +53,13 @@ quoter without a matching row here is visible as a gap.
 | `float` | yes | culture-sensitive if mishandled |
 | `decimal` | yes | culture-sensitive if mishandled |
 | `int` | yes | |
-| `long` | **no** | falls through to `value.ToString()` |
-| `short` | **no** | falls through to `value.ToString()` |
-| `byte` | **no** | falls through to `value.ToString()` |
+| `long` | yes | one branch for the other integral types, formatted with the invariant culture (#2445); negative |
+| `short` | yes | same branch; negative |
+| `byte` | yes | same branch |
+| `sbyte` | yes | same branch; negative |
+| `uint` | yes | same branch; above `int.MaxValue` |
+| `ulong` | yes | same branch; above `long.MaxValue` |
+| `ushort` | yes | same branch |
 | `SystemMethods` | yes | `GenericQuoter.FormatSystemMethods` throws; providers override |
 | `Enum` | yes | |
 | `byte[]` | yes | |
@@ -64,9 +68,10 @@ quoter without a matching row here is visible as a gap.
 | `RawSql` (backslash) | yes | verbatim passthrough — subject of #2335 |
 | `RawSql` (embedded quote) | yes | verbatim passthrough |
 
-`long`, `short` and `byte` are deliberately included *because* they are uncased. They render
-correctly by accident via `ToString()`, which is culture-sensitive. Pinning them means a future
-change to the fall-through is visible.
+`long`, `short` and `byte` were first included because they were uncased and fell through to
+`ToString()`, which is culture-sensitive. #2445 gave them, and the other integral types, a branch
+that formats with the invariant culture. All seven are pinned, and the signed ones are negative,
+so `TokenMatrix_IsCultureInvariant` sees a culture's minus sign if that branch regresses.
 
 ## Assertions
 
@@ -77,7 +82,7 @@ change to the fall-through is visible.
 | `SafeToken_Agrees_With_QuoteValue` | `$[x]` and `Insert`/`Update`/`Delete` render an identical literal for the same value, since both terminate in `IQuoter.QuoteValue` |
 | `ProcessorQuoter_Subsumes_GeneratorQuoter` | `processor.Quoter` and `generator.Quoter` agree |
 | `TypeMapSwitch_DoesNotAffect_TokenExpansion` | Flipping only an `ITypeMap` switch moves no cell |
-| `TokenMatrix_IsCultureInvariant` | The matrix is identical under `en-US` and `de-DE` |
+| `TokenMatrix_IsCultureInvariant` | The matrix is identical under `en-US`, `de-DE`, `nb-NO` and `th-TH` |
 | `EscapeAndMissForms_AreDialectIndependent` | `$$((x))`, `$$[[x]]` and unmatched tokens do not vary by dialect |
 
 ### On `RawSql_RoundTripsVerbatim`
