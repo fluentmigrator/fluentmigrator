@@ -183,6 +183,57 @@ public class CompositeForeignKeys : Migration
 }
 ```
 
+### Foreign Keys Declared with the Table
+
+`Create.ForeignKey()` adds a key to a table that exists, with `ALTER TABLE ... ADD CONSTRAINT`. A key can also be
+declared in the table's own `CREATE TABLE` statement with `WithForeignKey()`, which takes the same
+`ForeignColumns` / `ToTable` / `PrimaryColumns` / `OnDelete` / `OnUpdate` calls as `Create.ForeignKey()`. Unlike
+`ForeignKey(...)` on a column, it can have more than one column:
+
+```csharp
+public class DeclaredWithTheTable : Migration
+{
+    public override void Up()
+    {
+        Create.Table("AreaGroup")
+            .WithColumn("ArticleId").AsString(50).NotNullable().PrimaryKey()
+            .WithColumn("Index").AsInt32().NotNullable().PrimaryKey();
+
+        Create.Table("Area")
+            .WithColumn("ArticleId").AsString(50).NotNullable().PrimaryKey()
+            .WithColumn("AreaGroupIndex").AsInt32().NotNullable().PrimaryKey()
+            .WithColumn("Index").AsInt32().NotNullable().PrimaryKey()
+            .WithForeignKey("FK_Area_AreaGroup")
+                .ForeignColumns("ArticleId", "AreaGroupIndex")
+                .ToTable("AreaGroup").PrimaryColumns("ArticleId", "Index")
+                .OnDelete(Rule.Cascade);
+    }
+
+    public override void Down()
+    {
+        Delete.Table("Area");
+        Delete.Table("AreaGroup");
+    }
+}
+```
+
+On SQL Server this creates (line breaks added):
+
+```sql
+CREATE TABLE [dbo].[Area] ([ArticleId] NVARCHAR(50) NOT NULL, [AreaGroupIndex] INT NOT NULL, [Index] INT NOT NULL,
+  PRIMARY KEY ([ArticleId], [AreaGroupIndex], [Index]),
+  CONSTRAINT [FK_Area_AreaGroup] FOREIGN KEY ([ArticleId], [AreaGroupIndex]) REFERENCES [dbo].[AreaGroup] ([ArticleId], [Index]) ON DELETE CASCADE);
+```
+
+- `WithForeignKey()` without a name gets the name `Create.ForeignKey()` would get from the naming convention,
+  `FK_Area_ArticleId_AreaGroupIndex_AreaGroup_ArticleId_Index` here.
+- The referenced table can be in another schema, `.ToTable("AreaGroup").InSchema("catalog")`, or be the new table
+  itself.
+- Columns and keys can be declared in any order, since a key names its columns.
+- The key is dropped with its table, so `Down()` needs no `Delete.ForeignKey()`.
+- This is the way to declare a composite foreign key on **SQLite**, which can't add a foreign key to an existing
+  table: `Create.ForeignKey()` fails there.
+
 ### Cross-Schema Foreign Keys
 
 ```csharp
