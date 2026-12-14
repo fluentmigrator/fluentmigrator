@@ -49,8 +49,8 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/FluentMigrator.Abstractions/FluentMigrator.Abstractions.csproj" />
-    <Project Path="src/FluentMigrator.Net.Sdk.Host/FluentMigrator.Net.Sdk.Host.csproj" />
-    <Project Path="src/FluentMigrator.Net.Sdk/FluentMigrator.Net.Sdk.csproj" />
+    <Project Path="src/FluentMigrator.NET.Sdk.Host/FluentMigrator.NET.Sdk.Host.csproj" />
+    <Project Path="src/FluentMigrator.NET.Sdk/FluentMigrator.NET.Sdk.csproj" />
     <Project Path="src/FluentMigrator/FluentMigrator.csproj" />
   </Folder>
   <Folder Name="/src/db-support/">
