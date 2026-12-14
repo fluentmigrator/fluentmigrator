@@ -99,16 +99,34 @@ namespace FluentMigrator.Runner
         }
 
         /// <summary>
-        /// Validates each migration expression that has implemented the ICanBeValidated interface.
+        /// Applies conventions to each migration expression and validates each expression that has implemented the ICanBeValidated interface.
         /// It throws an InvalidMigrationException exception if validation fails.
         /// </summary>
         /// <param name="migration">The current migration being run</param>
         /// <param name="expressions">All the expressions contained in the up or down action</param>
+        /// <remarks>
+        /// The expressions the conventions return are validated, but the caller keeps the original
+        /// ones, so a convention that returns a new expression instead of changing the one it gets
+        /// is lost when the caller executes them. Apply the conventions with
+        /// <c>expressions.Apply(conventions)</c>, then validate and execute the result.
+        /// </remarks>
+        [Obsolete("The expressions the conventions return are not given back to the caller. Apply the conventions with expressions.Apply(conventions), then pass the result to ValidateExpressions and execute it.")]
         public void ApplyConventionsToAndValidateExpressions(IMigration migration, IEnumerable<IMigrationExpression> expressions)
+        {
+            ValidateExpressions(migration, expressions.Apply(_conventions));
+        }
+
+        /// <summary>
+        /// Validates each migration expression that has implemented the ICanBeValidated interface.
+        /// It throws an <see cref="InvalidMigrationException"/> exception if validation fails.
+        /// </summary>
+        /// <param name="migration">The current migration being run</param>
+        /// <param name="expressions">All the expressions contained in the up or down action</param>
+        public void ValidateExpressions(IMigration migration, IEnumerable<IMigrationExpression> expressions)
         {
             var errorMessageBuilder = new StringBuilder();
 
-            foreach (var expression in expressions.Apply(_conventions))
+            foreach (var expression in expressions)
             {
                 var errors = new Collection<string>();
                 foreach (var result in _validator.Validate(expression))

@@ -26,6 +26,7 @@ using FluentMigrator.Infrastructure;
 using FluentMigrator.Runner.Initialization;
 using FluentMigrator.Infrastructure.Extensions;
 using FluentMigrator.Exceptions;
+using FluentMigrator.Runner.Conventions;
 using FluentMigrator.Runner.Exceptions;
 using FluentMigrator.Runner.Processors;
 using FluentMigrator.Runner.Versioning;
@@ -819,7 +820,13 @@ namespace FluentMigrator.Runner
 
             getExpressions(migration, context);
 
-            _migrationValidator.ApplyConventionsToAndValidateExpressions(migration, context.Expressions);
+            // Conventions fill in what validation checks, such as default index and key names, so
+            // they run first. A convention may return a new expression instead of changing the one
+            // it gets, so the runner validates and executes the expressions the conventions return.
+            var conventions = _serviceProvider.GetRequiredService<IConventionSet>();
+            context.Expressions = context.Expressions.Apply(conventions).ToList();
+
+            _migrationValidator.ValidateExpressions(migration, context.Expressions);
             ExecuteExpressions(context.Expressions);
         }
 

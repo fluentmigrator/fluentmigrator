@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - A column description that has no additional descriptions is stored as written. Since 5.0.0 it was stored with a `Description:` prefix (`COMMENT ON COLUMN ... IS 'Description:Customer email'`) on SQL Server, PostgreSQL, Oracle, Redshift, Snowflake and MySQL. A description with additional descriptions keeps its labels. Comments already in the database keep the prefix, so a database built from scratch and one that was upgraded can have different comments (Issue #1783; PR #2346)
 - When an `AutoReversingMigration` that contains `Alter.Table(...).WithDescription(...)` is rolled back, it now throws `NotSupportedException`. The generated `Down` applied the new description again, because FluentMigrator doesn't keep the previous one. To restore the old description, write an explicit `Down()`. An `Alter.Table(...)` that doesn't change the description still reverses (Issue #2394; PR #2395 by @hopkienne)
 - In a file that imports `FluentMigrator.SqlServer` or `FluentMigrator.Postgres`, `.Unique().NullsNotDistinct()` no longer compiles (CS0121), because it is ambiguous with the new provider-neutral method. `.Unique().NullsDistinct()` now binds to the new method, which on SQL Server adds a `WHERE [column] IS NOT NULL` filter that the provider-specific method didn't write. See the unique-index NULL handling entry under New (Issue #2291; PR #2384 by @RaphaelFakhri)
+- The runner executes the expression a convention returns. A convention may return a new expression instead of changing the one it gets, but the runner validated the new one and executed the original, so a convention that renamed an index by returning a new `CreateIndexExpression` had no effect. Such a convention now applies to every expression it receives, including the version table's: one that doesn't filter by table also renames the `UC_Version` index, as a convention that changes the expression in place already did. `MigrationValidator.ApplyConventionsToAndValidateExpressions` is obsolete, because its caller still executes the original expressions: apply the conventions with `expressions.Apply(conventions)`, then pass the result to `ValidateExpressions` and execute it. The runner requires an `IConventionSet`, which `AddFluentMigratorCore()` registers (Issue #2460; PR #2467 by @lyn1dev)
 - Custom implementations of `ICreateTableWithColumnSyntax` must implement `WithForeignKey()` and `WithForeignKey(string)`. A custom generator that writes `CREATE TABLE` without calling `GenericGenerator.Generate(CreateTableExpression)` or `GenericGenerator.GenerateTableDefinitions` must write the new `CreateTableExpression.ForeignKeys`, or the table is created without them. See the table-level foreign key entry under New (Issue #2090; PR #2516)
 
 ### New
@@ -163,6 +164,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - GerardSmit (PRs #2252, #2290)
 - hopkienne (PRs #2304, #2333, #2343, #2359, #2361, #2375, #2380, #2392, #2395)
 - jzabroski
+- lyn1dev (PR #2467)
 - menes97 (PR #2451)
 - Merlin-Taylor (PR #2002)
 - PhenX (PRs #2238, #2243, #2295, #2313)

@@ -18,6 +18,7 @@
 
 using FluentMigrator.Expressions;
 using FluentMigrator.Runner;
+using FluentMigrator.Runner.Conventions;
 using FluentMigrator.Runner.Exceptions;
 
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,9 @@ using Microsoft.Extensions.Logging;
 using Moq;
 
 using NUnit.Framework;
+
+// ApplyConventionsToAndValidateExpressions is obsolete but still public: these tests cover it until it is removed.
+#pragma warning disable CS0618
 
 namespace FluentMigrator.Tests
 {
@@ -114,6 +118,24 @@ namespace FluentMigrator.Tests
                 () => _migrationValidator.ApplyConventionsToAndValidateExpressions(
                     _migration,
                     new[] { BuildInvalidExpression(), BuildInvalidExpression() }));
+        }
+
+        [Test]
+        public void ValidateExpressionsDoesNotThrowIfExpressionsAreValid()
+        {
+            Assert.DoesNotThrow(
+                () => _migrationValidator.ValidateExpressions(
+                    _migration,
+                    new[] { BuildValidExpression() }));
+        }
+
+        [Test]
+        public void ValidateExpressionsThrowsInvalidMigrationExceptionIfExpressionsAreInvalid()
+        {
+            Assert.Throws<InvalidMigrationException>(
+                () => _migrationValidator.ValidateExpressions(
+                    _migration,
+                    new[] { BuildInvalidExpression() }));
         }
     }
 }
