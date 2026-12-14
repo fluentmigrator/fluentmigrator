@@ -32,6 +32,24 @@
     <PackageReference Include="NUnit3TestAdapter" />
   </ItemGroup>
 
+  <!--
+    Binding redirect for Microsoft.Bcl.AsyncInterfaces on .NET Framework (#2514).
+    Analyzer.Testing 1.1.4 downloads reference assemblies with NuGet.Protocol 7.0.3, which uses
+    System.Text.Json 8.0.5, which is built against Microsoft.Bcl.AsyncInterfaces 8.0.0.0. Roslyn
+    lifts AsyncInterfaces to 9.0.0. Analyzer.Testing depends on the NuGet.* packages without
+    their Compile assets (include="Runtime,Build,..." in its nuspec), so NuGet.Protocol and
+    System.Text.Json are only copied to the output. ResolveAssemblyReference never sees them
+    and generates no redirect. Every test then fails with a
+    FileLoadException, but only when the reference-assembly cache (%TEMP%\test-packages) is
+    empty, as it is in CI. Referencing System.Text.Json directly, at the version NuGet already
+    resolves, makes it a compile reference and produces the 0.0.0.0-9.0.0.0 redirect.
+    If a later Testing package needs a newer System.Text.Json, restore fails with NU1605 here:
+    raise this version to match.
+  -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="System.Text.Json" VersionOverride="8.0.5" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\FluentMigrator.Abstractions\FluentMigrator.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\FluentMigrator.Analyzers\FluentMigrator.Analyzers.csproj" OutputItemType="Analyzer" />
