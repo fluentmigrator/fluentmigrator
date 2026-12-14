@@ -16,6 +16,8 @@
 //
 #endregion
 
+using FluentMigrator.Expressions;
+using FluentMigrator.Model;
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Initialization;
 using FluentMigrator.Runner.Processors.Hana;
@@ -107,6 +109,31 @@ namespace FluentMigrator.Tests.Integration.Processors.Hana
             {
                 table.WithUniqueConstraintOn("ID");
                 Processor.ConstraintExists("schema", table.Name, "UC_id").ShouldBeTrue();
+            }
+        }
+
+        [Test]
+        public void ReplacingACheckConstraintsConditionDropsItAndAddsItAgain()
+        {
+            using (var table = new HanaTestTable(Processor, null, "QUANTITY int"))
+            {
+                Processor.Process(new CreateCheckConstraintExpression
+                {
+                    Constraint = { TableName = table.Name, ConstraintName = "CK_QUANTITY", Condition = "QUANTITY > 0" },
+                });
+
+                // The drop and the add run as separate commands, with no DDL in dynamic SQL (#2499).
+                Processor.Process(new AlterCheckConstraintExpression
+                {
+                    Action = CheckConstraintAction.ChangeCondition,
+                    Constraint = { TableName = table.Name, ConstraintName = "CK_QUANTITY", Condition = "QUANTITY >= 0" },
+                });
+
+                var conditions = Processor.Read(
+                    "SELECT CHECK_CONDITION FROM SYS.CONSTRAINTS WHERE SCHEMA_NAME = CURRENT_SCHEMA AND TABLE_NAME = '{0}' AND CONSTRAINT_NAME = 'CK_QUANTITY'",
+                    table.Name).Tables[0].Rows;
+                conditions.Count.ShouldBe(1);
+                conditions[0][0].ToString().ShouldContain(">=");
             }
         }
 

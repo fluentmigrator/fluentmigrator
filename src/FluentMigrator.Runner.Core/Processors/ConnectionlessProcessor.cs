@@ -211,6 +211,11 @@ namespace FluentMigrator.Runner.Processors
         public void Process(CreateTableExpression expression)
         {
             Process(Generator.Generate(expression));
+
+            foreach (var expressionForNewTable in expression.GetExpressionsProcessedSeparately(Generator))
+            {
+                expressionForNewTable.ExecuteWith(this);
+            }
         }
 
         /// <inheritdoc />
@@ -323,6 +328,24 @@ namespace FluentMigrator.Runner.Processors
 
         /// <inheritdoc />
         public void Process(DeleteConstraintExpression expression)
+        {
+            Process(Generator.Generate(expression));
+        }
+
+        /// <inheritdoc />
+        public void Process(CreateCheckConstraintExpression expression)
+        {
+            Process(Generator.Generate(expression));
+        }
+
+        /// <inheritdoc />
+        public void Process(AlterCheckConstraintExpression expression)
+        {
+            Process(Generator.Generate(expression));
+        }
+
+        /// <inheritdoc />
+        public void Process(DeleteCheckConstraintExpression expression)
         {
             Process(Generator.Generate(expression));
         }

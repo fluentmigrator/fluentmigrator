@@ -120,21 +120,86 @@ is the `SchemaDotObject` filename policy.
 
 ## Consequences and constraints discovered while implementing
 
-Three MSBuild evaluation-order constraints shape the design, and each one, if
-ignored, fails *silently* — which for a document whose value is being committed
-and diffed is the one unacceptable failure mode.
+Four constraints, three of them about MSBuild's evaluation order, shape the
+design. Each one, if ignored, fails *silently* — which for a document whose value
+is being committed and diffed is the one unacceptable failure mode.
 
-**Pivots must be declared before the project body; convention selection cannot
-be.** Body-level edits like `<MigrationScript Update="…" ContentType="External" />`
-require the item to already exist, so pivots are declared in props. But
-`$(SourceModelConvention)` is naturally set *in* that body, after the props
-have been evaluated — so it cannot be an import condition without silently
-producing an empty model. Resolution: import every built-in pack, stamp each
-item with `Convention` metadata, and filter the unselected packs out at build
-time. This is how the .NET SDK handles `EnableDefaultCompileItems`, for exactly
-the same reason. Custom packs are imported by path from
+**A module's settings are a contract, decided by its own project.** A
+`Microsoft.NET.Sdk` project's item metadata, such as a `Compile` item's, never
+leaves the project. A module's does: its pivots' metadata and properties such
+as `$(DatabaseDialect)` and `$(DefaultSchema)` end up in its manifest and in the
+names its migrations create. A common module used through `ProjectReference` by
+several modules is deployed to all of their databases, so its manifest has to
+depend only on its own project file and its own directory tree, never on who
+references it or how they were built. That gives one order of precedence: the
+SDK's default, then the repository's `Directory.Build.props`, then the module's
+own project file, each overriding the one before.
+
+*Why this departs from `Microsoft.NET.Sdk`:* `Microsoft.NET.Sdk` guards against
+none of the ways a project's settings can be changed from outside it, and it
+doesn't need to, since a `Compile` item's metadata stays in the project. A
+module is used in more ways than that. Other modules and hosts reference it
+through `ProjectReference`, solutions build it, and other repositories vendor it
+as a submodule. Each of those is a way in for a setting the module's project
+file doesn't contain. Following `Microsoft.NET.Sdk`'s pattern would leave all of
+them open, so closing each one is an acceptance criterion for this SDK:
+
+| Way in | Does `Microsoft.NET.Sdk` guard against it? | What this SDK does |
+|---|---|---|
+| An `Update` in `Directory.Build.props`, evaluated before the items exist | No; it matches nothing and does nothing, without a warning | Declares the built-in pivots before `Microsoft.NET.Sdk`, so the `Update` finds them (see *Pivots must be declared before `Directory.Build.props`* below) |
+| `Directory.Build.targets` overriding the module | No | Documents the order of precedence above, and why `.targets` is the wrong place for repository-wide settings (below) |
+| A parent folder's `Directory.Build.props`, picked up when the module is vendored into another repository | No | The module's project file still wins, because it is evaluated after `Directory.Build.props`. A setting the module leaves unset can still be inherited; a committed lock file shows that in its diff, and locked mode fails with `FMSDK004` |
+| A global property passed on through `ProjectReference` | No | Warns: `FMSDK106` in a module with references, `FMSDK213` in a host. Import order can't fix this, because a global property overrides even the project file (below) |
+
+*Why not `Directory.Build.targets` for repository-wide settings:* it is imported
+after the project body, so the repository would override the module. MSBuild
+finds `Directory.Build.*` by walking up from the project's own folder, so a
+common module vendored into another repository as a git submodule picks up that
+repository's files. With `.targets`, the host repository would replace settings
+the module pinned for objects already in production, and the module's next
+build would describe different objects than the databases it already deployed.
+
+*Why a warning for global properties, and not stripping them:* a global
+property (`-p:`, a solution build, or a parent's `MSBuild` task) overrides even
+the project file, and MSBuild passes it on to every referenced project.
+`dotnet build Sales.csproj -p:DefaultSchema=sales` also rebuilds the `Core`
+module Sales references with that schema. Stripping the contract properties
+from `ProjectReference` (`GlobalPropertiesToRemove`) looks like the fix, but in a
+solution build the solution also passes the property to `Core` directly, so
+`Core` is built twice, with two different manifests, into one output folder,
+and whichever build finishes last wins. So a module with references warns
+(`FMSDK106`) and so does a host (`FMSDK213`) when one of
+`$(SourceModelContractProperties)` arrives as a global property. A `-p:` on a
+module without references stays legal; the provenance records it, and locked
+mode catches a manifest it changed.
+
+**Pivots must be declared before `Directory.Build.props`; convention selection
+and property defaults cannot be.** `<MigrationScript Update="…" ContentType="External" />`
+requires the item to already exist, and `Microsoft.NET.Sdk` imports
+`Directory.Build.props` from its own props. So the built-in packs are imported
+at the top of the SDK's `Sdk.props`, before `Microsoft.NET.Sdk`; an `Update` in
+`Directory.Build.props` and then one in the project body both find the items.
+`Microsoft.NET.Sdk` declares its default `Compile` items after
+`Directory.Build.props`, so a repository-wide `<Compile Update>` silently does
+nothing there; the precedence above is why this SDK doesn't copy that.
+
+Only items can come that early. A property default declared before
+`Directory.Build.props` would run first, so a default the repository sets with a
+`'$(X)' == ''` condition would never apply, and a property derived from another
+would capture an empty value. Item includes and conditions, by contrast, are
+evaluated after every property, so the packs' items still see the final
+`$(EnableDefaultSourceModelItems)` and `$(FlywayLocationRoot)`. Property defaults
+therefore stay in the convention props, after `Directory.Build.props`.
+
+`$(SourceModelConvention)` is naturally set *in* the project body, after every
+import — so it cannot be an import condition without silently producing an
+empty model. Resolution: import every built-in pack, stamp each item with
+`Convention` metadata, and filter the unselected packs out at build time. This
+is how the .NET SDK handles `EnableDefaultCompileItems`, for exactly the same
+reason. Custom packs are imported by path from
 `$(CustomSourceModelConventionPacks)`, which — being read at import time — must
-be set in `Directory.Build.props` or as a global property.
+be set in `Directory.Build.props`, so they are imported after it; a repository
+that wants different metadata on its own pack's items sets it in the pack.
 
 **Properties that derive from other body-settable properties must resolve at
 target time.** `$(VersionTableSchema)` falls back to `$(DefaultSchema)`; resolved
@@ -241,7 +306,7 @@ Proposed. Implemented under
 under `samples/FluentMigrator.Net.Sdk/` and a build-level test suite at
 `test/FluentMigrator.Net.Sdk.SmokeTests/smoke-test.sh`.
 
-Both SDK projects are in `FluentMigrator.sln` and carry no `<Version>` of their
+Both SDK projects are in `FluentMigrator.slnx` and carry no `<Version>` of their
 own, so `VersionPrefix` from `Global.props` and CI's `-p:Version=$(semVer)`
 govern them exactly as they govern the runtime libraries. This is the
 `Microsoft.NET.Sdk` model — an MSBuild SDK ships with the thing it targets —
@@ -679,6 +744,73 @@ noise `onChange` exists to avoid. Generated seeds therefore need the generator t
 emit a digest over the *extracted rows* — member name, value, `[Display]` text —
 which the manifest records in place of the source checksum. This is also what
 makes the enum case genuinely incremental rather than approximately so.
+
+### CSV data files and git line-ending conversion
+
+A CSV seed or migration data file holds row values, and FluentMigrator never
+converts line breaks in data ([`GeneratorLineEnding.md`](GeneratorLineEnding.md),
+§3). So a value is only as deterministic as the file's bytes, and git changes
+those bytes. With `text` or `text=auto` in `.gitattributes`, or with no
+attribute and `core.autocrlf=true`, which Git for Windows sets when it installs,
+git rewrites every line break in the file on checkout, including the ones inside
+quoted fields. A multi-line value then stores `\r\n` from a Windows checkout and
+`\n` from a Linux one.
+
+**The checksum doesn't catch it.** The manifest hashes a file after replacing
+CRLF with LF, so both checkouts get the same checksum, agree that an `onChange`
+seed hasn't changed, and store different values. That normalization is right for
+SQL objects and wrong for the values in a CSV. For the same reason, the digest
+over extracted rows (above) keeps the line breaks inside values as they are.
+
+**`FMSDK109` warns when git would convert a CSV the SDK loads as data.**
+
+- **Which files:** the CSV items of the data and seed pivots
+  (`Migrations/Data/**/*.csv`, `Seed/**/*.csv`), not every CSV in the
+  repository.
+- **How:** one `git check-attr text eol --stdin` call with all their paths. Git
+  resolves its own precedence: per-directory `.gitattributes`,
+  `.git/info/attributes`, `core.attributesFile` and macros such as `binary`.
+- **When:** a file's `text` is `set`, `auto` or `unspecified`, and its `eol` is
+  `unspecified`. An unspecified `text` warns whatever this machine's
+  `core.autocrlf` is, because the conversion depends on every contributor's
+  setting. A Linux CI agent has to warn too, or only Windows developers would
+  see it.
+- **Silent:** `-text` (or `binary`) keeps the committed bytes, and `eol=lf` or
+  `eol=crlf` gives every checkout the same bytes. The message still recommends
+  `-text`, because `eol` turns CRLF inside quoted fields into LF when the file
+  is committed.
+- **The message** is one warning per project, with the number of files and the
+  first few paths, and the line to add:
+
+  ```
+  *.csv -text
+  ```
+
+  It also says that a file already checked out keeps its old bytes until it's
+  checked out again, so `git status` may show it as modified on Windows.
+- **Skipped**, without a message, when no `.git` directory or file (a worktree
+  or a submodule) is above the project, or `git` isn't on the `PATH`. Unlike
+  `FMSDK105`, which reports a failed `git status` because the user turned that
+  check on, this check is on by default, and a build without git, such as a
+  container build that excludes `.git`, isn't a mistake.
+- **Replaceable,** like provenance: the git check is one target in
+  `CheckSourceModelLineEndingsDependsOn`, so another VCS can replace it.
+
+It's an `FMSDK1xx` warning, so `TreatSourceModelWarningsAsErrors` promotes it,
+and `NoWarn` hides it. `SourceModelCheckLineEndings=false` skips the `git` call
+as well.
+
+Alternatives considered:
+
+- **Reading `.gitattributes` in the task.** Rejected. It misses the most common
+  case, a repository with no `.gitattributes` and a Windows contributor with
+  `core.autocrlf=true`. It would also have to reimplement git's precedence across
+  four sources, and macros.
+- **Normalizing line endings in the generated seed, or in the digest.**
+  Rejected. The stored values would still differ between checkouts, and the
+  checksum would hide it.
+- **Every `*.csv` in the repository.** Rejected. A CSV the SDK doesn't load
+  isn't its business, and a warning about one would be noise.
 
 ## Lock file
 

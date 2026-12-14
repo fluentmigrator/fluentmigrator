@@ -53,6 +53,15 @@ namespace FluentMigrator.Runner
         public static T Apply<T>(this T expression, IConventionSet conventionSet)
             where T : IMigrationExpression
         {
+            if (expression is DeleteCheckConstraintExpression { NamingSource: { } create } delete)
+            {
+                var constraint = create.Apply(conventionSet).Constraint;
+                delete.Constraint.ConstraintName = constraint.ConstraintName;
+                delete.Constraint.TableName = constraint.TableName;
+                delete.Constraint.SchemaName = constraint.SchemaName;
+                return expression;
+            }
+
             if (conventionSet.SchemaConvention != null && expression is ISchemaExpression schemaExpression)
             {
                 expression = (T) conventionSet.SchemaConvention.Apply(schemaExpression);
@@ -81,6 +90,16 @@ namespace FluentMigrator.Runner
                 }
 
                 expression = (T) constraintExpression;
+            }
+
+            if (expression is ICheckConstraintExpression checkConstraintExpression)
+            {
+                foreach (var convention in conventionSet.CheckConstraintConventions)
+                {
+                    checkConstraintExpression = convention.Apply(checkConstraintExpression);
+                }
+
+                expression = (T)checkConstraintExpression;
             }
 
             if (expression is IForeignKeyExpression foreignKeyExpression)
@@ -121,6 +140,17 @@ namespace FluentMigrator.Runner
                 }
 
                 expression = (T) autoNameExpression;
+            }
+
+            // The indexes and foreign keys of Create.Table(...).IfNotExists() are inside the table's expression, not in
+            // the migration's list, and need their names and schema as much as separate ones do.
+            if (expression is CreateTableExpression createTableExpression && createTableExpression.ExpressionsForNewTable != null)
+            {
+                var expressionsForNewTable = createTableExpression.ExpressionsForNewTable;
+                for (var i = 0; i < expressionsForNewTable.Count; i++)
+                {
+                    expressionsForNewTable[i] = expressionsForNewTable[i].Apply(conventionSet);
+                }
             }
 
             return expression;

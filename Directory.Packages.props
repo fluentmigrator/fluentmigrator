@@ -30,7 +30,8 @@
     They are written as open-ended ranges to make that intent explicit: consumers are free to use
     any 8.x/9.x/10.x, and raising the floor is a *breaking change* for anyone still on .NET 8.
 
-    Do not "upgrade" these just because a newer version exists.
+    Do not "upgrade" these just because a newer version exists. .github/dependabot.yml ignores
+    every package in this ItemGroup; add a package here and add it to that ignore list too.
     ============================================================================================
   -->
   <ItemGroup Label="Shipped dependency floors - raising these is a breaking change">
@@ -39,27 +40,44 @@
       8.x already brings it in transitively; the explicit reference makes the dependency deliberate
       (adr/proposed/AsyncAllTheWay.md, "IAsyncDisposable placement").
     -->
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="[8.0.0,)" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="[8.0.0,)" />
-    <PackageVersion Include="System.ComponentModel.Annotations" Version="5.0.0" />
-    <PackageVersion Include="System.ValueTuple" Version="4.6.1" />
+    <!--
+      Each Label below is a Redecker pin hint (https://github.com/fluentfoundation/redecker#pin-hints):
+      the reason for the version, in a form `redecker hints` can list and check. "until: review" means
+      only a deliberate decision, such as a major release that drops .NET 8, retires the floor.
+    -->
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Bcl.AsyncInterfaces@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Data.Sqlite@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Configuration.Abstractions@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.DependencyInjection@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Logging@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Logging.Console@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Logging.Debug@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="[8.0.0,)"
+                    Label="api-compat: #:package Microsoft.Extensions.Options@8.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="System.ComponentModel.Annotations" Version="5.0.0"
+                    Label="api-compat: #:package System.ComponentModel.Annotations@5.0.0; until: review; note: shipped dependency floor" />
+    <PackageVersion Include="System.ValueTuple" Version="4.6.1"
+                    Label="api-compat: #:package System.ValueTuple@4.6.1; until: review; note: shipped dependency floor" />
   </ItemGroup>
 
   <ItemGroup Label="Database drivers">
-    <PackageVersion Include="FirebirdSql.Data.FirebirdClient" Version="10.3.3" />
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.0.1" />
+    <PackageVersion Include="FirebirdSql.Data.FirebirdClient" Version="10.3.4" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
     <PackageVersion Include="MySql.Data" Version="9.3.0" />
     <PackageVersion Include="MySqlConnector" Version="2.4.0" />
     <!-- Net.IBM.Data.Db2 is Windows-only; the -lnx variant is its Linux counterpart. -->
     <PackageVersion Include="Net.IBM.Data.Db2" Version="9.0.0.300" />
     <PackageVersion Include="Net.IBM.Data.Db2-lnx" Version="9.0.0.300" />
     <PackageVersion Include="Npgsql" Version="8.0.7" />
+    <!-- SAP's license for this package must be accepted to restore it, so only test/FluentMigrator.Tests/Invoke-HanaTests.ps1 opts in. -->
+    <PackageVersion Include="Sap.Data.Hana.Net.v8.0" Version="2.30.32" />
     <!-- Oracle.DataAccess.x86.4 is the legacy unmanaged x86 driver used by the x86 Console build. -->
     <PackageVersion Include="Oracle.DataAccess.x86.4" Version="4.112.3" />
     <PackageVersion Include="Oracle.ManagedDataAccess" Version="23.8.0" />
@@ -72,14 +90,16 @@
     -->
     <PackageVersion Include="Snowflake.Data" Version="5.7.0" />
     <!--
-      Held at 2.1.11 despite NU1903 (GHSA-2m69-gcr7-jv3q), which lists no patched version:
+      2.1.11 and earlier bundle a vulnerable SQLite (GHSA-2m69-gcr7-jv3q, CVE-2025-6965), and the
+      Console and dotnet-fm ship this native library to users (#2505). Stay at 2.1.13 or later:
       - 2.1.12 drops the win-arm native asset but its buildTransitive/net461 targets still copies
-        runtimes/win-arm/native/e_sqlite3.dll, so every net48 build fails with MSB3030.
+        runtimes/win-arm/native/e_sqlite3.dll, so every net48 build fails with MSB3030. The
+        targets in 2.1.13 and later no longer reference it.
       - 3.0.x replaces SQLitePCLRaw.lib.e_sqlite3 with SourceGear.sqlite3 and is netstandard2.0
-        only, which is a larger change than a warning cleanup should make unreviewed.
-      Revisit when a 2.1.x ships with the net461 targets fixed, or take the 3.0.x move deliberately.
+        only, which is a larger change; take it deliberately rather than as a version bump.
     -->
-    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.11" />
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14"
+                    Label="api-compat: #:package SQLitePCLRaw.bundle_e_sqlite3@2.1.14; until: review; note: stay on 2.1.13 or a later 2.1.x, 3.x is a deliberate migration" />
   </ItemGroup>
 
   <ItemGroup Label="Runner and tooling">
@@ -92,16 +112,29 @@
 
   <ItemGroup Label="Roslyn analyzers">
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="5.0.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.Common" Version="5.0.0" />
+    <!--
+      Compiler floor of FluentMigrator.Analyzers. The analyzer ships in its own package
+      (analyzers/dotnet/cs), and the Roslyn version it compiles against is the oldest compiler it
+      can run in: an older one reports CS9057 and skips it. The assembly version follows the
+      package's (5.0.0 -> 5.0.0.0). For example, .NET SDK 10.0.400 ships Roslyn 5.9 and SDK
+      11.0.101 ships 5.12, so 5.12 here would turn the analyzer off on every .NET 10 SDK (#2511).
+      Raise it only when the oldest supported SDK ships the new version. The tests use the same
+      version through central management. .github/dependabot.yml skips minor and major updates.
+    -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="5.0.0"
+                    Label="api-compat: #:package Microsoft.CodeAnalysis.Common@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0"
+                    Label="api-compat: #:package Microsoft.CodeAnalysis.CSharp@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0"
+                    Label="api-compat: #:package Microsoft.CodeAnalysis.CSharp.Workspaces@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.Common" Version="5.0.0"
+                    Label="api-compat: #:package Microsoft.CodeAnalysis.Workspaces.Common@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.2" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" Version="1.1.2" />
   </ItemGroup>
 
   <ItemGroup Label="Packaging">
-    <PackageVersion Include="JetBrains.Annotations" Version="2025.2.4" />
+    <PackageVersion Include="JetBrains.Annotations" Version="2026.2.0" />
     <PackageVersion Include="SourceLink.Copy.PdbFiles" Version="2.8.3" />
     <PackageVersion Include="SourceLink.Create.CommandLine" Version="2.8.3" />
     <PackageVersion Include="SourceLink.Embed.AllSourceFiles" Version="2.8.3" />
