@@ -429,11 +429,25 @@ namespace FluentMigrator.Tests.Unit.Generators.SQLite
         }
 
         [Test]
-        public void CreateForeignKeyFallsBackToAGenericExampleForCompositeKeys()
+        public void CreateForeignKeyPointsCompositeKeysAtWithForeignKey()
         {
-            // A composite key has no single-column fluent equivalent to suggest (#2090), so the
-            // message must not offer one that would not compile.
+            // A composite key can't be declared on one column; it is declared with the table (#2090).
             var expression = GeneratorTestHelper.GetCreateMultiColumnForeignKeyExpression();
+
+            var exception = Assert.Throws<DatabaseOperationNotSupportedException>(
+                () => Generator.Generate(expression));
+
+            exception.Message.ShouldContain(
+                "Declare the key with the table when it is created - Create.Table(\"TestTable1\")...WithForeignKey()" +
+                ".ForeignColumns(\"TestColumn1\", \"TestColumn3\").ToTable(\"TestTable2\")" +
+                ".PrimaryColumns(\"TestColumn2\", \"TestColumn4\") -");
+        }
+
+        [Test]
+        public void CreateForeignKeyFallsBackToAGenericExampleWhenTheColumnsDontMatchUp()
+        {
+            var expression = GeneratorTestHelper.GetCreateMultiColumnForeignKeyExpression();
+            expression.ForeignKey.PrimaryColumns = new[] { "TestColumn2" };
 
             var exception = Assert.Throws<DatabaseOperationNotSupportedException>(
                 () => Generator.Generate(expression));

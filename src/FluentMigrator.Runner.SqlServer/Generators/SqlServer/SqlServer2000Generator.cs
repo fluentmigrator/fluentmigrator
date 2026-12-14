@@ -176,6 +176,7 @@ namespace FluentMigrator.Runner.Generators.SqlServer
                 SchemaName = expression.SchemaName,
                 TableName = expression.TableName,
                 Columns = expression.Columns,
+                ForeignKeys = expression.ForeignKeys,
                 TableDescription = expression.TableDescription,
             };
 

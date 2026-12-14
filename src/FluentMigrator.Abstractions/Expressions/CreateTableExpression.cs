@@ -54,6 +54,17 @@ namespace FluentMigrator.Expressions
         public virtual bool IfNotExists { get; set; }
 
         /// <summary>
+        /// Gets or sets the table-level foreign keys declared with <c>WithForeignKey()</c>, which the <c>CREATE TABLE</c>
+        /// statement itself declares as <c>FOREIGN KEY (...) REFERENCES ...</c> clauses.
+        /// </summary>
+        /// <remarks>
+        /// Each key's <see cref="ForeignKeyDefinition.ForeignTable"/> is this table. Unlike the foreign keys declared on
+        /// a column with <c>ForeignKey(...)</c>, they are not separate expressions, so they can have more than one
+        /// column, and they work on SQLite, which can't add a foreign key to an existing table.
+        /// </remarks>
+        public virtual IList<ForeignKeyDefinition> ForeignKeys { get; set; } = new List<ForeignKeyDefinition>();
+
+        /// <summary>
         /// With <see cref="IfNotExists"/>, the indexes and foreign keys declared on the table's columns
         /// (<c>Indexed()</c>, <c>Unique()</c>, <c>ForeignKey(...)</c> and <c>ReferencedBy(...)</c>), which are created only
         /// along with the table. Without <see cref="IfNotExists"/> they are separate expressions of the migration.
@@ -98,6 +109,8 @@ namespace FluentMigrator.Expressions
         }
 
         /// <inheritdoc />
-        IEnumerable<object> IValidationChildren.Children => Columns.Cast<object>().Concat(ExpressionsForNewTable ?? Enumerable.Empty<IMigrationExpression>());
+        IEnumerable<object> IValidationChildren.Children => Columns.Cast<object>()
+            .Concat(ForeignKeys ?? Enumerable.Empty<ForeignKeyDefinition>())
+            .Concat(ExpressionsForNewTable ?? Enumerable.Empty<IMigrationExpression>());
     }
 }

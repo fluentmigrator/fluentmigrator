@@ -819,7 +819,7 @@ CheckConstraintConventions = new List<ICheckConstraintConvention> { new DefaultC
   or at table level (`.WithCheck("CK_...", "...")`). This works on every provider that supports
   `CHECK`, and on SQLite it is the only option. It is a separate feature, and it raises the same
   design questions about chaining column and table constraints as
-  [TableLevelForeignKeys.md](TableLevelForeignKeys.md). The expressions and definition proposed
+  [TableLevelForeignKeys.md](../implemented/TableLevelForeignKeys.md). The expressions and definition proposed
   here should be designed so that `CreateTableExpression` can use them later. A check declared on
   a column would be named by the same convention, with that column.
 - **A separate convention for unique constraints.** `DefaultConstraintNameConvention` keeps

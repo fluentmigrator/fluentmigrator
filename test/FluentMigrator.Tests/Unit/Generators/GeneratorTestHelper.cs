@@ -300,6 +300,44 @@ namespace FluentMigrator.Tests.Unit.Generators
             return expression;
         }
 
+        /// <summary>
+        /// The table of #2090: a composite primary key, and a named composite foreign key that the
+        /// <c>CREATE TABLE</c> declares, <c>Create.Table("Area")...WithForeignKey("FK_Area_AreaGroup")</c>.
+        /// </summary>
+        public static CreateTableExpression GetCreateTableWithTableLevelForeignKey()
+        {
+            var expression = new CreateTableExpression { TableName = "Area" };
+            expression.Columns.Add(new ColumnDefinition { Name = "ArticleId", TableName = "Area", Type = DbType.String, IsNullable = false, IsPrimaryKey = true });
+            expression.Columns.Add(new ColumnDefinition { Name = "AreaGroupIndex", TableName = "Area", Type = DbType.Int32, IsNullable = false, IsPrimaryKey = true });
+            expression.Columns.Add(new ColumnDefinition { Name = "Index", TableName = "Area", Type = DbType.Int32, IsNullable = false, IsPrimaryKey = true });
+            expression.ForeignKeys.Add(new ForeignKeyDefinition
+            {
+                Name = "FK_Area_AreaGroup",
+                ForeignTable = "Area",
+                PrimaryTable = "AreaGroup",
+                ForeignColumns = new List<string> { "ArticleId", "AreaGroupIndex" },
+                PrimaryColumns = new List<string> { "ArticleId", "Index" },
+                OnDelete = Rule.Cascade,
+            });
+            return expression;
+        }
+
+        /// <summary>
+        /// <see cref="GetCreateTableWithTableLevelForeignKey"/> in <c>TestSchema</c>, referencing a table there, with a
+        /// key the generator gets without a name and with an UPDATE rule as well.
+        /// </summary>
+        public static CreateTableExpression GetCreateTableWithUnnamedTableLevelForeignKeyInSchema()
+        {
+            var expression = GetCreateTableWithTableLevelForeignKey();
+            expression.SchemaName = "TestSchema";
+            var foreignKey = expression.ForeignKeys[0];
+            foreignKey.Name = null;
+            foreignKey.ForeignTableSchema = "TestSchema";
+            foreignKey.PrimaryTableSchema = "TestSchema";
+            foreignKey.OnUpdate = Rule.Cascade;
+            return expression;
+        }
+
         public static CreateIndexExpression GetCreateIndexExpression()
         {
             var expression = new CreateIndexExpression();

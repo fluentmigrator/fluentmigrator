@@ -127,6 +127,18 @@ namespace FluentMigrator.Runner.Generators.DB2
         }
 
         /// <inheritdoc />
+        /// <remarks>
+        /// As with <c>Create.ForeignKey()</c>, only the DELETE rule is written. Db2 can't cascade or set an UPDATE, so its
+        /// default, <c>NO ACTION</c>, is the only rule it takes that a <see cref="System.Data.Rule"/> can say.
+        /// </remarks>
+        protected override string FormatTableForeignKey(ForeignKeyDefinition foreignKey)
+        {
+            var withoutUpdateRule = (ForeignKeyDefinition)foreignKey.Clone();
+            withoutUpdateRule.OnUpdate = System.Data.Rule.None;
+            return base.FormatTableForeignKey(withoutUpdateRule);
+        }
+
+        /// <inheritdoc />
         public override string Generate(Expressions.CreateForeignKeyExpression expression)
         {
             if (expression.ForeignKey.PrimaryColumns.Count != expression.ForeignKey.ForeignColumns.Count)

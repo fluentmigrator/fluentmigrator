@@ -121,6 +121,31 @@ namespace FluentMigrator.Builders.Create.Table
         }
 
         /// <inheritdoc />
+        public ICreateTableForeignKeyForeignColumnSyntax WithForeignKey()
+        {
+            return WithForeignKey(null);
+        }
+
+        /// <inheritdoc />
+        public ICreateTableForeignKeyForeignColumnSyntax WithForeignKey(string foreignKeyName)
+        {
+            var foreignKey = new ForeignKeyDefinition
+            {
+                Name = foreignKeyName,
+                ForeignTable = Expression.TableName,
+                ForeignTableSchema = Expression.SchemaName,
+            };
+
+            if (Expression.ForeignKeys == null)
+            {
+                Expression.ForeignKeys = new List<ForeignKeyDefinition>();
+            }
+
+            Expression.ForeignKeys.Add(foreignKey);
+            return new CreateTableForeignKeyBuilder(this, foreignKey);
+        }
+
+        /// <inheritdoc />
         public ICreateTableWithColumnOrSchemaSyntax WithDescription(string description)
         {
             Expression.TableDescription = description;

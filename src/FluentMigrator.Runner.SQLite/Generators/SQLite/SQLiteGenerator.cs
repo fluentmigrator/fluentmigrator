@@ -248,7 +248,8 @@ namespace FluentMigrator.Runner.Generators.SQLite
         /// SQLite accepts foreign keys only declared inline on a column or table definition - there is
         /// no <c>ALTER TABLE ... ADD CONSTRAINT</c>. Declaring the key on the column when the table is
         /// created, or when the column is added, does work and is generated inline; see
-        /// <see cref="SQLiteColumn"/> and <see cref="Generate(CreateColumnExpression)"/>.
+        /// <see cref="SQLiteColumn"/> and <see cref="Generate(CreateColumnExpression)"/>. So does a key of
+        /// one or more columns declared with the table, <c>Create.Table(...).WithForeignKey()</c>.
         /// </remarks>
         public override string Generate(CreateForeignKeyExpression expression)
         {
@@ -295,19 +296,35 @@ namespace FluentMigrator.Runner.Generators.SQLite
             var foreignColumns = foreignKey?.ForeignColumns?.ToList() ?? new List<string>();
             var primaryColumns = foreignKey?.PrimaryColumns?.ToList() ?? new List<string>();
 
-            // Only a single-column key can be shown as a concrete one-liner. A composite key needs
-            // the table-level syntax, which FluentMigrator has no fluent equivalent for yet (#2090),
-            // so the generic example is used rather than one that would not compile.
-            var example = foreignColumns.Count == 1 && primaryColumns.Count == 1
-                ? $"Create.Table(\"{foreignKey.ForeignTable}\").WithColumn(\"{foreignColumns[0]}\").AsInt32()" +
-                  $".ForeignKey(\"{foreignKey.PrimaryTable}\", \"{primaryColumns[0]}\")"
-                : "Create.Table(\"Child\").WithColumn(\"ParentId\").AsInt32().ForeignKey(\"Parent\", \"Id\")";
+            // A single-column key is declared on its column, and a composite key with the table, with
+            // WithForeignKey() (#2090). A key whose columns don't match up gets the generic example
+            // rather than one built from columns that could not work.
+            string declaration;
+            if (foreignColumns.Count == 1 && primaryColumns.Count == 1)
+            {
+                declaration = "on the column when the table is created - " +
+                    $"Create.Table(\"{foreignKey.ForeignTable}\").WithColumn(\"{foreignColumns[0]}\").AsInt32()" +
+                    $".ForeignKey(\"{foreignKey.PrimaryTable}\", \"{primaryColumns[0]}\") -";
+            }
+            else if (foreignColumns.Count > 1 && foreignColumns.Count == primaryColumns.Count)
+            {
+                declaration = "with the table when it is created - " +
+                    $"Create.Table(\"{foreignKey.ForeignTable}\")...WithForeignKey()" +
+                    $".ForeignColumns({string.Join(", ", foreignColumns.Select(c => $"\"{c}\""))})" +
+                    $".ToTable(\"{foreignKey.PrimaryTable}\")" +
+                    $".PrimaryColumns({string.Join(", ", primaryColumns.Select(c => $"\"{c}\""))}) -";
+            }
+            else
+            {
+                declaration = "on the column when the table is created - " +
+                    "Create.Table(\"Child\").WithColumn(\"ParentId\").AsInt32().ForeignKey(\"Parent\", \"Id\") -";
+            }
 
             return
                 $"Foreign key {name}cannot be created with Create.ForeignKey on SQLite. SQLite accepts foreign keys " +
                 "only inside a CREATE TABLE statement or as a REFERENCES clause on a column being added; " +
                 "it has no ALTER TABLE ... ADD CONSTRAINT. " +
-                $"Declare the key on the column when the table is created - {example} - which FluentMigrator " +
+                $"Declare the key {declaration} which FluentMigrator " +
                 "generates inline and SQLite accepts. A new column can also be added with its key declared, " +
                 "using Alter.Table(...).AddColumn(...).ForeignKey(...). To add a key to a column that already " +
                 "exists, rebuild the table: " +

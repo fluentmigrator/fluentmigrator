@@ -133,7 +133,7 @@ namespace FluentMigrator.Runner.Generators.Hana
         {
             var tableName = Quoter.QuoteTableName(expression.TableName);
             var createTable = expression.IfNotExists ? "CREATE COLUMN TABLE IF NOT EXISTS {0} ({1})" : "CREATE COLUMN TABLE {0} ({1})";
-            return FormatStatement(createTable, tableName, Column.Generate(expression.Columns, tableName));
+            return FormatStatement(createTable, tableName, GenerateTableDefinitions(expression, tableName));
         }
 
         /// <inheritdoc />

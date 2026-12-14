@@ -361,5 +361,23 @@ namespace FluentMigrator.Tests.Unit.Generators.Firebird
             var result = Generator.Generate(expression);
             result.ShouldBe(string.Empty);
         }
+
+        [Test]
+        public override void CanCreateTableWithTableLevelForeignKeyWithDefaultSchema()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithTableLevelForeignKey();
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE Area (ArticleId VARCHAR(255) NOT NULL, AreaGroupIndex INTEGER NOT NULL, \"Index\" INTEGER NOT NULL, PRIMARY KEY (ArticleId, AreaGroupIndex, \"Index\"), CONSTRAINT FK_Area_AreaGroup FOREIGN KEY (ArticleId, AreaGroupIndex) REFERENCES AreaGroup (ArticleId, \"Index\") ON DELETE CASCADE);");
+        }
+
+        [Test]
+        public override void CanCreateTableWithUnnamedTableLevelForeignKeyWithCustomSchema()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithUnnamedTableLevelForeignKeyInSchema();
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE Area (ArticleId VARCHAR(255) NOT NULL, AreaGroupIndex INTEGER NOT NULL, \"Index\" INTEGER NOT NULL, PRIMARY KEY (ArticleId, AreaGroupIndex, \"Index\"), FOREIGN KEY (ArticleId, AreaGroupIndex) REFERENCES AreaGroup (ArticleId, \"Index\") ON DELETE CASCADE ON UPDATE CASCADE);");
+        }
     }
 }
