@@ -79,7 +79,21 @@ exactly what `DefaultConventionSet` generates today:
 ```
 
 `{Columns}`, `{ForeignColumns}` and `{PrimaryColumns}` join the column names
-with `_`, as the current conventions do. A pattern is changed with `Update`,
+with `_`, as the current conventions do.
+
+A column list can be empty, and then the `_` written just before its token is
+dropped too. `Delete.Index().OnTable("Orders")` names no column, and
+`DefaultIndexNameConvention` computes `IX_Orders` for it, because it writes
+each `_` together with the column after it. Expanded literally, `IX_{Table}_{Columns}`
+would give `IX_Orders_` and miss the index. The same rule keeps the other
+kinds equal to their conventions: with no foreign columns,
+`FK_{ForeignTable}_{ForeignColumns}_{PrimaryTable}_{PrimaryColumns}` gives
+`FK_Orders_Customers_Id`, as `DefaultForeignKeyNameConvention` does, and
+`UC_{Table}_{Columns}` gives `UC_Orders`, as `DefaultConstraintNameConvention`
+does. Only a `_` directly before an empty list token is dropped; any other
+text in the pattern stays.
+
+A pattern is changed with `Update`,
 in `Directory.Build.props` for a whole repository or in the project file for
 one module:
 
@@ -166,13 +180,26 @@ overwrite every dialect-specific foreign-key pattern. With the dialect in the
 name, `Update="ForeignKey"` changes only the default, and
 `Update="ForeignKey@sqlserver"` changes only the SQL Server entry.
 
-**How an entry matches.** An entry's dialect matches the running processor when
-its `DatabaseType` or one of its `DatabaseTypeAliases` starts with the dialect,
-ignoring case. That's the rule `MigrationRunner` already uses to recognize a
-processor, and it's why `sqlserver` matches `SqlServer2016`. The runner then
-picks a pattern in this order:
+**How an entry matches.** The runner normalizes the entry's dialect, and each
+of the running processor's names (its `DatabaseType` and its
+`DatabaseTypeAliases`), with the rule under *Why aliases are an error* below.
+The entry matches when its normalized dialect is a prefix of one of the
+processor's normalized names, ignoring case. On names as written, a prefix
+test is the rule `MigrationRunner` already uses to recognize a processor, and
+it's why `sqlserver` matches `SqlServer2016`.
 
-1. the longest matching `Kind@dialect` entry;
+The processor's names have to be normalized too, or a versioned entry can
+miss. `Postgres15_0Processor` reports `PostgreSQL15_0`, with the aliases
+`PostgreSQL` and `Postgres`, and none of them starts with `postgres15_0`.
+Normalized, `PostgreSQL15_0` becomes `postgres15_0`, so an `@postgres15_0`
+entry applies, and so would `@postgresql15_0`, which normalizes to the same
+dialect. A name that starts with no registry name, such as a third-party
+processor's, is compared as written. The generated factory carries the
+registry's names, so the runner normalizes without the SDK.
+
+The runner then picks a pattern in this order:
+
+1. the matching `Kind@dialect` entry with the longest normalized dialect;
 2. `Kind`;
 3. the built-in default.
 
@@ -297,6 +324,12 @@ The rule has three steps:
    long, the text before `{Hash}` is cut from the right until it fits. `{Hash}`
    itself is never cut.
 
+`OverflowPattern` must contain `{Hash}` exactly once, as its last token, with
+nothing after it. Step 3 can only cut the text before `{Hash}`, so everything
+else in the name has to be there. With `{Hash}_{ForeignTable}` there's nothing
+before the hash to cut: for a 60-character table name the name is 69 bytes,
+and on PostgreSQL step 3 can't bring it to 63.
+
 Names given with `WithName(...)` are never rewritten. The user chose them, and
 a convention only fills in what was left empty.
 
@@ -309,11 +342,25 @@ already has this bug: `FirebirdTruncator.Truncate` is
 **Why a hash of the full name, and not a counter.** EF Core keeps shortened
 names unique by numbering them, because it has the whole model and can see
 every other name. FluentMigrator runs one migration at a time and has no model
-of the database. A hash of the full name is unique without knowing the other
-names, and it's deterministic: `Delete.ForeignKey().FromTable(...)` computes
-the same name its `Create` did. Rails 7.1 uses the same approach for generated
-index names that are too long, falling back to a short `idx_on_..._<hash>`
-form.
+of the database. A hash of the full name doesn't need the other names, and
+it's deterministic: `Delete.ForeignKey().FromTable(...)` computes the same name
+its `Create` did. Rails 7.1 uses the same approach for generated index names
+that are too long, falling back to a short `idx_on_..._<hash>` form.
+
+**What the hash doesn't guarantee.** Eight hexadecimal digits are 32 bits, so
+different full names can get the same digits.
+`FK_OrdersTable_Column13346_CustomersTable_Id` and
+`FK_OrdersTable_Column75349_CustomersTable_Id` both hash to `70b0506f`. On
+Oracle at 30 bytes, with the `OverflowPattern` above, both become
+`FK_OrdersTable_70b0506f`. Two names collide only if the text left before the
+hash is also equal, so the risk is among overflowing names of one kind that
+share that text. For k such names the chance that any two collide is about
+k²/2³³: about 1 in 860,000 for 100 names, and 1 in 8,600 for 1,000. A
+collision fails loudly, not silently: where both names are in one namespace,
+the database rejects the second `CREATE` the first time the migration runs,
+and the fix is to give one of them a name with `WithName(...)`. More digits would lower the risk, but each one takes a byte
+from the readable part, and at 30 bytes there are only 18 bytes for it
+(below).
 
 **Why a fallback pattern, and not quantifiers on tokens.** One proposal marked
 the tokens that may shrink, as in `{Columns*}` or `{Id+}`. Rejected for three
@@ -477,7 +524,9 @@ leaves them alone.
   - a `ConventionSetType` that doesn't exist, doesn't implement
     `IConventionSet`, or has no `(IConventionSet)` constructor (error);
   - an `OverflowPattern` without `{Hash}` (error, because cutting without a
-    hash makes different names equal; decision 7);
+    hash makes different names equal), or with `{Hash}` more than once or
+    anywhere but at the end (error, because step 3 can only cut the text
+    before it; decision 7);
   - a `SqlIdentifierLimit` with a `Unit` other than `Characters` or `Bytes`,
     or a `MaxLength` too small to hold the kind's prefix and `_<hash>`
     (error).
@@ -485,6 +534,10 @@ leaves them alone.
   the same way as `SqlObjectNaming`, and the generated factory passes them to
   `PatternConventionSet`. No processor or generator gains a "maximum
   identifier length" API; the project is the only source of the limit.
+- **Tests.** Each default pattern gives the same name as its convention in
+  `DefaultConventionSet` for zero, one and two columns (decision 2). Each
+  processor's names normalize to a dialect that its versioned entries match,
+  such as `PostgreSQL15_0` to `postgres15_0` (decision 3).
 
 ## Alternatives considered
 
