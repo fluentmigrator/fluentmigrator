@@ -142,6 +142,18 @@ namespace FluentMigrator.Runner
                 expression = (T) autoNameExpression;
             }
 
+            // The table-level foreign keys of Create.Table(...).WithForeignKey() are part of the CREATE TABLE statement,
+            // and get the conventions of a separate Create.ForeignKey(): a name, and the default schema. A convention
+            // that returns a new expression replaces the key.
+            if (expression is CreateTableExpression tableWithForeignKeys && tableWithForeignKeys.ForeignKeys != null)
+            {
+                var foreignKeys = tableWithForeignKeys.ForeignKeys;
+                for (var i = 0; i < foreignKeys.Count; i++)
+                {
+                    foreignKeys[i] = new CreateForeignKeyExpression { ForeignKey = foreignKeys[i] }.Apply(conventionSet).ForeignKey;
+                }
+            }
+
             // The indexes and foreign keys of Create.Table(...).IfNotExists() are inside the table's expression, not in
             // the migration's list, and need their names and schema as much as separate ones do.
             if (expression is CreateTableExpression createTableExpression && createTableExpression.ExpressionsForNewTable != null)

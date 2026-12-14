@@ -155,6 +155,7 @@ namespace FluentMigrator.Runner.Generators.Postgres
                 SchemaName = expression.SchemaName,
                 TableName = expression.TableName,
                 Columns = expression.Columns,
+                ForeignKeys = expression.ForeignKeys,
                 TableDescription = expression.TableDescription,
             });
 

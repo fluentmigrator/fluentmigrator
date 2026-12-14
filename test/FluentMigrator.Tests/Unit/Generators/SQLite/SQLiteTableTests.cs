@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.Data;
 
 using FluentMigrator.Builders.Create.Table;
 using FluentMigrator.Exceptions;
 using FluentMigrator.Expressions;
 using FluentMigrator.Infrastructure;
+using FluentMigrator.Model;
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Generators.SQLite;
 using FluentMigrator.SQLite;
@@ -295,6 +298,28 @@ namespace FluentMigrator.Tests.Unit.Generators.SQLite
         }
 
         [Test]
+        public void CanCreateTableWithColumnLevelAndTableLevelForeignKeys()
+        {
+            // The column-level key is written as it was before table-level keys existed, and its separate
+            // CREATE FOREIGN KEY is still skipped; the table-level key follows it.
+            var expression = GeneratorTestHelper.GetCreateTableWithNameForeignKey();
+            var columnLevelForeignKey = expression.Columns[1].ForeignKey;
+            expression.ForeignKeys.Add(new ForeignKeyDefinition
+            {
+                ForeignTable = "TestTable1",
+                PrimaryTable = "TestTable3",
+                ForeignColumns = new List<string> { "TestColumn1", "TestColumn2" },
+                PrimaryColumns = new List<string> { "Id1", "Id2" },
+                OnDelete = Rule.Cascade,
+            });
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE \"TestTable1\" (\"TestColumn1\" TEXT NOT NULL, \"TestColumn2\" INTEGER NOT NULL, CONSTRAINT \"FK_Test\" FOREIGN KEY (\"TestColumn1\") REFERENCES \"TestTable2\" (\"TestColumn2\"), FOREIGN KEY (\"TestColumn1\", \"TestColumn2\") REFERENCES \"TestTable3\" (\"Id1\", \"Id2\") ON DELETE CASCADE);");
+            columnLevelForeignKey.Name.ShouldBe("$$IGNORE$$_FK_Test");
+            expression.ForeignKeys[0].Name.ShouldBeNull();
+        }
+
+        [Test]
         public void CanCreateTableWithoutRowId()
         {
             var serviceProvider = new ServiceCollection().BuildServiceProvider();
@@ -460,6 +485,24 @@ namespace FluentMigrator.Tests.Unit.Generators.SQLite
 
             var result = Generator.Generate(expression);
             result.ShouldBe("CREATE TABLE \"Contact\" (\"Id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"FirstName\" TEXT, \"FamilyName\" TEXT NOT NULL, \"Whatever1\" TEXT NOT NULL, \"Whatever2\" TEXT, \"Whatever3\" TEXT NOT NULL);");
+        }
+
+        [Test]
+        public override void CanCreateTableWithTableLevelForeignKeyWithDefaultSchema()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithTableLevelForeignKey();
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE \"Area\" (\"ArticleId\" TEXT NOT NULL, \"AreaGroupIndex\" INTEGER NOT NULL, \"Index\" INTEGER NOT NULL, PRIMARY KEY (\"ArticleId\", \"AreaGroupIndex\", \"Index\"), CONSTRAINT \"FK_Area_AreaGroup\" FOREIGN KEY (\"ArticleId\", \"AreaGroupIndex\") REFERENCES \"AreaGroup\" (\"ArticleId\", \"Index\") ON DELETE CASCADE);");
+        }
+
+        [Test]
+        public override void CanCreateTableWithUnnamedTableLevelForeignKeyWithCustomSchema()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithUnnamedTableLevelForeignKeyInSchema();
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE \"TestSchema\".\"Area\" (\"ArticleId\" TEXT NOT NULL, \"AreaGroupIndex\" INTEGER NOT NULL, \"Index\" INTEGER NOT NULL, PRIMARY KEY (\"ArticleId\", \"AreaGroupIndex\", \"Index\"), FOREIGN KEY (\"ArticleId\", \"AreaGroupIndex\") REFERENCES \"AreaGroup\" (\"ArticleId\", \"Index\") ON DELETE CASCADE ON UPDATE CASCADE);");
         }
     }
 }

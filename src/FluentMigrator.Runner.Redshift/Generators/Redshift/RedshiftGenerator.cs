@@ -105,7 +105,7 @@ namespace FluentMigrator.Runner.Generators.Redshift
             var createStatement = new StringBuilder();
             var tableName = Quoter.Quote(expression.TableName);
             var createTableFormat = expression.IfNotExists ? CreateTableIfNotExists : CreateTable;
-            createStatement.AppendFormat(createTableFormat, Quoter.QuoteTableName(expression.TableName, expression.SchemaName), Column.Generate(expression.Columns, tableName));
+            createStatement.AppendFormat(createTableFormat, Quoter.QuoteTableName(expression.TableName, expression.SchemaName), GenerateTableDefinitions(expression, tableName));
             AppendSqlStatementEndToken(createStatement);
 
             return AppendStatements(createStatement.ToString(), DescriptionGenerator.GenerateDescriptionStatements(expression));

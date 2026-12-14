@@ -97,6 +97,10 @@ namespace FluentMigrator.Runner.Generators.Firebird
         {
             expression.TableName = Truncate(expression.TableName);
             TruncateColumns(expression.Columns);
+            foreach (var foreignKey in expression.ForeignKeys ?? Enumerable.Empty<ForeignKeyDefinition>())
+            {
+                Truncate(foreignKey);
+            }
         }
 
         /// <summary>

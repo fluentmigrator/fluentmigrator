@@ -108,7 +108,7 @@ namespace FluentMigrator.Runner.Generators.MySql
                 ? string.Empty
                 : string.Format(" COMMENT {0}", Quoter.QuoteValue(expression.TableDescription));
 
-            var definitions = Column.Generate(expression.Columns, quotedTableName);
+            var definitions = GenerateTableDefinitions(expression, quotedTableName);
             if (expression.IfNotExists)
             {
                 // MySQL has no conditional DDL outside stored programs. Declared in the CREATE TABLE IF NOT EXISTS, the
