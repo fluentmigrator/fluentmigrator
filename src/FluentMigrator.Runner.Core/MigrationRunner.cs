@@ -820,11 +820,11 @@ namespace FluentMigrator.Runner
 
             getExpressions(migration, context);
 
-            var conventions = _serviceProvider.GetService<IConventionSet>();
-            if (conventions != null)
-            {
-                context.Expressions = context.Expressions.Apply(conventions).ToList();
-            }
+            // Conventions fill in what validation checks, such as default index and key names, so
+            // they run first. A convention may return a new expression instead of changing the one
+            // it gets, so the runner validates and executes the expressions the conventions return.
+            var conventions = _serviceProvider.GetRequiredService<IConventionSet>();
+            context.Expressions = context.Expressions.Apply(conventions).ToList();
 
             _migrationValidator.ValidateExpressions(migration, context.Expressions);
             ExecuteExpressions(context.Expressions);

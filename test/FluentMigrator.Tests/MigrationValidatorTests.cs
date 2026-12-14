@@ -27,6 +27,9 @@ using Moq;
 
 using NUnit.Framework;
 
+// ApplyConventionsToAndValidateExpressions is obsolete but still public: these tests cover it until it is removed.
+#pragma warning disable CS0618
+
 namespace FluentMigrator.Tests
 {
     [TestFixture]
