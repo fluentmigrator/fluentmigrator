@@ -219,8 +219,7 @@ namespace FluentMigrator.Tests.Unit.TokenSubstitution
         }
 
         /// <summary>
-        /// One entry per branch of <c>GenericQuoter.QuoteValue</c>, in source order, plus the
-        /// uncased integral types that fall through to <c>value.ToString()</c>, plus the RawSql forms.
+        /// One entry per type cased in <c>GenericQuoter.QuoteValue</c>, plus the RawSql forms.
         /// See the "Value cases" table in <c>TokenSubstitutionMatrix.md</c>.
         /// </summary>
         private static IEnumerable<ValueCase> ValueCases()
@@ -239,11 +238,16 @@ namespace FluentMigrator.Tests.Unit.TokenSubstitution
             yield return new ValueCase("decimal", 1234.5678m);
             yield return new ValueCase("int", -1234);
 
-            // Not cased in GenericQuoter.QuoteValue: these reach value.ToString() and are therefore
-            // culture-sensitive on the DML path. Pinned deliberately so a change is visible.
-            yield return new ValueCase("long(uncased)", -1234L);
-            yield return new ValueCase("short(uncased)", (short)-12);
-            yield return new ValueCase("byte(uncased)", (byte)7);
+            // The other integral types share one branch, which formats them with the invariant
+            // culture (#2445). The signed ones are negative, so a culture's minus sign shows up in
+            // TokenMatrix_IsCultureInvariant; uint and ulong exceed the range of int and long.
+            yield return new ValueCase("long", -1234L);
+            yield return new ValueCase("short", (short)-12);
+            yield return new ValueCase("byte", (byte)7);
+            yield return new ValueCase("sbyte", (sbyte)-5);
+            yield return new ValueCase("uint", 4000000000u);
+            yield return new ValueCase("ulong", 18000000000000000000ul);
+            yield return new ValueCase("ushort", (ushort)65000);
 
             yield return new ValueCase("SystemMethods", SystemMethods.CurrentDateTime);
             yield return new ValueCase("Enum", DayOfWeek.Tuesday);
@@ -558,9 +562,13 @@ namespace FluentMigrator.Tests.Unit.TokenSubstitution
         }
 
         /// <summary>
-        /// Neither token style may depend on <see cref="CultureInfo.CurrentCulture"/>. #2324 fixed
-        /// <c>$(x)</c> via <c>IFormattable</c> + <c>InvariantCulture</c>; the <c>$[x]</c> no-quoter
-        /// fallback still calls plain <c>ToString()</c>.
+        /// Neither token style may depend on <see cref="CultureInfo.CurrentCulture"/>. Each culture
+        /// catches a different mistake:
+        /// <list type="bullet">
+        /// <item><c>de-DE</c>: a decimal comma and a different date order (#2324, #2337).</item>
+        /// <item><c>nb-NO</c>: with ICU, the minus sign is U+2212, which databases reject (#2445).</item>
+        /// <item><c>th-TH</c>: the Buddhist calendar, which writes 2026 as 2569 (#2447).</item>
+        /// </list>
         /// </summary>
         [TestCaseSource(nameof(DialectCases))]
         public void TokenMatrix_IsCultureInvariant(DialectCase dialect)
@@ -573,10 +581,16 @@ namespace FluentMigrator.Tests.Unit.TokenSubstitution
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("en-US");
                 var enUs = RenderBody(dialect, r);
 
-                Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
-                var deDe = RenderBody(dialect, r);
-
-                deDe.ShouldBe(enUs, $"{dialect.Id}: token expansion is culture-sensitive.");
+                // Assert.That, not ShouldBe: Assert.Multiple collects NUnit failures but stops at the
+                // first Shouldly exception, so a failure under one culture would hide the others.
+                Assert.Multiple(() =>
+                {
+                    foreach (var culture in new[] { "de-DE", "nb-NO", "th-TH" })
+                    {
+                        Thread.CurrentThread.CurrentCulture = new CultureInfo(culture);
+                        Assert.That(RenderBody(dialect, r), Is.EqualTo(enUs), $"{dialect.Id}: token expansion differs under {culture}.");
+                    }
+                });
             }
             finally
             {
