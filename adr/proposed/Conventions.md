@@ -8,7 +8,7 @@ FluentMigrator uses the word *convention* for three unrelated systems:
 |---|---|---|
 | `IConventionSet` | `FluentMigrator.Runner.Core/Conventions` | Fills in what a migration left empty: object names (`PK_`, `UC_`, `FK_`, `IX_`), the default schema, the root path of `Execute.Script`, the embedded resource names of `AutoScriptMigration` |
 | `IMigrationRunnerConventions` | `FluentMigrator.Runner.Core` | Which types are migrations, profiles, maintenance migrations, version tables; how tags match (see [`RunnerConventions.md`](RunnerConventions.md)) |
-| `$(SourceModelConvention)` | `FluentMigrator.Net.Sdk` | Which file layout maps paths to objects: `fluentmigrator` or `flyway` (see [`SourceControlledDatabaseModel.md`](SourceControlledDatabaseModel.md)) |
+| `$(SourceModelConvention)` | `FluentMigrator.NET.Sdk` | Which file layout maps paths to objects: `fluentmigrator` or `flyway` (see [`SourceControlledDatabaseModel.md`](SourceControlledDatabaseModel.md)) |
 
 So a question like "can I configure conventions from the project file?" has two
 correct answers today: yes (the layout) and no (everything else).
@@ -22,7 +22,7 @@ locate SQL scripts.
 The SDK and the runner each have a default schema, and nothing connects them:
 
 - `$(DefaultSchema)` places schema-less `Schema/*.sql` files in the manifest.
-  `FluentMigrator.Net.Sdk.Conventions.props` makes it compiler-visible, and its
+  `FluentMigrator.NET.Sdk.Conventions.props` makes it compiler-visible, and its
   comment says a FluentMigrator source generator *can* use it to emit a
   matching convention set. No generator does.
 - The runner takes its default schema from the host: `--default-schema-name`

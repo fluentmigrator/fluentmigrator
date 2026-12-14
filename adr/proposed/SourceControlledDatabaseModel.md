@@ -1,4 +1,4 @@
-# A source-controlled database model — `FluentMigrator.Net.Sdk`
+# A source-controlled database model — `FluentMigrator.NET.Sdk`
 
 ## Context
 
@@ -24,7 +24,7 @@ library, a deterministic, dialect-neutral manifest of the database object
 model: `$(MSBuildProjectName).sourcemodel.json`.
 
 ```xml
-<Project Sdk="FluentMigrator.Net.Sdk">
+<Project Sdk="FluentMigrator.NET.Sdk">
   <PropertyGroup>
     <DatabaseDialect>sqlserver</DatabaseDialect>
     <DefaultSchema>dbo</DefaultSchema>
@@ -49,7 +49,7 @@ seed implementations compile into the assembly through the normal `Compile`
 glob; scripts and data embed as resources. The manifest classifies rather than
 duplicates them.
 
-A companion SDK, `FluentMigrator.Net.Sdk.Host`, composes module projects into a
+A companion SDK, `FluentMigrator.NET.Sdk.Host`, composes module projects into a
 deployable host and is covered in
 [`FluentMigrator-Host-Design.md`](FluentMigrator-Host-Design.md).
 
@@ -269,7 +269,7 @@ is none of those.
   declare a pivot — `<SqlObject Include="Schema/Sequences/**/*.sql"
   ObjectType="sequence" NamePolicy="SchemaDotObject" UniqueIdentity="true" />`
   — no SDK change.
-- **dbt** (`FluentMigrator.Net.Sdk.Dbt`): a provider package declaring its own
+- **dbt** (`FluentMigrator.NET.Sdk.Dbt`): a provider package declaring its own
   pivots (`models/**/*.yml`, `models/**/*.sql` → `type=model|source|seed|test`)
   and a target hooked `BeforeTargets="CollectSourceModel"` mapping them into
   `SourceModelFile` with `Provider=dbt`. The manifest task never changes.
@@ -302,9 +302,9 @@ none of these require a manifest v2.
 ## Status
 
 Proposed. Implemented under
-[`src/FluentMigrator.Net.Sdk`](../../src/FluentMigrator.Net.Sdk), with samples
-under `samples/FluentMigrator.Net.Sdk/` and a build-level test suite at
-`test/FluentMigrator.Net.Sdk.SmokeTests/smoke-test.sh`.
+[`src/FluentMigrator.NET.Sdk`](../../src/FluentMigrator.NET.Sdk), with samples
+under `samples/FluentMigrator.NET.Sdk/` and a build-level test suite at
+`test/FluentMigrator.NET.Sdk.SmokeTests/smoke-test.sh`.
 
 Both SDK projects are in `FluentMigrator.slnx` and carry no `<Version>` of their
 own, so `VersionPrefix` from `Global.props` and CI's `-p:Version=$(semVer)`
@@ -486,7 +486,7 @@ across from dbt: a `--select` argument, and a `--full-refresh` that forces
 re-application of seeds the execution facet would otherwise skip.
 
 **Ordering: dependencies, not a global counter.** A single `int Order` is a
-local sort key, and under `FluentMigrator.Net.Sdk.Host` several modules
+local sort key, and under `FluentMigrator.NET.Sdk.Host` several modules
 contribute seeds to one database, so two modules independently choosing
 `Order = 1` has no answer. Declared dependencies plus a topological sort are the
 better semantics — they express the actual constraint (this lookup table must
@@ -506,7 +506,7 @@ expression the compiler is not involved in:
 <SeedData Update="Seed/AfterAll/Addresses.csv" DependsOn="Core:ZipCodes" />
 ```
 
-Module-qualified, resolved by `FluentMigrator.Net.Sdk.Host` at composition time
+Module-qualified, resolved by `FluentMigrator.NET.Sdk.Host` at composition time
 against the module manifests it already reads, and diagnosed there (an
 `FMSDK2xx`) when the named seed or module is absent. So the two forms are not a
 concession to each other — typed is compile-time-checked within a module, named
