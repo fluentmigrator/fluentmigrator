@@ -32,6 +32,20 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0006</DiagnosticId>
+    <Target>M:FluentMigrator.Builders.Create.Table.ICreateTableWithColumnSyntax.WithForeignKey</Target>
+    <Left>lib/net48/FluentMigrator.Abstractions.dll</Left>
+    <Right>lib/net48/FluentMigrator.Abstractions.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0006</DiagnosticId>
+    <Target>M:FluentMigrator.Builders.Create.Table.ICreateTableWithColumnSyntax.WithForeignKey(System.String)</Target>
+    <Left>lib/net48/FluentMigrator.Abstractions.dll</Left>
+    <Right>lib/net48/FluentMigrator.Abstractions.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0006</DiagnosticId>
     <Target>M:FluentMigrator.Builders.Execute.IExecuteExpressionRoot.EmbeddedScript(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})</Target>
     <Left>lib/net48/FluentMigrator.Abstractions.dll</Left>
     <Right>lib/net48/FluentMigrator.Abstractions.dll</Right>
@@ -82,6 +96,20 @@
   <Suppression>
     <DiagnosticId>CP0006</DiagnosticId>
     <Target>M:FluentMigrator.Builders.Create.Table.ICreateTableWithColumnOrSchemaOrDescriptionSyntax.IfNotExists</Target>
+    <Left>lib/netstandard2.0/FluentMigrator.Abstractions.dll</Left>
+    <Right>lib/netstandard2.0/FluentMigrator.Abstractions.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0006</DiagnosticId>
+    <Target>M:FluentMigrator.Builders.Create.Table.ICreateTableWithColumnSyntax.WithForeignKey</Target>
+    <Left>lib/netstandard2.0/FluentMigrator.Abstractions.dll</Left>
+    <Right>lib/netstandard2.0/FluentMigrator.Abstractions.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0006</DiagnosticId>
+    <Target>M:FluentMigrator.Builders.Create.Table.ICreateTableWithColumnSyntax.WithForeignKey(System.String)</Target>
     <Left>lib/netstandard2.0/FluentMigrator.Abstractions.dll</Left>
     <Right>lib/netstandard2.0/FluentMigrator.Abstractions.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
