@@ -37,7 +37,7 @@ namespace FluentMigrator.Runner
     public class VersionLoader : IVersionLoader
     {
         [NotNull]
-        private readonly IMigrationProcessor _processor;
+        protected readonly IMigrationProcessor _processor;
 
         private readonly IConventionSet _conventionSet;
         private readonly IQuoter _quoter;
@@ -193,7 +193,7 @@ namespace FluentMigrator.Runner
         public bool OwnsVersionSchema => VersionTableMetaData.OwnsSchema;
 
         /// <inheritdoc />
-        public void LoadVersionInfo()
+        public virtual void LoadVersionInfo()
         {
             if (!AlreadyCreatedVersionSchema && !_versionSchemaMigrationAlreadyRun)
             {
@@ -244,7 +244,7 @@ namespace FluentMigrator.Runner
         }
 
         /// <inheritdoc />
-        public void DeleteVersion(long version)
+        public virtual void DeleteVersion(long version)
         {
             var expression = new DeleteDataExpression { TableName = VersionTableMetaData.TableName, SchemaName = VersionTableMetaData.SchemaName };
             expression.Rows.Add(new DeletionDataDefinition
