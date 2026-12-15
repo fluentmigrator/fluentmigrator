@@ -547,7 +547,7 @@ public void TestMigrationRollback()
 
 ```bash
 # Console runner
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --preview
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --preview
 
 # dotnet-fm
 dotnet fm migrate -p sqlserver -c "..." -a "MyApp.dll" --preview
@@ -586,7 +586,7 @@ In code, set `RunnerOptions.PreviewFromNothing` together with `NoConnection` and
 
 ```bash
 # Validate without connecting to database
-dotnet fm validate -p sqlserver -c "..." -a "MyApp.dll" --no-connection
+dotnet fm validate versions -p sqlserver -c "..." -a "MyApp.dll"
 ```
 
 ## Common Error Messages
