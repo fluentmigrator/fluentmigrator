@@ -18,6 +18,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 
+using FluentMigrator.Runner.BatchParser.RangeSearchers;
+
 using JetBrains.Annotations;
 
 namespace FluentMigrator.Runner.BatchParser
@@ -221,10 +223,24 @@ namespace FluentMigrator.Runner.BatchParser
         /// <param name="reader">The reader where the sequence was found</param>
         /// <param name="info">Information about the start sequence</param>
         /// <returns>A new search status</returns>
-        [NotNull]
+        [CanBeNull]
         private SearchStatus UseNewRange([NotNull] ILineReader reader, [NotNull] RangeStart info)
         {
+            // A single line comment whose start code ends the line is already closed. Read it here: keeping the
+            // range open would make the next line part of the comment.
+            var isClosedComment = info.Searcher is SingleLineComment
+                && info.Index + info.Searcher.StartCodeLength == reader.Line.Length;
+
             var nextReader = WriteSql(reader, info);
+            if (isClosedComment)
+            {
+                // Stripping the comment also skipped the end of its line.
+                if (_context.StripComments)
+                    _context.OnBatchSql(new SqlBatchCollectorEventArgs(string.Empty, true));
+
+                return nextReader == null ? null : new SearchStatus(_context, nextReader, _activeRanges, null);
+            }
+
             if (nextReader == null)
                 throw new InvalidOperationException($"Missing end of range ({info.Searcher.GetType().Name})");
 

@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Linq;
-using System.Text.RegularExpressions;
 
 using FluentMigrator.Expressions;
 using FluentMigrator.Generation;
 using FluentMigrator.Model;
+using FluentMigrator.Runner.BatchParser;
+using FluentMigrator.Runner.BatchParser.Sources;
 using FluentMigrator.Runner.Generators.Hana;
 using FluentMigrator.Runner.Helpers;
 using FluentMigrator.Runner.Initialization;
@@ -239,14 +239,26 @@ namespace FluentMigrator.Runner.Processors.Hana
 
             EnsureConnectionIsOpen();
 
-            var batches = Regex.Split(sql, @"^\s*;\s*$", RegexOptions.Multiline)
-                .Where(x => !string.IsNullOrEmpty(x))
-                .Select(c => c.Trim());
-
-            foreach (var batch in batches)
+            foreach (var batch in SplitIntoBatches(sql))
             {
                 ExecuteStatement(batch);
             }
+        }
+
+        private static IEnumerable<string> SplitIntoBatches(string sql)
+        {
+            var batches = new List<string>();
+            var parser = new HanaBatchParser("\n");
+            parser.SqlText += (sender, args) =>
+            {
+                if (!string.IsNullOrWhiteSpace(args.SqlText))
+                    batches.Add(args.SqlText.Trim());
+            };
+
+            // Splitting at '\n' only leaves a '\r' on its line, so line endings inside literals are sent as written.
+            parser.Process(new LinesSource(sql.Split('\n')));
+
+            return batches;
         }
 
         /// <summary>
