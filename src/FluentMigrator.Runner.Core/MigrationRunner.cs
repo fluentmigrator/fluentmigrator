@@ -852,7 +852,13 @@ namespace FluentMigrator.Runner
                 {
                     if (expression is InsertDataExpression)
                     {
-                        insertTicks += _stopWatch.Time(() => expression.ExecuteWith(Processor)).Ticks;
+                        var elapsedTime = TimeSpan.Zero;
+                        using (new PerformanceLogger(time => elapsedTime = time))
+                        {
+                            expression.ExecuteWith(Processor);
+                        }
+
+                        insertTicks += elapsedTime.Ticks;
                         insertCount++;
                     }
                     else
@@ -885,7 +891,10 @@ namespace FluentMigrator.Runner
         private void AnnounceTime(string message, Action action)
         {
             _logger.LogSay(message);
-            _logger.LogElapsedTime(_stopWatch.Time(action));
+            using (new PerformanceLogger(_logger.LogElapsedTime))
+            {
+                action();
+            }
         }
 
         /// <inheritdoc />

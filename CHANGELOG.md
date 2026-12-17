@@ -94,6 +94,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Migration elapsed-time logs include every expression in both directions, including batched inserts. Each expression uses an independent disposable performance-logging scope, so it cannot reset the migration total (Issue #1667; PR pending).
+
 - .NET 11: `FluentMigrator.DotNet.Cli`, `FluentMigrator.MSBuild` and `FluentMigrator.Runner.SqlServer` target `net11.0` (Issue #2430)
 - `FluentMigrator.MSBuild`: the build targets that NuGet imports automatically now load the `Migrate` task. They pointed at `build/tasks/<tfm>/` instead of `tasks/<tfm>/` in the package, so `<Migrate>` failed with MSB4062 unless the project declared its own `UsingTask`. The package also gains the missing `build/net10.0` targets. Found by Copilot review on PR #2431
 - SAP HANA support now uses the `Sap.Data.Hana.Net.v8.0` and `Sap.Data.Hana.Net.v10.0` NuGet packages, and HANA registration was removed from the .NET Framework console and MSBuild runners. `AddHana()` is obsolete: use `AddHana8()` or `AddHana10()` (PRs #2230 and #2277 by @Copilot, #2490).
@@ -163,6 +165,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - farisbasha (PR #2450)
 - fubar-coder
 - GerardSmit (PRs #2252, #2290)
+- git-abhijeet (Issue #1667; PR pending)
 - hopkienne (PRs #2304, #2333, #2343, #2359, #2361, #2375, #2380, #2392, #2395)
 - jzabroski
 - lyn1dev (PR #2467)
