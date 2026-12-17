@@ -585,7 +585,7 @@ In code, set `RunnerOptions.PreviewFromNothing` together with `NoConnection` and
 ### Validate Migrations
 
 ```bash
-# Validate without connecting to database
+# Connect and check the order of the applied migrations
 dotnet fm validate versions -p sqlserver -c "..." -a "MyApp.dll"
 ```
 

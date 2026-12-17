@@ -67,7 +67,7 @@ Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=
 
 ## Command Line Parameters
 
-Option names are not case-sensitive, and each can start with `--`, `-` or `/`. Options that take a value accept it after a space, `=` or `:`. Unknown options are ignored without an error, so check the spelling when an option seems to have no effect.
+Option names are not case-sensitive, and each can start with `--`, `-` or `/`. Options that require a value accept it after a space, `=` or `:`. `--include-untagged`, whose value is optional, takes it only after `=` or `:`: in `--include-untagged mi-` the `mi-` is ignored, and both kinds of untagged items run. Unknown options are ignored without an error, so check the spelling when an option seems to have no effect.
 
 ::: warning `-p` and `-t`
 `-p` is short for `--preview`, not for the provider, and `-t` is short for `--task`, not for `--tag`. `Migrate.exe -p sqlserver ...` runs a preview with no provider and fails with "Please enter the kind of database you are migrating against".
