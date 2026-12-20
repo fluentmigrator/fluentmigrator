@@ -436,6 +436,26 @@ public class SetupMigration : Migration
 }
 ```
 
+### Transactions in Preview Scripts (9.0+)
+
+A preview (`--preview`) or connectionless (`--no-connection`) run executes nothing, so it writes its transactions into the script instead. Each migration and the row it adds to the version table go between the database's begin and commit statements; with transaction per session, the whole script does. A migration with `TransactionBehavior.None` stays outside. A connected run writes the same statements to its output file.
+
+| Database | What the script contains |
+|---|---|
+| SQL Server | `SET XACT_ABORT ON;` once, then `BEGIN TRANSACTION;` … `COMMIT TRANSACTION;` |
+| PostgreSQL, Redshift | `BEGIN;` … `COMMIT;` |
+| SQLite | `BEGIN TRANSACTION;` … `COMMIT;` |
+| MySQL, Oracle, Snowflake | No blocks, because DDL commits on its own there. A comment before the first migration says so |
+| Firebird, SAP HANA, DB2 | No transaction statements yet |
+
+A script has nothing that catches an error and rolls back, so run it with a client that stops at the first error: `sqlcmd -b` for SQL Server (SSMS goes on with the next batch, outside any transaction), `psql -v ON_ERROR_STOP=1` for PostgreSQL, and `sqlite3 -bail` for SQLite, which keeps a transaction open after most errors, so a later `COMMIT` would commit the rest. A comment before the first transaction names the setting.
+
+To get scripts without transaction statements, as before 9.0, use `--no-script-transactions` (dotnet-fm), `--noScriptTransactions` (Migrate.exe), `NoScriptTransactions="true"` (MSBuild task), or in code:
+
+```csharp
+.ConfigureGlobalProcessorOptions(opt => opt.ScriptTransactions = false)
+```
+
 ## Preview and Output Configuration
 
 ### Preview Mode (SQL Generation Only)

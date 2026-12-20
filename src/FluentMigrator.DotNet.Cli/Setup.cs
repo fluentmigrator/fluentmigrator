@@ -142,6 +142,7 @@ namespace FluentMigrator.DotNet.Cli
                         opt.PreviewOnly = options.Preview;
                         opt.ProviderSwitches = options.ProcessorSwitches;
                         opt.StripComments = options.StripComments;
+                        opt.ScriptTransactions = options.ScriptTransactions;
                         opt.Timeout = options.Timeout == null ? null : TimeSpan.FromSeconds(options.Timeout.Value);
                     });
 

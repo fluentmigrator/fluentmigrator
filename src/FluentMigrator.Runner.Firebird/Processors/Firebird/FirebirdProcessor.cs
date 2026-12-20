@@ -334,6 +334,14 @@ namespace FluentMigrator.Runner.Processors.Firebird
         }
 
         /// <inheritdoc />
+        /// <remarks>
+        /// <c>false</c>: committing closes the connection to release Firebird's metadata locks, and the processor commits
+        /// after DDL in the middle of a migration (<see cref="CommitRetaining"/>), so a Firebird script needs commit
+        /// points that the generator can't supply yet. Preview keeps using no-op scopes, as before (#2529).
+        /// </remarks>
+        public override bool ScriptsTransactions => false;
+
+        /// <inheritdoc />
         public override void BeginTransaction()
         {
             base.BeginTransaction();

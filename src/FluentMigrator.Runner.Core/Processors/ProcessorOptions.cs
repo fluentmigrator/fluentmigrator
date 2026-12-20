@@ -71,6 +71,17 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         public bool StripComments { get; set; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether preview and connectionless scripts contain transaction statements.
+        /// </summary>
+        /// <remarks>
+        /// When <c>true</c> (the default), a generator that implements
+        /// <see cref="Generators.ITransactionScriptGenerator"/> wraps each migration, or the whole script with
+        /// transaction per session, in its begin and commit statements, as a connected run would. Set it to
+        /// <c>false</c> to get the scripts of earlier versions, which have no transaction statements.
+        /// </remarks>
+        public bool ScriptTransactions { get; set; } = true;
+
         /// <inheritdoc />
         int? IMigrationProcessorOptions.Timeout => Timeout == null ? null : (int?) Timeout.Value.TotalSeconds;
 

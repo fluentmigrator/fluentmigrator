@@ -50,6 +50,7 @@ namespace FluentMigrator.DotNet.Cli
         public bool NestedNamespaces { get; internal set; }
         public long? StartVersion { get; internal set; }
         public bool NoConnection { get; internal set; }
+        public bool ScriptTransactions { get; internal set; } = true;
         public string WorkingDirectory { get; internal set; }
         public IEnumerable<string> Tags { get; internal set; }
         public bool Preview { get; internal set; }
@@ -127,6 +128,7 @@ namespace FluentMigrator.DotNet.Cli
         {
             ConnectionString = cmd.ConnectionString;
             NoConnection = cmd.NoConnection;
+            ScriptTransactions = !cmd.NoScriptTransactions;
             ProcessorType = cmd.ProcessorType;
             GeneratorType = cmd.GeneratorType;
             ProcessorSwitches = cmd.ProcessorSwitches;

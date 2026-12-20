@@ -994,8 +994,10 @@ namespace FluentMigrator.Runner
         /// <exception cref="UndeterminableConnectionException">Thrown when the connection string is invalid or the database is unreachable</exception>
         private void ValidateConnection()
         {
-            // Skip connection validation in preview mode as no actual database connection is needed
-            if (_processorOptions.PreviewOnly)
+            // Skip connection validation when nothing is executed (preview mode, or the connectionless processor), as no
+            // actual database connection is needed. The connectionless processor would also write the probe's
+            // transaction statements into the script.
+            if (ExecutesNothing)
             {
                 return;
             }
@@ -1006,8 +1008,16 @@ namespace FluentMigrator.Runner
                 return;
             }
 
+            // The probe isn't part of any migration, so it must not put transaction statements in the output.
+            var genericProcessor = Processor as GenericProcessorBase;
+
             try
             {
+                if (genericProcessor != null)
+                {
+                    genericProcessor.SuppressTransactionLogging = true;
+                }
+
                 // Attempt to begin and immediately rollback a transaction to test the connection
                 // This will force the processor to open the connection and validate it
                 Processor.BeginTransaction();
@@ -1017,6 +1027,13 @@ namespace FluentMigrator.Runner
             {
                 // Wrap the exception in UndeterminableConnectionException to provide consistent error handling
                 throw new UndeterminableConnectionException($"Failed to establish database connection. Please verify your connection string and ensure the database server is accessible. Error: {ex.Message}", ex);
+            }
+            finally
+            {
+                if (genericProcessor != null)
+                {
+                    genericProcessor.SuppressTransactionLogging = false;
+                }
             }
         }
 
@@ -1105,7 +1122,9 @@ namespace FluentMigrator.Runner
         {
             var metaData = VersionLoader.VersionTableMetaData;
 
-            if (metaData.OwnsSchema)
+            // Without a schema name there is nothing to create, and a live run skips the schema migration
+            // (VersionLoader.AlreadyCreatedVersionSchema), so the script mustn't have an empty transaction for it.
+            if (metaData.OwnsSchema && !string.IsNullOrEmpty(metaData.SchemaName))
             {
                 switch (GetSchemaInANewDatabase(metaData.SchemaName))
                 {

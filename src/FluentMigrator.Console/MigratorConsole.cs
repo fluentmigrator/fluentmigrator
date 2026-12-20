@@ -71,6 +71,7 @@ namespace FluentMigrator.Console
         public bool AllowBreakingChange;
         public string ProviderSwitches;
         public bool StripComments = true;
+        public bool ScriptTransactions = true;
         public string DefaultSchemaName { get; set; }
 
         public int Run(params string[] args)
@@ -177,8 +178,13 @@ namespace FluentMigrator.Console
                     },
                     {
                         "noConnection",
-                        "Indicates that migrations will be generated without consulting a target database. Should only be used when generating an output file.",
+                        "Writes the script without consulting a target database: nothing is executed, and every migration counts as not yet applied, or every migration from the start version on.",
                         v => { NoConnection = v != null; }
+                    },
+                    {
+                        "noScriptTransactions",
+                        "Leaves transaction statements out of preview and noConnection scripts, as before 9.0. By default each migration in a script is wrapped in the database's begin and commit statements, where its DDL is transactional.",
+                        v => { ScriptTransactions = v == null; }
                     },
                     {
                         "verbose=",
@@ -423,6 +429,7 @@ namespace FluentMigrator.Console
                         opt.PreviewOnly = PreviewOnly;
                         opt.ProviderSwitches = ProviderSwitches;
                         opt.StripComments = StripComments;
+                        opt.ScriptTransactions = ScriptTransactions;
                         opt.Timeout = Timeout == null ? null : (TimeSpan?) TimeSpan.FromSeconds(Timeout.Value);
                     });
 

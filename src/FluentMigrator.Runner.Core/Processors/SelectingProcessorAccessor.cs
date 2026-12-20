@@ -74,9 +74,13 @@ namespace FluentMigrator.Runner.Processors
                 foundProcessor = FindProcessor(procs, processorId);
             }
 
-            // Special handling when no connection could be found
+            // Without a connection, or when the runner is told not to use one, the connectionless processor writes the
+            // script and executes nothing. NoConnection must select it even when a connection string exists: the
+            // command-line runners always have one, because a missing connection string falls back to the processor
+            // id, and the real processor would then connect and run every migration again (#2527).
             var connectionFactory = serviceProvider.GetRequiredService<IMigrationConnectionFactory>();
-            if (!connectionFactory.HasConnection)
+            var noConnection = serviceProvider.GetService<IOptions<RunnerOptions>>()?.Value.NoConnection == true;
+            if (noConnection || !connectionFactory.HasConnection)
             {
                 if (foundProcessor is ProcessorBase processorBase)
                 {
