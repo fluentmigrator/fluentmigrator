@@ -72,13 +72,29 @@ namespace FluentMigrator.Runner.Processors
         public bool StripComments { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether preview and connectionless scripts contain transaction statements.
+        /// Gets or sets a value indicating whether scripts and the output of connected runs contain the generator's
+        /// transaction statements.
         /// </summary>
         /// <remarks>
-        /// When <c>true</c> (the default), a generator that implements
-        /// <see cref="Generators.ITransactionScriptGenerator"/> wraps each migration, or the whole script with
-        /// transaction per session, in its begin and commit statements, as a connected run would. Set it to
-        /// <c>false</c> to get the scripts of earlier versions, which have no transaction statements.
+        /// <para>
+        /// This one setting has two effects, both only for a generator that implements
+        /// <see cref="Generators.ITransactionScriptGenerator"/>:
+        /// </para>
+        /// <list type="bullet">
+        /// <item><description>
+        /// Preview and connectionless scripts. When <c>true</c> (the default), each migration, or the whole script with
+        /// transaction per session, is wrapped in the database's begin and commit statements, after a header that says
+        /// how to stop at the first error (and, on SQL Server, <c>SET XACT_ABORT ON;</c>). When <c>false</c>, scripts have
+        /// no transaction statements and no header, as before version 9.0.
+        /// </description></item>
+        /// <item><description>
+        /// The output of a connected run, which logs the same header and statements next to its ADO.NET transactions,
+        /// so that the output can be run as a script. When <c>false</c>, a connected run logs only the
+        /// <c>Beginning Transaction</c> and <c>Committing Transaction</c> comments. On SQL Server this differs from
+        /// earlier versions too: before 9.0 the SQL Server processor always logged <c>BEGIN TRANSACTION</c> and
+        /// <c>COMMIT TRANSACTION</c> in a connected run, and with this setting off it logs neither.
+        /// </description></item>
+        /// </list>
         /// </remarks>
         public bool ScriptTransactions { get; set; } = true;
 

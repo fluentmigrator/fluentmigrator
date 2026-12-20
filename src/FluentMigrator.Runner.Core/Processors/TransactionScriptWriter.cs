@@ -60,6 +60,16 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         public bool IsOpen { get; private set; }
 
+        /// <summary>
+        /// Gets a value indicating whether transactions are written as begin and commit statements: the writer is
+        /// enabled and the database rolls DDL back with the transaction.
+        /// </summary>
+        /// <remarks>
+        /// It decides both what a script contains and what a connected run logs. On a database whose DDL commits on its
+        /// own (MySQL, Oracle, Snowflake), a connected run still opens a real ADO.NET transaction, but logs no begin or
+        /// commit statement for it, only the header's note that migrations aren't wrapped in transactions. That keeps the
+        /// output of a connected run the same as the preview script, which has no blocks on such a database.
+        /// </remarks>
         private bool WritesBlocks => _generator?.TransactionalDdl == TransactionalDdl.Yes;
 
         /// <summary>

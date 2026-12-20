@@ -289,6 +289,14 @@ namespace FluentMigrator.Runner
         /// Whether this run only logs SQL: preview mode, or the connectionless processor, which has no database to
         /// run it against.
         /// </summary>
+        /// <remarks>
+        /// The connectionless processor is selected when <see cref="RunnerOptions.NoConnection"/> is set (#2527) or no
+        /// connection string is configured, so in effect this covers <c>--preview</c>, <c>--no-connection</c> and a run
+        /// without a connection string. The exception is a custom <see cref="IMigrationProcessor"/> that doesn't derive
+        /// from <see cref="Processors.ProcessorBase"/>: it is never swapped for the connectionless processor, so with
+        /// <c>NoConnection</c> it still executes, and this is <c>false</c>. The type check is deliberate: it tests what
+        /// will happen, not what was asked for. #2532 proposes resolving the run mode once instead.
+        /// </remarks>
         private bool ExecutesNothing => _processorOptions.PreviewOnly || Processor is ConnectionlessProcessor;
 
         private bool AllowBreakingChanges =>
@@ -1008,7 +1016,8 @@ namespace FluentMigrator.Runner
                 return;
             }
 
-            // The probe isn't part of any migration, so it must not put transaction statements in the output.
+            // Beginning and rolling back a transaction only tests the connection. It isn't part of any migration, so
+            // turn off transaction logging while it runs: otherwise the output would start with a BEGIN/ROLLBACK pair.
             var genericProcessor = Processor as GenericProcessorBase;
 
             try
