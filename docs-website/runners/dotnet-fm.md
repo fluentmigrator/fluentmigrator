@@ -98,7 +98,7 @@ Options such as `-p`, `-c` and `-a` belong to `migrate`, so they go before `up` 
 | `--allow-breaking-changes` | `-b` | Allow migrations marked as breaking changes | No |
 | `--allowDirtyAssemblies` | | Allow version mismatches | No |
 | `--start-version` | | Start from version (connectionless only) | No |
-| `--no-connection` | | Generate SQL without connecting to a database | No |
+| `--no-connection` | | Don't read the version table: treat every migration as not yet applied, or every migration from `--start-version` on. Use it with `--preview` to write a script without a database. Without `--preview` the runner still connects and runs the migrations ([#2527](https://github.com/fluentmigrator/fluentmigrator/issues/2527)) | No |
 | `--preview-from-nothing` | | With `--no-connection --preview`, also emit the SQL that creates the version table, as for an empty database. `migrate` only: `rollback`, `migrate down`, `list migrations` and `validate versions` reject it | No |
 | `--help` | `-h` | Show help | No |
 

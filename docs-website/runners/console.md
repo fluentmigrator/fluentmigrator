@@ -98,7 +98,7 @@ Option names are not case-sensitive, and each can start with `--`, `-` or `/`. O
 | `--outputSemicolonDelimiter` | `--osd` | End each command in the output file with a semicolon | `false` |
 | `--preview`              | `-p`    | Preview SQL without execution         | `false`         |
 | `--verbose`              |         | Show the SQL statements and execution times. Needs a value: `--verbose true` | `false` |
-| `--noConnection`         |         | Generate SQL without connecting       | `false`         |
+| `--noConnection`         |         | Don't read the version table: treat every migration as not yet applied, or every migration from `--startVersion` on. Use it with `--preview` to write a script without a database. Without `--preview` the runner still connects and runs the migrations ([#2527](https://github.com/fluentmigrator/fluentmigrator/issues/2527)) | `false` |
 | `--previewFromNothing`   |         | With `--noConnection --preview`, also emit the version table SQL, as for an empty database | `false` |
 | `--startVersion`         |         | Start from version (connectionless only) | `0`          |
 | `--workingdirectory`     | `--wd`  | Directory to load the SQL script files that migrations reference from | Current |
