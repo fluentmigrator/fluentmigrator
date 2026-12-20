@@ -71,6 +71,33 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         public bool StripComments { get; set; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether scripts and the output of connected runs contain the generator's
+        /// transaction statements.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// This one setting has two effects, both only for a generator that implements
+        /// <see cref="Generators.ITransactionScriptGenerator"/>:
+        /// </para>
+        /// <list type="bullet">
+        /// <item><description>
+        /// Preview and connectionless scripts. When <c>true</c> (the default), each migration, or the whole script with
+        /// transaction per session, is wrapped in the database's begin and commit statements, after a header that says
+        /// how to stop at the first error (and, on SQL Server, <c>SET XACT_ABORT ON;</c>). When <c>false</c>, scripts have
+        /// no transaction statements and no header, as before version 9.0.
+        /// </description></item>
+        /// <item><description>
+        /// The output of a connected run, which logs the same header and statements next to its ADO.NET transactions,
+        /// so that the output can be run as a script. When <c>false</c>, a connected run logs only the
+        /// <c>Beginning Transaction</c> and <c>Committing Transaction</c> comments. On SQL Server this differs from
+        /// earlier versions too: before 9.0 the SQL Server processor always logged <c>BEGIN TRANSACTION</c> and
+        /// <c>COMMIT TRANSACTION</c> in a connected run, and with this setting off it logs neither.
+        /// </description></item>
+        /// </list>
+        /// </remarks>
+        public bool ScriptTransactions { get; set; } = true;
+
         /// <inheritdoc />
         int? IMigrationProcessorOptions.Timeout => Timeout == null ? null : (int?) Timeout.Value.TotalSeconds;
 

@@ -47,6 +47,9 @@ namespace FluentMigrator.Runner.Processors
 
         private bool _disposed;
 
+        [CanBeNull]
+        private TransactionScriptWriter _transactionScript;
+
         /// <inheritdoc />
         [Obsolete("Use the constructor that accepts IMigrationConnectionFactory instead.")]
         protected GenericProcessorBase(
@@ -157,40 +160,107 @@ namespace FluentMigrator.Runner.Processors
             }
         }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether beginning, committing and rolling back a transaction leave the log
+        /// alone. The runner sets it while it tests the connection, because that transaction isn't part of any
+        /// migration.
+        /// </summary>
+        internal bool SuppressTransactionLogging { get; set; }
+
+        [NotNull]
+        private TransactionScriptWriter TransactionScript =>
+            _transactionScript ??= new TransactionScriptWriter(Generator, Logger, Options, () => DatabaseType);
+
         /// <inheritdoc />
+        /// <remarks>
+        /// <c>true</c> when the generator implements <see cref="Generators.ITransactionScriptGenerator"/> and
+        /// <see cref="ProcessorOptions.ScriptTransactions"/> is set: in preview mode this processor then writes the
+        /// generator's transaction statements and never opens a connection to begin a transaction.
+        /// </remarks>
+        public override bool ScriptsTransactions => TransactionScript.Enabled;
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// In preview mode nothing is executed: the generator's begin statement, if any, is written into the script,
+        /// and no connection is opened. Otherwise an ADO.NET transaction begins, and the same statement is logged.
+        /// </remarks>
         public override void BeginTransaction()
         {
+            if (Options.PreviewOnly)
+            {
+                TransactionScript.Begin();
+                return;
+            }
+
             if (Transaction != null) return;
 
             EnsureConnectionIsOpen();
 
-            Logger.LogSay("Beginning Transaction");
+            if (!SuppressTransactionLogging)
+            {
+                Logger.LogSay("Beginning Transaction");
+            }
 
             Transaction = Connection?.BeginTransaction();
+
+            if (!SuppressTransactionLogging)
+            {
+                TransactionScript.LogBegin();
+            }
         }
 
         /// <inheritdoc />
         public override void RollbackTransaction()
         {
+            if (Options.PreviewOnly)
+            {
+                TransactionScript.Rollback();
+                return;
+            }
+
             if (Transaction == null) return;
 
-            Logger.LogSay("Rolling back transaction");
+            if (!SuppressTransactionLogging)
+            {
+                Logger.LogSay("Rolling back transaction");
+            }
+
             Transaction.Rollback();
             Transaction.Dispose();
             WasCommitted = true;
             Transaction = null;
+
+            if (!SuppressTransactionLogging)
+            {
+                TransactionScript.LogRollback();
+            }
         }
 
         /// <inheritdoc />
         public override void CommitTransaction()
         {
+            if (Options.PreviewOnly)
+            {
+                TransactionScript.Commit();
+                return;
+            }
+
             if (Transaction == null) return;
 
-            Logger.LogSay("Committing Transaction");
+            if (!SuppressTransactionLogging)
+            {
+                Logger.LogSay("Committing Transaction");
+            }
+
             Transaction.Commit();
             Transaction.Dispose();
             WasCommitted = true;
             Transaction = null;
+
+            if (!SuppressTransactionLogging)
+            {
+                TransactionScript.LogCommit();
+            }
         }
 
         /// <inheritdoc />

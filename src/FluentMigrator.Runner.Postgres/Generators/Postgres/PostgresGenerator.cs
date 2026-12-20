@@ -39,7 +39,7 @@ namespace FluentMigrator.Runner.Generators.Postgres
     /// <summary>
     /// The PostgreSQL SQL generator for FluentMigrator.
     /// </summary>
-    public class PostgresGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator
+    public class PostgresGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator
     {
         private static readonly HashSet<string> _supportedAdditionalFeatures = new HashSet<string>
         {
@@ -989,5 +989,23 @@ namespace FluentMigrator.Runner.Generators.Postgres
 
             throw new NotSupportedException("The current version doesn't support OVERRIDING {SYSTEM|USER} VALUE. Please use Postgres 10+.");
         }
+
+        /// <inheritdoc />
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
+
+        /// <inheritdoc />
+        public virtual string StopOnErrorAdvice => "Run this script with psql -v ON_ERROR_STOP=1, so that it stops at the first error.";
+
+        /// <inheritdoc />
+        public virtual string GenerateScriptPrologue() => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateBeginTransaction() => "BEGIN;";
+
+        /// <inheritdoc />
+        public virtual string GenerateCommitTransaction() => "COMMIT;";
+
+        /// <inheritdoc />
+        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

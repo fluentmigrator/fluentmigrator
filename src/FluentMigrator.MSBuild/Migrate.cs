@@ -143,6 +143,12 @@ namespace FluentMigrator.MSBuild
 
         public bool StripComments { get; set; } = true;
 
+        /// <summary>
+        /// Gets or sets a value indicating whether transaction statements are left out of preview and connectionless
+        /// scripts, as before 9.0. See <see cref="ProcessorOptions.ScriptTransactions"/>.
+        /// </summary>
+        public bool NoScriptTransactions { get; set; }
+
         public bool IncludeUntaggedMaintenances { get; set; }
 
         public bool IncludeUntaggedMigrations { get; set; } = true;
@@ -238,6 +244,7 @@ namespace FluentMigrator.MSBuild
                         opt.PreviewOnly = PreviewOnly;
                         opt.ProviderSwitches = ProviderSwitches;
                         opt.StripComments = StripComments;
+                        opt.ScriptTransactions = !NoScriptTransactions;
                         opt.Timeout = _timeout == null ? null : (TimeSpan?)TimeSpan.FromSeconds(_timeout.Value);
                     });
 
