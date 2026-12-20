@@ -188,10 +188,14 @@ namespace FluentMigrator.Tests.Integration.Processors.Postgres
                     }
 
                     tableExists.ShouldBeFalse();
+
+                    // In preview mode no transaction is opened: the generator's statements are written into the script
+                    // instead (#2529), with the advice on stopping at the first error before the first one.
                     output.ToString().ShouldBe(
-                        @"/* Beginning Transaction */
+                        @"/* Run this script with psql -v ON_ERROR_STOP=1, so that it stops at the first error. */
+BEGIN;
 /* Performing DB Operation */
-/* Rolling back transaction */
+ROLLBACK;
 ");
                 }
             }
