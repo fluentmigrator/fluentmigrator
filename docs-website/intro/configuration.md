@@ -438,7 +438,7 @@ public class SetupMigration : Migration
 
 ### Transactions in Preview Scripts (9.0+)
 
-A preview (`--preview`) or connectionless (`--no-connection`) run executes nothing, so it writes its transactions into the script instead. Each migration and the row it adds to the version table go between the database's begin and commit statements; with transaction per session, the whole script does. A migration with `TransactionBehavior.None` stays outside. A connected run writes the same statements to its output file.
+A preview (`--preview`) or connectionless (`--no-connection`) run executes nothing, so it writes its transactions into the script instead. Each migration and the row it adds to the version table go between the database's begin and commit statements; with transaction per session, the whole script does. A migration with `TransactionBehavior.None` stays outside, except with transaction per session: the runner then keeps it in the session's transaction, in a live run as in a script, so a statement that can't run in a transaction (`CREATE INDEX CONCURRENTLY`, SQLite's `VACUUM`) fails ([#2528](https://github.com/fluentmigrator/fluentmigrator/issues/2528)). A connected run writes the same statements to its output file, header included.
 
 | Database | What the script contains |
 |---|---|

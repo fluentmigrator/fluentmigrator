@@ -112,10 +112,19 @@ namespace FluentMigrator.Runner.Processors
         }
 
         /// <summary>
-        /// Logs the begin statement for a transaction that a connected run began through ADO.NET.
+        /// Logs the begin statement for a transaction that a connected run began through ADO.NET. The first call also
+        /// writes the script's header, as <see cref="Begin"/> does, so that the output of a connected run is the script a
+        /// preview writes: on SQL Server, <c>SET XACT_ABORT ON;</c> before the first transaction.
         /// </summary>
         public void LogBegin()
         {
+            if (_generator == null)
+            {
+                return;
+            }
+
+            WriteHeader();
+
             if (WritesBlocks)
             {
                 WriteSql(_generator.GenerateBeginTransaction());

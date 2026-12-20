@@ -293,6 +293,75 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             Query(database, "SELECT COUNT(*) FROM \"VersionInfo\" WHERE \"Version\" = 2").ShouldBe(0L);
         }
 
+        private static IEnumerable<TestCaseData> HeaderCases()
+        {
+            yield return new TestCaseData(new SqlServer2016Generator()).SetArgDisplayNames("SqlServer2016");
+            yield return new TestCaseData(new PostgresGenerator(new PostgresQuoter(new PostgresOptions()))).SetArgDisplayNames("Postgres");
+            yield return new TestCaseData(new SQLiteGenerator()).SetArgDisplayNames("SQLite");
+            yield return new TestCaseData(new MySql5Generator()).SetArgDisplayNames("MySql5");
+        }
+
+        /// <summary>
+        /// A connected run logs what a preview writes, header included: the stop-on-error advice, the prologue
+        /// (<c>SET XACT_ABORT ON;</c> on SQL Server) or, where DDL commits on its own, the comment saying so. Without the
+        /// prologue, the output of a connected SQL Server run could commit half a migration when it is run again.
+        /// </summary>
+        [TestCaseSource(nameof(HeaderCases))]
+        public void AConnectedRunLogsTheScriptAPreviewWrites(IMigrationGenerator generator)
+        {
+            var preview = new Captured();
+            var previewWriter = new TransactionScriptWriter(
+                generator, new CaptureLoggerProvider(preview).CreateLogger("preview"), new ProcessorOptions(), () => "Db");
+            previewWriter.Begin();
+            previewWriter.Commit();
+            previewWriter.Begin();
+            previewWriter.Rollback();
+
+            var connected = new Captured();
+            var connectedWriter = new TransactionScriptWriter(
+                generator, new CaptureLoggerProvider(connected).CreateLogger("connected"), new ProcessorOptions(), () => "Db");
+            connectedWriter.LogBegin();
+            connectedWriter.LogCommit();
+            connectedWriter.LogBegin();
+            connectedWriter.LogRollback();
+
+            connected.Sql.ShouldBe(preview.Sql);
+            connected.Say.ShouldBe(preview.Say);
+            connected.Say.ShouldNotBeEmpty();
+        }
+
+        [Test]
+        public void AConnectedSqlServerRunStartsWithXactAbort()
+        {
+            var connected = new Captured();
+            var writer = new TransactionScriptWriter(
+                new SqlServer2016Generator(), new CaptureLoggerProvider(connected).CreateLogger("connected"), new ProcessorOptions(), () => "SqlServer2016");
+
+            writer.LogBegin();
+            writer.LogCommit();
+            writer.LogBegin();
+            writer.LogCommit();
+
+            connected.Sql.ShouldBe(new[] { "SET XACT_ABORT ON;", "BEGIN TRANSACTION;", "COMMIT TRANSACTION;", "BEGIN TRANSACTION;", "COMMIT TRANSACTION;" });
+        }
+
+        [Test]
+        public void ScriptTransactionsOffLeavesTheConnectedLogAlone()
+        {
+            var connected = new Captured();
+            var writer = new TransactionScriptWriter(
+                new SqlServer2016Generator(),
+                new CaptureLoggerProvider(connected).CreateLogger("connected"),
+                new ProcessorOptions { ScriptTransactions = false },
+                () => "SqlServer2016");
+
+            writer.LogBegin();
+            writer.LogCommit();
+
+            connected.Sql.ShouldBeEmpty();
+            connected.Say.ShouldBeEmpty();
+        }
+
         [Test]
         public void InPreviewTheScopeHandlerBeginsTransactionsOnlyForAProcessorThatScriptsThem()
         {
