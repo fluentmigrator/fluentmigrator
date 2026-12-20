@@ -138,6 +138,7 @@ namespace FluentMigrator.Tests.Integration.Processors.SqlServer.SqlServer2016
                                 }
                             };
 
+                        processor.BeginTransaction();
                         processor.Process(expression);
 
                         tableExists = processor.TableExists("", "ProcessTestTable");
@@ -151,8 +152,12 @@ namespace FluentMigrator.Tests.Integration.Processors.SqlServer.SqlServer2016
 
             tableExists.ShouldBeFalse();
 
-            string fmOutput = output.ToString();
-            Assert.That(fmOutput, Does.Contain("/* Performing DB Operation */"));
+            output.ToString().ShouldBeScript(@"/* Run this script with sqlcmd -b, or with :on error exit in SQLCMD mode, so that it stops at the first error. SET XACT_ABORT ON rolls the open transaction back on an error, but SSMS and sqlcmd without -b go on with the next batch, outside any transaction. */
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+/* Performing DB Operation */
+ROLLBACK TRANSACTION;
+");
         }
     }
 }
