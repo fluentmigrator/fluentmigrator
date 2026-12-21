@@ -19,17 +19,35 @@
 namespace FluentMigrator
 {
     /// <summary>
-    /// The desired transaction behavior
+    /// Whether a migration opens a transaction of its own.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The run's transaction mode decides the rest. With transaction per migration, the default, each
+    /// <see cref="Default"/> migration runs in its own transaction and each <see cref="None"/> migration runs
+    /// without one. With transaction per session (<c>RunnerOptions.TransactionPerSession</c>, <c>-m Session</c>
+    /// in dotnet-fm, <c>--transaction-per-session</c> in Migrate.exe), the whole run is one transaction, and every
+    /// migration runs inside it, whatever its transaction behavior. That includes maintenance migrations at every
+    /// stage.
+    /// </para>
+    /// <para>
+    /// So a statement that the database refuses to run in a transaction needs <see cref="None"/> and a run with
+    /// transaction per migration. In a session run it fails, and the whole session rolls back. Which statements
+    /// those are, and which databases commit DDL on their own, is recorded for each database in the
+    /// <a href="https://github.com/fluentmigrator/fluentmigrator/blob/main/adr/proposed/TransactionalDataDefinitionLanguage.md">transactional DDL ADR</a>.
+    /// </para>
+    /// </remarks>
     public enum TransactionBehavior
     {
         /// <summary>
-        /// The default transaction behavior, meaning 1 transaction per migration if the Processor allows it.
+        /// The migration runs in a transaction, if the processor supports them: its own with transaction per
+        /// migration, the session's with transaction per session.
         /// </summary>
         Default = 0,
 
         /// <summary>
-        /// A migration will not use a transaction.
+        /// The migration doesn't open a transaction of its own. With transaction per migration it runs without
+        /// one; with transaction per session it runs inside the session's transaction.
         /// </summary>
         None = 1
     }
