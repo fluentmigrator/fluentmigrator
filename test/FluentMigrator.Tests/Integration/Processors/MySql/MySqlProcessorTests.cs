@@ -58,6 +58,7 @@ namespace FluentMigrator.Tests.Integration.Processors.MySql
                                 }
                             };
 
+                        processor.BeginTransaction();
                         processor.Process(expression);
 
                         tableExists = processor.TableExists("", "processtesttable");
@@ -70,6 +71,11 @@ namespace FluentMigrator.Tests.Integration.Processors.MySql
                     tableExists.ShouldBeFalse();
                 }
             }
+
+            output.ToString().ShouldBeScript(@"MySql4 commits each DDL statement on its own, so the migrations in this script are not wrapped in transactions.
+The mysql client stops at the first error unless it is run with --force.
+Performing DB Operation
+");
         }
 
         [Test]
@@ -90,7 +96,8 @@ namespace FluentMigrator.Tests.Integration.Processors.MySql
 
                     try
                     {
-                        processor.Execute("CREATE TABLE processtesttable (test int NULL) ");
+                        processor.BeginTransaction();
+                        processor.Execute("CREATE TABLE processtesttable (test int NULL)");
 
                         tableExists = processor.TableExists("", "processtesttable");
                     }
@@ -102,6 +109,11 @@ namespace FluentMigrator.Tests.Integration.Processors.MySql
                     tableExists.ShouldBeFalse();
                 }
             }
+
+            output.ToString().ShouldBeScript(@"MySql4 commits each DDL statement on its own, so the migrations in this script are not wrapped in transactions.
+The mysql client stops at the first error unless it is run with --force.
+CREATE TABLE processtesttable (test int NULL)
+");
         }
 
         [Test]

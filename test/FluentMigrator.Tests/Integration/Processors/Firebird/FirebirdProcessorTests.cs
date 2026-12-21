@@ -18,6 +18,7 @@
 
 using System;
 using System.Data;
+using System.IO;
 
 using FirebirdSql.Data.FirebirdClient;
 
@@ -27,10 +28,12 @@ using FluentMigrator.Model;
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Generators.Firebird;
 using FluentMigrator.Runner.Initialization;
+using FluentMigrator.Runner.Logging;
 using FluentMigrator.Runner.Processors.Firebird;
 using FluentMigrator.Tests.Helpers;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using NUnit.Framework;
 
@@ -455,6 +458,63 @@ namespace FluentMigrator.Tests.Integration.Processors.Firebird
                 }
 
             }
+        }
+
+        /// <summary>
+        /// FirebirdGenerator doesn't implement ITransactionScriptGenerator, and FirebirdProcessor opts out of scripted
+        /// transactions (#2529), so preview writes no transaction statements: only the operation's comment.
+        /// </summary>
+        [Test]
+        public void CallingProcessWithPerformDbOperationExpressionWhenInPreviewOnlyModeWillNotMakeDbChanges()
+        {
+            var output = new StringWriter();
+            var services = FbDatabase.CreateFirebirdServices(_prober, out var temporaryDatabase)
+                .ConfigureRunner(r => r.AsGlobalPreview())
+                .AddSingleton<ILoggerProvider>(new SqlScriptFluentMigratorLoggerProvider(output));
+
+            try
+            {
+                using (var serviceProvider = services.BuildServiceProvider())
+                using (var scope = serviceProvider.CreateScope())
+                {
+                    var processor = scope.ServiceProvider.GetRequiredService<FirebirdProcessor>();
+                    bool tableExists;
+
+                    try
+                    {
+                        var expression =
+                            new PerformDBOperationExpression
+                            {
+                                Operation = (con, trans) =>
+                                {
+                                    var command = con.CreateCommand();
+                                    command.CommandText = "CREATE TABLE ProcessTestTable (test int)";
+                                    command.Transaction = trans;
+
+                                    command.ExecuteNonQuery();
+                                }
+                            };
+
+                        processor.BeginTransaction();
+                        processor.Process(expression);
+
+                        tableExists = processor.TableExists(null, "ProcessTestTable");
+                    }
+                    finally
+                    {
+                        processor.RollbackTransaction();
+                    }
+
+                    tableExists.ShouldBeFalse();
+                }
+            }
+            finally
+            {
+                temporaryDatabase.Dispose();
+            }
+
+            output.ToString().ShouldBeScript(@"/* Performing DB Operation */
+");
         }
 
         [SetUp]
