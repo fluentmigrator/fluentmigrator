@@ -94,6 +94,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The console and dotnet-fm runner docs no longer list the removed `--context` option (Issue #2406; PR #2407 by @Copilot)
 - The NuGet readme links to the current documentation site; both links returned 404 (PR #2450 by @farisbasha)
 - ADR GeneratorLineEnding: the setting covers every line break a generator writes and the text of descriptions, never data from `Insert`, `Update`, `Delete` or `WithDefaultValue`. The source-controlled database model ADR proposes `FMSDK109`, a warning when git may convert the line endings of CSV data files (`adr/proposed/GeneratorLineEnding.md`, `adr/proposed/SourceControlledDatabaseModel.md`; Issue #2482; PR #2483)
+- ADR TransactionalDataDefinitionLanguage records, for every supported database, whether DDL is rolled back with the transaction, the statements the database refuses inside a transaction, the script syntax for transactions, the client setting that stops a script at its first error, and what FluentMigrator does today, each with a link to the vendor's documentation. The new-provider skill adds a row for each new database (`adr/proposed/TransactionalDataDefinitionLanguage.md`; Issue #2528)
 
 ### Changed
 

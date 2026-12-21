@@ -59,8 +59,9 @@ grep -rln "Snowflake" --include=*.cs --include=*.csproj --include=*.props \
 | `.github/workflows/pull-requests.yaml` | The `appsettings.json` key in the `Choose database containers` step: in `all`, and in `default` to run on every pull request. |
 | `azure-pipelines*.yml` | Same, if those pipelines still run integration tests. |
 | `adr/proposed/<Db>.md` | The ADR (written first). |
+| `adr/proposed/TransactionalDataDefinitionLanguage.md` | Add the engine's row: does DDL commit on its own, statements refused in a transaction, script begin/commit/rollback, stop-on-error client setting, `ITransactionScriptGenerator` status, references. |
 | `docs-website/providers/<db>.md` or `others.md` | Provider docs: install, `Add<Db>()`, connection string, options, unsupported-operations table, container notes for contributors. |
-| `docs-website/intro/installation.md`, `configuration.md` | Add the package/`Add<Db>()` to the lists that enumerate providers. |
+| `docs-website/intro/installation.md`, `configuration.md` | Add the package/`Add<Db>()` to the lists that enumerate providers, and the engine's row to the "Transactions in Preview Scripts" table in `configuration.md`. |
 | `CHANGELOG.md` | `### New` bullet + `### Contributors`. |
 | `README.md` | Supported-databases list, if one is maintained there. |
 | `docs/README-nuget.md` | Supported-databases list in the NuGet readme. |

@@ -88,7 +88,10 @@ syntax.
    identity/auto-increment syntax, computed columns, column descriptions/comments,
    clustered/covering/filtered indexes, foreign key `ON DELETE/UPDATE` rules
    (SET DEFAULT is often missing), transactional DDL (does a failed migration roll back
-   DDL?), and statement batching/separators.
+   DDL? which statements does the engine refuse inside a transaction? which client
+   setting makes a script stop at its first error?), and statement batching/separators.
+   The transactional DDL answers become the engine's row in
+   `adr/proposed/TransactionalDataDefinitionLanguage.md`, with a reference for each.
 5. **Type map.** `DbType` → native type for all 27 `DbType` values, including sized
    variants and their max sizes (`VARCHAR(n)` cap, `DECIMAL` max precision, binary cap).
 6. **Introspection.** SQL for schema/table/column/constraint/index/sequence/default
@@ -230,8 +233,30 @@ copied verbatim from Redshift/Postgres. Implement `DatabaseType`,
 `DatabaseTypeAliases`, both constructors (the `IMigrationConnectionFactory` one marked
 `[ActivatorUtilitiesConstructor]`; the `IConnectionStringAccessor` one `[Obsolete]`),
 and the seven `*Exists` methods using the ADR's queries with `FormatToSafeName` /
-`FormatToSafeSchemaName` for escaping. Override transaction methods only when the
-engine lacks transactional DDL.
+`FormatToSafeSchemaName` for escaping.
+
+Transactions have two halves:
+
+- **Live runs.** `GenericProcessorBase` begins, commits and rolls back ADO.NET
+  transactions on the connection. Keep its methods unless the engine needs something
+  else (Firebird's processor commits after DDL with `CommitRetaining` and is the
+  precedent). Keep them even when the engine commits DDL on its own: the transaction
+  still covers the version table's row and any data changes.
+- **Scripts.** Implement `ITransactionScriptGenerator` on the generator, so that
+  preview and `--no-connection` scripts, and the output file of a connected run,
+  carry the statements a live run executes: `TransactionalDdl`, `StopOnErrorAdvice`,
+  `GenerateScriptPrologue`, `GenerateBeginTransaction`, `GenerateCommitTransaction`
+  and `GenerateRollbackTransaction`. Set `TransactionalDdl.No` when DDL commits on its
+  own; scripts then get a comment instead of blocks. A generator that doesn't
+  implement the interface writes scripts with no transaction statements and no
+  stop-on-error comment, and says nothing about it. If the engine can't be scripted
+  faithfully (Firebird), leave the interface out, override `ScriptsTransactions` to
+  return `false` on the processor, and say why in the ADR.
+
+Whichever you choose, fill in the engine's row in
+`adr/proposed/TransactionalDataDefinitionLanguage.md` and in the preview-scripts table
+in `docs-website/intro/configuration.md`, and assert the exact preview script in
+`<Db>ProcessorTests` with `ShouldBeScript` (see `SQLiteProcessorTests`).
 
 Integration tests live in `test/FluentMigrator.Tests/Integration/Processors/<Db>/` and
 mirror the unit layout against `Integration/Processors/Base*Tests.cs` (table, column,
@@ -289,6 +314,8 @@ dotnet test test/FluentMigrator.Tests --framework net8.0 --filter "Category=<Db>
 ## Review checklist (use when reviewing someone else's provider PR)
 
 - ADR exists, was written before code, and its matrix matches the overrides.
+- The engine has a row in `adr/proposed/TransactionalDataDefinitionLanguage.md`, and the
+  generator implements `ITransactionScriptGenerator` or the ADR says why not.
 - Every abstract base test is overridden; ❌ operations test both compatibility modes.
 - No `Generate` override silently returns `string.Empty` without going through
   `CompatibilityMode.HandleCompatibility`.
