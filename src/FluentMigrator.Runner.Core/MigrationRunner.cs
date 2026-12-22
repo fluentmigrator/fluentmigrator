@@ -433,7 +433,7 @@ namespace FluentMigrator.Runner
 
             if (migration.Version <= targetVersion
                 && !VersionLoader.VersionInfo.HasAppliedMigration(migration.Version)
-                && MeetsMigrationConstraints(migration.Migration.GetType()))
+                && MeetsMigrationConstraints(GetMigrationType(migration)))
             {
                 return true;
             }
@@ -599,7 +599,7 @@ namespace FluentMigrator.Runner
 
                         if (migrationInfo.IsAttributed())
                         {
-                            VersionLoader.UpdateVersionInfo(migrationInfo.Version, migrationInfo.Description ?? migrationInfo.Migration.GetType().Name);
+                            VersionLoader.UpdateVersionInfo(migrationInfo.Version, migrationInfo.Description ?? GetMigrationType(migrationInfo).Name);
                         }
 
                         scope.Complete();
@@ -888,6 +888,13 @@ namespace FluentMigrator.Runner
                 var msg = string.Format("-> {0} Insert operations completed in {1} taking an average of {2}", insertCount, new TimeSpan(insertTicks), avg);
                 _logger.LogSay(msg);
             }
+        }
+
+        private static Type GetMigrationType(IMigrationInfo migrationInfo)
+        {
+            return migrationInfo is IInlineMigrationInfo inlineInfo
+                ? inlineInfo.MigrationType
+                : migrationInfo.Migration.GetType();
         }
 
         private void AnnounceTime(string message, Action action)

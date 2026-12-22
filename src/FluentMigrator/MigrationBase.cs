@@ -48,6 +48,15 @@ namespace FluentMigrator
         /// </summary>
         internal IMigrationContext Context => _context ?? throw new InvalidOperationException("The context is not set");
 
+        internal void SetExecutionContext(IMigrationContext context)
+        {
+            _context = context;
+            if (context != null)
+            {
+                ConnectionString = context.Connection;
+            }
+        }
+
         /// <summary>
         /// Collect the UP migration expressions
         /// </summary>
