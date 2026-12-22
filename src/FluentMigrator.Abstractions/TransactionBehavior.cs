@@ -32,9 +32,7 @@ namespace FluentMigrator
     /// </para>
     /// <para>
     /// So a statement that the database refuses to run in a transaction needs <see cref="None"/> and a run with
-    /// transaction per migration. In a session run it fails, and the whole session rolls back. Which statements
-    /// those are, and which databases commit DDL on their own, is recorded for each database in the
-    /// <a href="https://github.com/fluentmigrator/fluentmigrator/blob/main/adr/proposed/TransactionalDataDefinitionLanguage.md">transactional DDL ADR</a>.
+    /// transaction per migration. In a session run it fails, and the session fails with it.
     /// </para>
     /// </remarks>
     public enum TransactionBehavior
