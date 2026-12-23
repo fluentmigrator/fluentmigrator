@@ -53,10 +53,27 @@ namespace FluentMigrator.Tests.Unit
             Assert.Throws(expectedException, () => CreateProvider(null, migrationType).GetRequiredService<IMigrationInformationLoader>().LoadMigrations());
 
         [Test]
-        public void GenericNumericVersionAcceptsIntegralTypesAndRejectsInvalidTypes()
+        public void InlineMigrationAttributeRequiresInlineMigrationBaseClass()
         {
-            new GenericVersionMigration().GetMigrationInfos().Select(i => i.Version).ShouldBe(new long[] { 3 });
-            Assert.Throws<ArgumentException>(() => new BoolVersionMigration().GetMigrationInfos());
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => CreateProvider(null, typeof(IncorrectBaseMigration)).GetRequiredService<IMigrationInformationLoader>().LoadMigrations());
+            exception.Message.ShouldContain(nameof(InlineMigration));
+        }
+
+        [Test]
+        public void ExpressionsMustBeDeclaredInsideInlineDuringDiscovery()
+        {
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => CreateProvider(null, typeof(ExpressionOutsideInlineMigration)).GetRequiredService<IMigrationInformationLoader>().LoadMigrations());
+            exception.Message.ShouldContain("inside Inline");
+        }
+
+        [Test]
+        public void RollbackRequiresMatchingDownVersionsAndUpSideTransactionBehavior()
+        {
+            AssertRollbackFails(typeof(MissingDownStepMigration), "no step for version 1");
+            AssertRollbackFails(typeof(ExtraDownStepMigration), "not declared by Up()");
+            AssertRollbackFails(typeof(DownTransactionBehaviorMigration), "must be configured on the Up() step");
         }
 
         [Test]
@@ -115,40 +132,79 @@ namespace FluentMigrator.Tests.Unit
                 .ConfigureRunner(rb => { rb.AddSQLite().WithTypes(migrationTypes); if (dbPath != null) rb.WithGlobalConnectionString($"Data Source={dbPath};Pooling=False;"); })
                 .BuildServiceProvider();
 
+        private static void AssertRollbackFails(Type migrationType, string expectedMessage)
+        {
+            var dbPath = Path.GetTempFileName();
+            try
+            {
+                using var provider = CreateProvider(dbPath, migrationType);
+                var runner = provider.GetRequiredService<IMigrationRunner>();
+                runner.MigrateUp();
+                var exception = Assert.Throws<InvalidOperationException>(() => runner.MigrateDown(0));
+                exception.Message.ShouldContain(expectedMessage);
+            }
+            finally { if (File.Exists(dbPath)) File.Delete(dbPath); }
+        }
+
         [InlineMigration(From = 1, To = 5, Description = "Creates tables"), MigrationTrait("env", "test")]
         private sealed class TableMigrations : InlineForwardOnlyMigration
         {
             public override void Up()
             {
-                Inline(c => c.Table("Foo").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(1).WithTransactionMode(TransactionMode.TransactionPerMigration);
-                Inline(e => e.Sql("SELECT 1")).WithMigrationVersion(2).WithTransactionMode(TransactionMode.None);
-                Inline(c => c.Table("Baz").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(5);
+                Inline(() => Create.Table("Foo").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(1).WithTransactionBehavior(TransactionBehavior.Default);
+                Inline(() => Execute.Sql("SELECT 1")).WithMigrationVersion(2).WithTransactionBehavior(TransactionBehavior.None);
+                Inline(() => Create.Table("Baz").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(5);
             }
         }
 
-        [InlineMigration(From = 1, To = 5)] private sealed class MissingVersionMigration : InlineForwardOnlyMigration { public override void Up() => Inline(e => e.Sql("SELECT 1")); }
-        [InlineMigration(From = 1, To = 5)] private sealed class OutOfRangeMigration : InlineForwardOnlyMigration { public override void Up() => Inline(e => e.Sql("SELECT 1")).WithMigrationVersion(6); }
-        [InlineMigration(From = 5, To = 1)] private sealed class InvertedRangeMigration : InlineForwardOnlyMigration { public override void Up() => Inline(e => e.Sql("SELECT 1")).WithMigrationVersion(2); }
-        [InlineMigration(From = 1, To = 5)] private sealed class DuplicateVersionMigration : InlineForwardOnlyMigration { public override void Up() { Inline(e => e.Sql("SELECT 1")).WithMigrationVersion(1); Inline(e => e.Sql("SELECT 2")).WithMigrationVersion(1); } }
-        [InlineMigration(From = 1, To = 5)] private sealed class GenericVersionMigration : InlineForwardOnlyMigration { public override void Up() => Inline(e => e.Sql("SELECT 1")).WithMigrationVersion<short>(3); }
-        [InlineMigration(From = 0, To = 5)] private sealed class BoolVersionMigration : InlineForwardOnlyMigration { public override void Up() => Inline(e => e.Sql("SELECT 1")).WithMigrationVersion(true); }
+        [InlineMigration(From = 1, To = 5)] private sealed class MissingVersionMigration : InlineForwardOnlyMigration { public override void Up() => Inline(() => Execute.Sql("SELECT 1")); }
+        [InlineMigration(From = 1, To = 5)] private sealed class OutOfRangeMigration : InlineForwardOnlyMigration { public override void Up() => Inline(() => Execute.Sql("SELECT 1")).WithMigrationVersion(6); }
+        [InlineMigration(From = 5, To = 1)] private sealed class InvertedRangeMigration : InlineForwardOnlyMigration { public override void Up() => Inline(() => Execute.Sql("SELECT 1")).WithMigrationVersion(2); }
+        [InlineMigration(From = 1, To = 5)] private sealed class DuplicateVersionMigration : InlineForwardOnlyMigration { public override void Up() { Inline(() => Execute.Sql("SELECT 1")).WithMigrationVersion(1); Inline(() => Execute.Sql("SELECT 2")).WithMigrationVersion(1); } }
+        [InlineMigration(From = 1, To = 5)] private sealed class IncorrectBaseMigration : Migration { public override void Up() { } public override void Down() { } }
+        [InlineMigration(From = 1, To = 5)] private sealed class ExpressionOutsideInlineMigration : InlineForwardOnlyMigration { public override void Up() => Create.Table("OutsideInline").WithColumn("Id").AsInt32(); }
+
+        [InlineMigration(From = 1, To = 1)]
+        private sealed class MissingDownStepMigration : InlineMigration
+        {
+            public override void Up() => Inline(() => Create.Table("MissingDown").WithColumn("Id").AsInt32()).WithMigrationVersion(1);
+            public override void Down() { }
+        }
+
+        [InlineMigration(From = 1, To = 2)]
+        private sealed class ExtraDownStepMigration : InlineMigration
+        {
+            public override void Up() => Inline(() => Create.Table("ExtraDown").WithColumn("Id").AsInt32()).WithMigrationVersion(1);
+            public override void Down() => Inline(() => Delete.Table("ExtraDown")).WithMigrationVersion(2);
+        }
+
+        [InlineMigration(From = 1, To = 1)]
+        private sealed class DownTransactionBehaviorMigration : InlineMigration
+        {
+            public override void Up() => Inline(() => Create.Table("DownTransaction").WithColumn("Id").AsInt32()).WithMigrationVersion(1);
+            public override void Down() => Inline(() => Delete.Table("DownTransaction")).WithMigrationVersion(1).WithTransactionBehavior(TransactionBehavior.None);
+        }
 
         [InlineMigration(From = 1, To = 6)]
         private sealed class ReversibleAllRootsMigration : InlineMigration
         {
             public override void Up()
             {
-                Inline(c => c.Table("Items").WithColumn("Id").AsInt32().PrimaryKey().WithColumn("Title").AsString(50).NotNullable()).WithMigrationVersion(1);
-                Inline(c => c.Table("TempItems").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(2);
-                Inline(a => a.Table("Items").AddColumn("Note").AsString(100).Nullable()).WithMigrationVersion(3);
-                Inline(e => e.Sql("INSERT INTO Items (Id, Title) VALUES (1, 'Initial')")).WithMigrationVersion(4);
-                Inline(u => u.Table("Items").Set(new { Title = "Updated" }).Where(new { Id = 1 })).WithMigrationVersion(5);
-                Inline((IDeleteExpressionRoot d) => d.Table("TempItems")).WithMigrationVersion(6);
+                Inline(() => Create.Table("Items").WithColumn("Id").AsInt32().PrimaryKey().WithColumn("Title").AsString(50).NotNullable()).WithMigrationVersion(1);
+                Inline(() => Create.Table("TempItems").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(2);
+                Inline(() => Alter.Table("Items").AddColumn("Note").AsString(100).Nullable()).WithMigrationVersion(3);
+                Inline(() => Execute.Sql("INSERT INTO Items (Id, Title) VALUES (1, 'Initial')")).WithMigrationVersion(4);
+                Inline(() => Update.Table("Items").Set(new { Title = "Updated" }).Where(new { Id = 1 })).WithMigrationVersion(5);
+                Inline(() => Delete.Table("TempItems")).WithMigrationVersion(6);
             }
             public override void Down()
             {
-                Inline(d => d.Column("Note").FromTable("Items")).WithMigrationVersion(3);
-                Inline((IDeleteExpressionRoot d) => d.Table("Items")).WithMigrationVersion(1);
+                Inline(() => Create.Table("TempItems").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(6);
+                Inline(() => Update.Table("Items").Set(new { Title = "Initial" }).Where(new { Id = 1 })).WithMigrationVersion(5);
+                Inline(() => Delete.FromTable("Items").Row(new { Id = 1 })).WithMigrationVersion(4);
+                Inline(() => Delete.Column("Note").FromTable("Items")).WithMigrationVersion(3);
+                Inline(() => Delete.Table("TempItems")).WithMigrationVersion(2);
+                Inline(() => Delete.Table("Items")).WithMigrationVersion(1);
             }
         }
 
@@ -160,8 +216,8 @@ namespace FluentMigrator.Tests.Unit
         {
             public override void Up()
             {
-                Inline(c => c.Table("FirstStep").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(1).WithTransactionMode(TransactionMode.TransactionPerMigration);
-                Inline(e => e.Sql("SELECT * FROM NonExistentTable_Failure")).WithMigrationVersion(2).WithTransactionMode(TransactionMode.TransactionPerMigration);
+                Inline(() => Create.Table("FirstStep").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(1).WithTransactionBehavior(TransactionBehavior.Default);
+                Inline(() => Execute.Sql("SELECT * FROM NonExistentTable_Failure")).WithMigrationVersion(2).WithTransactionBehavior(TransactionBehavior.Default);
             }
         }
     }

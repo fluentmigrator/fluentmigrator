@@ -7,40 +7,50 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
-using FluentMigrator.Builders.Alter;
-using FluentMigrator.Builders.Create;
-using FluentMigrator.Builders.Delete;
-using FluentMigrator.Builders.Execute;
-using FluentMigrator.Builders.Update;
 using FluentMigrator.Exceptions;
 using FluentMigrator.Infrastructure;
 
 using Microsoft.Extensions.DependencyInjection;
+
+[assembly: InternalsVisibleTo("FluentMigrator.Runner.Core, PublicKey=0024000004800000940000000602000000240000525341310004000001000100031BDD3928EB5929BDA0A48FFE9BB72644774B183D64754CD49F9641457D9CEACECEF937AECD45DFB74A728C9F542E076E133483FD5C7B272C1881800AC26CA6D7DCEABF717459466BDA843D5201AEADB3995359363075CAB23B1382D94568CFE53B051B16574ED92F99AA589049D2835B0077969BDA01B3FBF6E549F7C56DB6")]
 
 namespace FluentMigrator
 {
     /// <summary>Provides the declaring migration type for an inline migration step.</summary>
     public interface IInlineMigrationInfo : IMigrationInfo
     {
+        /// <summary>Gets the migration class that declared this step.</summary>
         Type MigrationType { get; }
     }
 
     /// <summary>Base class for migrations that declare multiple independently versioned inline steps.</summary>
+    /// <remarks>
+    /// The runner calls <c>Up()</c> while discovering versions. Declare migration expressions
+    /// inside <see cref="Inline(Action)"/> so they are recorded for execution instead of evaluated
+    /// during discovery.
+    /// </remarks>
     public abstract class InlineMigration : Migration
     {
         private readonly object _inlineMutex = new();
         private IList<InlineStep> _recordingSteps;
         private IReadOnlyDictionary<long, InlineStep> _downStepsByVersion;
+        private IReadOnlyList<InlineStep> _downSteps;
 
-        public IInlineMigrationSyntax Inline(Action<ICreateExpressionRoot> action) => AddStep((m, _, __) => (action ?? throw new ArgumentNullException(nameof(action)))(m.Create));
-        public IInlineMigrationSyntax Inline(Action<IUpdateExpressionRoot> action) => AddStep((m, _, __) => (action ?? throw new ArgumentNullException(nameof(action)))(m.Update));
-        public IInlineMigrationSyntax Inline(Action<IDeleteExpressionRoot> action) => AddStep((m, _, __) => (action ?? throw new ArgumentNullException(nameof(action)))(m.Delete));
-        public IInlineMigrationSyntax Inline(Action<IAlterExpressionRoot> action) => AddStep((m, _, __) => (action ?? throw new ArgumentNullException(nameof(action)))(m.Alter));
-        public IInlineMigrationSyntax Inline(Action<IExecuteExpressionRoot> action) => AddStep((m, _, __) => (action ?? throw new ArgumentNullException(nameof(action)))(m.Execute));
+        /// <summary>Declares a versioned step using this migration's expression roots.</summary>
+        /// <param name="action">Expressions to execute for this step.</param>
+        /// <returns>The syntax used to configure the step.</returns>
+        public IInlineMigrationSyntax Inline(Action action)
+        {
+            if (action == null) throw new ArgumentNullException(nameof(action));
+            return AddStep((_, __, ___) => action());
+        }
 
+        /// <summary>Declares a step by executing a child migration in the current context.</summary>
+        /// <typeparam name="TMigration">The child migration type.</typeparam>
+        /// <returns>The syntax used to configure the step.</returns>
         public IInlineMigrationSyntax Inline<
 #if NET
             [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]
@@ -54,6 +64,9 @@ namespace FluentMigrator
                 if (isUp) child.GetUpExpressions(ctx); else child.GetDownExpressions(ctx);
             });
 
+        /// <summary>Declares a step by executing a child migration in the current context.</summary>
+        /// <param name="migration">The child migration instance.</param>
+        /// <returns>The syntax used to configure the step.</returns>
         public IInlineMigrationSyntax Inline(IMigration migration)
         {
             if (migration == null) throw new ArgumentNullException(nameof(migration));
@@ -69,10 +82,22 @@ namespace FluentMigrator
         public override void GetDownExpressions(IMigrationContext context)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
-            foreach (var step in RecordSteps(Down)) ExecuteStep(step, context, isUp: false);
+            if (this is InlineForwardOnlyMigration) { Down(); return; }
+            lock (_inlineMutex)
+            {
+                var downStepsByVersion = GetDownStepsByVersion();
+                foreach (var upStep in RecordSteps(Up))
+                {
+                    if (!downStepsByVersion.ContainsKey(upStep.Version))
+                        throw MissingDownStep(upStep.Version);
+                }
+                foreach (var step in _downSteps) ExecuteStep(step, context, isUp: false);
+            }
         }
 
-        public IReadOnlyList<IMigrationInfo> GetMigrationInfos()
+        /// <summary>Creates migration metadata for each step declared by <c>Up()</c>.</summary>
+        /// <returns>The migration metadata for the declared steps.</returns>
+        internal IReadOnlyList<IMigrationInfo> GetMigrationInfos()
         {
             var migrationType = GetType();
             var attribute = migrationType.GetCustomAttribute<InlineMigrationAttribute>();
@@ -81,12 +106,9 @@ namespace FluentMigrator
             var infos = new List<IMigrationInfo>(steps.Count);
             foreach (var step in steps)
             {
-                var behavior = step.TransactionMode switch
-                {
-                    TransactionMode.None => TransactionBehavior.None,
-                    TransactionMode.TransactionPerMigration => TransactionBehavior.Default,
-                    _ => attribute?.TransactionBehavior ?? TransactionBehavior.Default,
-                };
+                var behavior = step.TransactionBehavior
+                    ?? attribute?.TransactionBehavior
+                    ?? TransactionBehavior.Default;
                 var info = new InlineMigrationInfo(step.Version, attribute?.Description, behavior, attribute?.BreakingChange ?? false, migrationType, new InlineStepMigration(this, step));
                 foreach (var trait in traits) info.AddTrait(trait.Name, trait.Value);
                 infos.Add(info);
@@ -111,7 +133,20 @@ namespace FluentMigrator
             {
                 var steps = new List<InlineStep>();
                 _recordingSteps = steps;
-                try { collect(); } finally { _recordingSteps = null; }
+                try
+                {
+                    collect();
+                }
+                catch (InvalidOperationException exception) when (exception.Message == "The context is not set")
+                {
+                    throw new InvalidOperationException(
+                        $"Do not create migration expressions directly in {GetType().Name}. Declare them inside {nameof(Inline)}(...) instead.",
+                        exception);
+                }
+                finally
+                {
+                    _recordingSteps = null;
+                }
                 var seen = new HashSet<long>();
                 foreach (var step in steps)
                 {
@@ -138,15 +173,36 @@ namespace FluentMigrator
             if (this is InlineForwardOnlyMigration) { Down(); return; }
             lock (_inlineMutex)
             {
-                if (_downStepsByVersion == null)
-                {
-                    var map = new Dictionary<long, InlineStep>();
-                    foreach (var step in RecordSteps(Down)) map[step.Version] = step;
-                    _downStepsByVersion = map;
-                }
-                if (_downStepsByVersion.TryGetValue(version, out var downStep)) ExecuteStep(downStep, context, isUp: false);
+                var downStepsByVersion = GetDownStepsByVersion();
+                if (!downStepsByVersion.TryGetValue(version, out var downStep))
+                    throw MissingDownStep(version);
+                ExecuteStep(downStep, context, isUp: false);
             }
         }
+
+        private IReadOnlyDictionary<long, InlineStep> GetDownStepsByVersion()
+        {
+            if (_downStepsByVersion != null) return _downStepsByVersion;
+
+            var upVersions = new HashSet<long>();
+            foreach (var upStep in RecordSteps(Up)) upVersions.Add(upStep.Version);
+            var downSteps = RecordSteps(Down);
+            var map = new Dictionary<long, InlineStep>();
+            foreach (var step in downSteps)
+            {
+                if (!upVersions.Contains(step.Version))
+                    throw new InvalidOperationException($"Down() in {GetType().Name} declares version {step.Version}, which is not declared by Up().");
+                if (step.TransactionBehavior.HasValue)
+                    throw new InvalidOperationException($"Transaction behavior for version {step.Version} in {GetType().Name} must be configured on the Up() step, not Down().");
+                map.Add(step.Version, step);
+            }
+            _downSteps = downSteps;
+            _downStepsByVersion = map;
+            return map;
+        }
+
+        private InvalidOperationException MissingDownStep(long version) =>
+            new($"Down() in {GetType().Name} has no step for version {version}; declare a matching no-op step if no rollback expression is needed.");
 
         private sealed class InlineStep : IInlineMigrationSyntax
         {
@@ -154,11 +210,9 @@ namespace FluentMigrator
             public Action<InlineMigration, IMigrationContext, bool> Execute { get; }
             public long Version { get; private set; }
             public bool HasVersion { get; private set; }
-            public TransactionMode TransactionMode { get; private set; }
+            public TransactionBehavior? TransactionBehavior { get; private set; }
             public IInlineMigrationSyntax WithMigrationVersion(long id) { Version = id; HasVersion = true; return this; }
-            public IInlineMigrationSyntax WithMigrationVersion<TVersionId>(TVersionId id) where TVersionId : struct, IConvertible =>
-                id is bool or char or DateTime ? throw new ArgumentException($"Unsupported version type '{typeof(TVersionId).Name}'.", nameof(id)) : WithMigrationVersion(Convert.ToInt64(id, CultureInfo.InvariantCulture));
-            public IInlineMigrationSyntax WithTransactionMode(TransactionMode transactionMode) { TransactionMode = transactionMode; return this; }
+            public IInlineMigrationSyntax WithTransactionBehavior(TransactionBehavior transactionBehavior) { TransactionBehavior = transactionBehavior; return this; }
         }
 
         private sealed class InlineStepMigration : IMigration

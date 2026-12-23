@@ -5,25 +5,21 @@
 // You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
 #endregion
 
-using System;
-
 using FluentMigrator.Infrastructure;
 
 namespace FluentMigrator
 {
-    /// <summary>The desired transaction mode for an inline migration step.</summary>
-    public enum TransactionMode
-    {
-        Default = 0,
-        TransactionPerMigration = 1,
-        None = 2
-    }
-
     /// <summary>Fluent builder syntax for configuring an inline migration step.</summary>
     public interface IInlineMigrationSyntax : IFluentSyntax
     {
+        /// <summary>Sets the unique migration version for this step.</summary>
+        /// <param name="id">The step's migration version.</param>
+        /// <returns>This builder.</returns>
         IInlineMigrationSyntax WithMigrationVersion(long id);
-        IInlineMigrationSyntax WithMigrationVersion<TVersionId>(TVersionId id) where TVersionId : struct, IConvertible;
-        IInlineMigrationSyntax WithTransactionMode(TransactionMode transactionMode);
+
+        /// <summary>Sets the transaction behavior for this step in both migration directions.</summary>
+        /// <param name="transactionBehavior">The transaction behavior used by the runner.</param>
+        /// <returns>This builder.</returns>
+        IInlineMigrationSyntax WithTransactionBehavior(TransactionBehavior transactionBehavior);
     }
 }

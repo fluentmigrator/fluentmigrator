@@ -188,6 +188,8 @@ namespace FluentMigrator.Runner
                 }
                 else
                 {
+                    if (migration.GetType().IsDefined(typeof(InlineMigrationAttribute), false))
+                        throw new InvalidOperationException($"Migration {migration.GetType().Name} uses {nameof(InlineMigrationAttribute)} but must derive from {nameof(InlineMigration)}.");
                     migrationInfos.Add(conventions.GetMigrationInfoForMigration(migration));
                 }
             }
