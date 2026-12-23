@@ -235,22 +235,27 @@ copied verbatim from Redshift/Postgres. Implement `DatabaseType`,
 and the seven `*Exists` methods using the ADR's queries with `FormatToSafeName` /
 `FormatToSafeSchemaName` for escaping.
 
-Transactions have two halves:
+Transactions have three parts:
 
 - **Live runs.** `GenericProcessorBase` begins, commits and rolls back ADO.NET
   transactions on the connection. Keep its methods unless the engine needs something
   else (Firebird's processor commits after DDL with `CommitRetaining` and is the
   precedent). Keep them even when the engine commits DDL on its own: the transaction
   still covers the version table's row and any data changes.
+- **Whether DDL rolls back.** Implement `ITransactionalDdlSupport` on the generator:
+  `TransactionalDdl.Yes` when DDL rolls back with its transaction, `No` when it commits
+  on its own, and `Unknown` until the documentation or a test settles it.
+  `ProcessorBase` passes the answer on for live runs. Override it on the processor only
+  when the processor's own commits or options change the answer (Firebird's does).
 - **Scripts.** Implement `ITransactionScriptGenerator` on the generator, so that
   preview and `--no-connection` scripts, and the output file of a connected run,
-  carry the statements a live run executes: `TransactionalDdl`, `StopOnErrorAdvice`,
+  carry the statements a live run executes: `StopOnErrorAdvice`,
   `GenerateScriptPrologue`, `GenerateBeginTransaction`, `GenerateCommitTransaction`
-  and `GenerateRollbackTransaction`. Set `TransactionalDdl.No` when DDL commits on its
-  own; scripts then get a comment instead of blocks. A generator that doesn't
-  implement the interface writes scripts with no transaction statements and no
-  stop-on-error comment, and says nothing about it. If the engine can't be scripted
-  faithfully (Firebird), leave the interface out, override `ScriptsTransactions` to
+  and `GenerateRollbackTransaction`. With `TransactionalDdl.No`, scripts get a comment
+  instead of blocks. A generator that doesn't implement both interfaces, or answers
+  `Unknown`, writes scripts with no transaction statements and no stop-on-error
+  comment, and says nothing about it. If the engine can't be scripted
+  faithfully (Firebird), leave this interface out, override `ScriptsTransactions` to
   return `false` on the processor, and say why in the ADR.
 
 Whichever you choose, fill in the engine's row in
@@ -315,7 +320,8 @@ dotnet test test/FluentMigrator.Tests --framework net8.0 --filter "Category=<Db>
 
 - ADR exists, was written before code, and its matrix matches the overrides.
 - The engine has a row in `adr/proposed/TransactionalDataDefinitionLanguage.md`, and the
-  generator implements `ITransactionScriptGenerator` or the ADR says why not.
+  generator implements `ITransactionalDdlSupport`, and `ITransactionScriptGenerator` or
+  the ADR says why not.
 - Every abstract base test is overridden; ❌ operations test both compatibility modes.
 - No `Generate` override silently returns `string.Empty` without going through
   `CompatibilityMode.HandleCompatibility`.
