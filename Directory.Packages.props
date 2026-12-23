@@ -71,7 +71,8 @@
     <PackageVersion Include="FirebirdSql.Data.FirebirdClient" Version="10.3.4" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
     <PackageVersion Include="MySql.Data" Version="9.3.0" />
-    <PackageVersion Include="MySqlConnector" Version="2.4.0" />
+    <!-- Stay at 2.6.1 or later: earlier versions can send the password to an unverified server (GHSA-473q-m89c-ghf8). -->
+    <PackageVersion Include="MySqlConnector" Version="2.6.2" />
     <!-- Net.IBM.Data.Db2 is Windows-only; the -lnx variant is its Linux counterpart. -->
     <PackageVersion Include="Net.IBM.Data.Db2" Version="9.0.0.300" />
     <PackageVersion Include="Net.IBM.Data.Db2-lnx" Version="9.0.0.300" />
