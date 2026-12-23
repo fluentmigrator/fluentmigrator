@@ -17,19 +17,21 @@ per session. Whether that transaction protects the migration's DDL depends on th
   open a transaction of its own, but with transaction per session it still runs inside the session's transaction
   (#2528). A refused statement then fails there.
 
-FluentMigrator needs these facts in three places:
+FluentMigrator needs these facts in four places:
 
 1. **Scripts.** Preview and `--no-connection` scripts, and the output file of a connected run, contain the
    transaction statements a live run executes (#2529, PR #2530). A generator declares this through
    `ITransactionScriptGenerator`: `TransactionalDdl.Yes` or `.No`, the begin, commit and rollback statements, and
    advice on stopping at the first error.
-2. **Checks before running.** A statement that the database refuses in a transaction should fail before it reaches
-   the database, with an error that says what to do. This should work in a preview too. That needs to know which
-   statements each database refuses.
-3. **Docs**, including the docs for a new provider.
+2. **Errors.** When the database refuses a statement because it runs in a transaction, its error doesn't say what to
+   change in FluentMigrator (#2539). Explaining it takes the error code the database raises, not a list of statements.
+3. **Checks before running.** Some of those statements are ones FluentMigrator generates itself. It could report them
+   before they reach the database, and in a preview too (#2539). That needs to know which statements each database
+   refuses.
+4. **Docs**, including the docs for a new provider.
 
 We decided in #2528 not to give migration authors an API to query these facts. FluentMigrator should know them,
-generate what works, and fail early with a helpful error.
+generate what works, and explain what doesn't with a helpful error.
 
 ## Decision
 
@@ -46,11 +48,21 @@ generate what works, and fail early with a helpful error.
 3. A new provider adds its row here before its generator is written. The `fluentmigrator-new-database-provider` skill
    says so: in Phase 1 research, Phase 6, the ADR template, the touchpoints list and the review checklist.
 4. These facts stay inside Runner.Core and the providers. Migration authors don't query them.
+5. FluentMigrator explains the database's own error first, and predicts a refusal second (#2539):
+   - **Explain.** The processor recognizes its database's error code, and the runner logs what to change: mark the
+     migration `TransactionBehavior.None`, and run it with transaction per migration. This covers `Execute.Sql` too,
+     and it can't be wrong about what the database accepts, because the database has already answered. It needs an
+     error code that means this and nothing else, which SQLite doesn't have. The original exception is rethrown.
+   - **Predict.** Only for statements FluentMigrator generates itself, and only when a test against the real database
+     pins the refusal. A wrong or outdated prediction would stop a migration that works, so the "refused" lists below
+     are not enough on their own to stop one. `Execute.Sql` is never parsed.
 
 ## Summary
 
 "Refused" means the database raises an error when the statement runs inside a transaction. A statement that commits
 the transaction instead, as on MySQL or Oracle, isn't refused: it ends the transaction silently.
+
+An error marked "observed" comes from running the statement in a transaction, not from the vendor's documentation.
 
 | Database | Processor IDs | Rolled back with the transaction? | `ITransactionScriptGenerator` | Script statements | Stop at the first error |
 |---|---|---|---|---|---|
@@ -80,6 +92,9 @@ DDL is transactional. Microsoft lists the statements that can't run in an explic
 - `BACKUP`, `RESTORE`, `RECONFIGURE`
 - the full-text system stored procedures
 - `sp_dboption`, and any system procedure that modifies the `master` database
+
+**Errors, observed on SQL Server 2022:** 226 for `CREATE DATABASE`, 574 for `RECONFIGURE` and
+`CREATE FULLTEXT CATALOG`, 3021 for `BACKUP DATABASE`.
 
 **Caveats:**
 - `UPDATE STATISTICS` is allowed, but "commits independently of the enclosing transaction and can't be rolled back".
@@ -113,6 +128,9 @@ DDL is transactional, except for adding or dropping a database or tablespace. Th
 | `ALTER TABLE … DETACH PARTITION … CONCURRENTLY` | 14+ (when it was added) |
 | `CREATE SUBSCRIPTION` that creates a replication slot; `DROP SUBSCRIPTION` with a slot; some `ALTER SUBSCRIPTION` forms | 10+ |
 | `ALTER TYPE … ADD VALUE` | 9.2 to 11 only |
+
+**Error, observed on PostgreSQL 15.20:** SQLSTATE `25001`, for `CREATE INDEX CONCURRENTLY`, `DROP INDEX CONCURRENTLY`,
+`REINDEX TABLE CONCURRENTLY`, `VACUUM`, `CREATE DATABASE` and `ALTER SYSTEM`.
 
 **Caveats:**
 - From PostgreSQL 12, `ALTER TYPE … ADD VALUE` is allowed in a transaction, but "the new value cannot be used until
@@ -157,6 +175,9 @@ DDL is transactional. Any statement that writes, `CREATE` and `DROP` included, s
 **Refused:**
 - `VACUUM`: it fails "if there is an open transaction".
 - Changing `journal_mode`, to or from WAL included: it "cannot be changed while a transaction is active".
+
+**Error, observed for `VACUUM`:** the generic code 1, with "cannot VACUUM from within a transaction". No code separates
+it from other errors, so FluentMigrator can't recognize it without matching the message.
 
 **Caveats:**
 - `PRAGMA foreign_keys` "is a no-op within a transaction", with no error. SQLite's table-rebuild procedure therefore
@@ -279,8 +300,9 @@ control.
 ## Open questions
 
 1. **Redshift `Alter.Column`.** FluentMigrator generates a statement that Redshift refuses in a transaction. Either
-   the processor runs it outside the transaction, or it fails early with a clear error. This is the first case for
-   the checks in point 2 of the Context.
+   the processor runs it outside the transaction, or FluentMigrator explains the error. The refusal comes from the AWS
+   docs and hasn't been observed, and neither has its error code, so by Decision 5 it can't be explained or predicted
+   until it is run against the real service (#2478).
 2. **Redshift stop-on-error advice.** The generator advises `psql -v ON_ERROR_STOP=1`. AWS documents RSQL and its
    `MAXERROR` variable, not psql. Decide whether to name RSQL instead, or both.
 3. **Snowflake stop-on-error advice.** `StopOnErrorAdvice` is `null`. SnowSQL documents `exit_on_error`. Whether
