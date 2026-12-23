@@ -78,7 +78,8 @@ namespace FluentMigrator.Runner.Processors
         /// <remarks>
         /// <para>
         /// This one setting has two effects, both only for a generator that implements
-        /// <see cref="Generators.ITransactionScriptGenerator"/>:
+        /// <see cref="Generators.ITransactionScriptGenerator"/> and says, through
+        /// <see cref="Generators.ITransactionalDdlSupport"/>, whether its database rolls DDL back:
         /// </para>
         /// <list type="bullet">
         /// <item><description>

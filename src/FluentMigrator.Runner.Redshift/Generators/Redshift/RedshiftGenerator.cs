@@ -33,7 +33,7 @@ namespace FluentMigrator.Runner.Generators.Redshift
     /// <summary>
     /// The Amazon Redshift SQL generator for FluentMigrator.
     /// </summary>
-    public class RedshiftGenerator : GenericGenerator, ITransactionScriptGenerator
+    public class RedshiftGenerator : GenericGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected override bool SupportsTableCheckConstraints => false;

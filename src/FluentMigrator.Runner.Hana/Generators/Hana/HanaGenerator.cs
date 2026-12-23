@@ -35,7 +35,7 @@ namespace FluentMigrator.Runner.Generators.Hana
     /// <summary>
     /// The SAP Hana SQL generator for FluentMigrator.
     /// </summary>
-    public class HanaGenerator : GenericGenerator
+    public class HanaGenerator : GenericGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public HanaGenerator()
@@ -223,6 +223,13 @@ namespace FluentMigrator.Runner.Generators.Hana
         {
             return CompatibilityMode.HandleCompatibility("Default constraints are not supported");
         }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// HANA commits after each DDL statement unless the session sets <c>AUTOCOMMIT DDL OFF</c>, which FluentMigrator
+        /// doesn't do.
+        /// </remarks>
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
 
         /// <summary>
         /// Puts a line that holds only <c>;</c> between statements, where <c>HanaProcessor</c> splits them into separate

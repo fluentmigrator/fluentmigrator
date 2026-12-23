@@ -34,7 +34,7 @@ namespace FluentMigrator.Runner.Generators.Snowflake
     /// <summary>
     /// The Snowflake SQL generator for FluentMigrator.
     /// </summary>
-    public class SnowflakeGenerator : GenericGenerator, ITransactionScriptGenerator
+    public class SnowflakeGenerator : GenericGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected override bool SupportsTableCheckConstraints => false;
