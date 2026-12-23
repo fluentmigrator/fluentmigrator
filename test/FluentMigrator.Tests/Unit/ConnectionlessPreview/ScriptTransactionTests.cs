@@ -104,7 +104,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         {
             var script = generator.ShouldBeAssignableTo<ITransactionScriptGenerator>();
 
-            script.TransactionalDdl.ShouldBe(transactionalDdl);
+            generator.ShouldBeAssignableTo<ITransactionalDdlSupport>().TransactionalDdl.ShouldBe(transactionalDdl);
             script.GenerateScriptPrologue().ShouldBe(prologue);
             script.GenerateBeginTransaction().ShouldBe(begin);
             script.GenerateCommitTransaction().ShouldBe(commit);

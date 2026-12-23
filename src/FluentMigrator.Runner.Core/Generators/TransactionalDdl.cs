@@ -19,17 +19,22 @@
 namespace FluentMigrator.Runner.Generators
 {
     /// <summary>
-    /// What a transaction block protects on a database.
+    /// Whether DDL statements are rolled back with the transaction they run in.
     /// </summary>
     public enum TransactionalDdl
     {
         /// <summary>
-        /// DDL and data statements roll back together, so a block makes a migration all-or-nothing.
+        /// Not known, so FluentMigrator makes no claim about it, and scripts get no transaction statements.
+        /// </summary>
+        Unknown = 0,
+
+        /// <summary>
+        /// DDL and data statements roll back together, so a transaction makes a migration all-or-nothing.
         /// </summary>
         Yes,
 
         /// <summary>
-        /// DDL statements commit on their own, so a block would protect only the data statements.
+        /// DDL statements are committed as they run, so a failed migration keeps the ones that already ran.
         /// </summary>
         No,
     }

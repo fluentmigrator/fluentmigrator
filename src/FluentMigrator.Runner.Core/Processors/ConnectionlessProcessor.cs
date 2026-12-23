@@ -157,8 +157,9 @@ namespace FluentMigrator.Runner.Processors
 
         /// <inheritdoc />
         /// <remarks>
-        /// <c>true</c> when the generator implements <see cref="ITransactionScriptGenerator"/> and
-        /// <see cref="ProcessorOptions.ScriptTransactions"/> is set.
+        /// <c>true</c> when the generator implements <see cref="ITransactionScriptGenerator"/>, knows whether DDL is
+        /// rolled back (<see cref="ITransactionalDdlSupport"/>), and <see cref="ProcessorOptions.ScriptTransactions"/> is
+        /// set.
         /// </remarks>
         public bool ScriptsTransactions => _transactionScript.Enabled;
 

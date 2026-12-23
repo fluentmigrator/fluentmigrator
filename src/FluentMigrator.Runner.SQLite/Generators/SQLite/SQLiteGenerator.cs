@@ -37,7 +37,7 @@ namespace FluentMigrator.Runner.Generators.SQLite
     /// The SQLite SQL generator for FluentMigrator.
     /// </summary>
     // ReSharper disable once InconsistentNaming
-    public class SQLiteGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator
+    public class SQLiteGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected override bool SupportsTableCheckConstraints => false;

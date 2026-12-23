@@ -35,7 +35,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
     /// <summary>
     /// The Oracle SQL generator for FluentMigrator.
     /// </summary>
-    public class OracleGenerator : GenericGenerator, IOracleGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator
+    public class OracleGenerator : GenericGenerator, IOracleGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public OracleGenerator()
