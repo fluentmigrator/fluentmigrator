@@ -201,6 +201,17 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             run.Say.Count(s => s.Contains("commits each DDL statement on its own")).ShouldBe(1);
         }
 
+        /// <summary>
+        /// SQL*Plus returns 0 after an error without <c>FAILURE</c>, and commits without <c>ROLLBACK</c>.
+        /// </summary>
+        [Test]
+        public void OracleScriptsSayHowToStopWithAFailureStatus()
+        {
+            var run = Run(builder => builder.AddOracleManaged(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
+
+            run.Say.ShouldContain(s => s.Contains("WHENEVER SQLERROR EXIT FAILURE ROLLBACK"));
+        }
+
         [Test]
         public void FirebirdScriptsStayAsTheyWere()
         {
