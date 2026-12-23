@@ -34,7 +34,7 @@ namespace FluentMigrator.Runner.Generators.MySql
     /// <summary>
     /// The MySQL 4 SQL generator for FluentMigrator.
     /// </summary>
-    public class MySql4Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator
+    public class MySql4Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected override bool SupportsTableCheckConstraints => false;

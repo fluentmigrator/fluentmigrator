@@ -57,7 +57,10 @@ No update tool catches these on its own, so follow the steps below for every ver
 Any of these can propose a version. Treat every proposal as a suggestion:
 
 - **Restore output.** NU1901-NU1904 name the package, the advisory and the projects.
-- **Dependabot PRs.** NuGet updates are grouped in `.github/dependabot.yml`.
+- **Dependabot PRs.** NuGet updates are grouped in `.github/dependabot.yml`. Dependabot skips a
+  project that its .NET SDK can't build, and the run still succeeds, so no PR doesn't mean no
+  update. `.github/dependabot/global.json` gives it the SDK for our newest target framework:
+  raise it when a project targets a newer .NET.
 - **The NuGet MCP server** (`NuGet.Mcp.Server`), which plans upgrades with
   `upgrade_packages_to_latest`, `fix_vulnerable_packages` and `update_package_version`, and
   never edits files. Tried on this repository with version 1.4.23, its plans:

@@ -22,7 +22,7 @@
     <PackageReference Include="McMaster.Extensions.CommandLineUtils" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <!--
-      Snowflake.Data 5.x requires Microsoft.Extensions.Logging 9.0.5. Overriding here rather than
+      Snowflake.Data 6.x requires Microsoft.Extensions.Logging 9.0.5. Overriding here rather than
       raising the shared floors in Directory.Packages.props keeps the shipped libraries on their
       8.0.0 minimum; dotnet-fm is a self-contained tool, so its own floor binds nobody.
     -->
@@ -35,6 +35,14 @@
     <PackageReference Include="Oracle.ManagedDataAccess.Core" />
     <PackageReference Include="Snowflake.Data" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      Security floors for packages that Snowflake.Data brings in. See Directory.Packages.props.
+      From net10.0 on, System.Text.Json comes from the shared framework.
+    -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="System.Text.Json" Condition="'$(TargetFramework)' == 'net8.0' or '$(TargetFramework)' == 'net9.0'" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\FluentMigrator.Runner\FluentMigrator.Runner.csproj" />

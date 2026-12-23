@@ -16,8 +16,10 @@
 //
 #endregion
 
+using System.Collections.Generic;
 using System.Linq;
 
+using FluentMigrator.Expressions;
 using FluentMigrator.Infrastructure;
 
 namespace FluentMigrator
@@ -38,8 +40,22 @@ namespace FluentMigrator
         /// <inheritdoc />
         public override void GetDownExpressions(IMigrationContext context)
         {
-            GetUpExpressions(context);
-            context.Expressions = context.Expressions.Select(e => e.Reverse()).Reverse().ToList();
+            // The context may already hold expressions, when another migration delegates to this one. Only this
+            // migration's own expressions are reversed. If that fails, the context is left as it was.
+            var collectedBefore = context.Expressions;
+            List<IMigrationExpression> reversed;
+            try
+            {
+                context.Expressions = new List<IMigrationExpression>();
+                GetUpExpressions(context);
+                reversed = context.Expressions.Select(e => e.Reverse()).Reverse().ToList();
+            }
+            finally
+            {
+                context.Expressions = collectedBefore;
+            }
+
+            context.Expressions = collectedBefore.Concat(reversed).ToList();
         }
     }
 }

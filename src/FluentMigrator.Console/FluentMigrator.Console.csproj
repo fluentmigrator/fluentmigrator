@@ -43,10 +43,15 @@
   </ItemGroup>
   <ItemGroup>
     <!--
-      Snowflake.Data 5.x requires Microsoft.Extensions.Logging 9.0.5. Overriding here rather than
+      Snowflake.Data 6.x requires Microsoft.Extensions.Logging 9.0.5. Overriding here rather than
       raising the shared floors in Directory.Packages.props keeps the shipped libraries on their
       8.0.0 minimum; Migrate.exe is a self-contained tool, so its own floor binds nobody.
     -->
     <PackageReference Include="Microsoft.Extensions.Logging" VersionOverride="9.0.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Security floors for packages that Snowflake.Data brings in. See Directory.Packages.props. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+    <PackageReference Include="System.Text.Json" />
   </ItemGroup>
 </Project>

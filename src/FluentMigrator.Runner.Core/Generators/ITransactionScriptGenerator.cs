@@ -36,19 +36,18 @@ namespace FluentMigrator.Runner.Generators
     /// makes it stop at the first error.
     /// </para>
     /// <para>
-    /// A generator that doesn't implement this interface keeps the output it had before: no transaction statements.
+    /// Whether scripts get these statements also depends on <see cref="ITransactionalDdlSupport"/>. With
+    /// <see cref="TransactionalDdl.Yes"/>, each migration is wrapped in a block. With <see cref="TransactionalDdl.No"/>,
+    /// it isn't, because a block around DDL that commits on its own would look like protection it doesn't give; the
+    /// script says so in a comment.
+    /// </para>
+    /// <para>
+    /// A generator that doesn't implement both interfaces, or answers <see cref="TransactionalDdl.Unknown"/>, keeps the
+    /// output it had before: no transaction statements.
     /// </para>
     /// </remarks>
     public interface ITransactionScriptGenerator
     {
-        /// <summary>
-        /// Gets what a transaction block protects on this database.
-        /// </summary>
-        /// <remarks>
-        /// With <see cref="Generators.TransactionalDdl.No"/>, scripts don't wrap migrations in blocks: a block around
-        /// DDL that commits on its own would look like protection it doesn't give. The script says so in a comment.
-        /// </remarks>
-        TransactionalDdl TransactionalDdl { get; }
 
         /// <summary>
         /// Gets the advice for the script's header comment on how to make the usual client stop at the first error.
