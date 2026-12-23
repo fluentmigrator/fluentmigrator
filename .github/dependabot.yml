@@ -11,6 +11,11 @@ updates:
 
 # --------------------------------------------------------------------------------------------
 # .NET / NuGet - versions all live in /Directory.Packages.props
+#
+# Dependabot's updater ships with the .NET 8, 9 and 10 SDKs. It installs others only when a global.json
+# anywhere in the repository asks for them, and it skips every project it can't evaluate without failing
+# the run. dependabot/global.json, next to this file, asks for the .NET 11 SDK, so raise it when a project
+# targets a newer .NET. It is not in the repository root because there it would apply to every build.
 # --------------------------------------------------------------------------------------------
 - package-ecosystem: nuget
   directory: "/"
@@ -34,6 +39,11 @@ updates:
         - "Oracle*" # Oracle.ManagedDataAccess (net48), .Core (net8.0+) and the legacy x86 driver
         - "*Sql*"
         - "Snowflake*"
+      # A major version of a driver gets a pull request of its own, so one that needs work doesn't hold
+      # up the others.
+      update-types:
+        - minor
+        - patch
     # Dependency Injection and Microsoft Out-of-Box Dependencies (not included in the SDK)
     core-dependencies:
       patterns:
@@ -97,6 +107,10 @@ updates:
     - dependency-name: Microsoft.Extensions.Options
     - dependency-name: System.ComponentModel.Annotations
     - dependency-name: System.ValueTuple
+    # FluentMigrator.Runner.SqlServer depends on this driver, so a new major version reaches every
+    # application that uses the package. Raised by hand.
+    - dependency-name: Microsoft.Data.SqlClient
+      update-types: ["version-update:semver-major"]
     # Compiler floor of FluentMigrator.Analyzers: the Roslyn version it compiles against is the
     # oldest compiler it runs in (CS9057 otherwise), and Roslyn's assembly version changes with
     # every minor release. See the "Roslyn analyzers" ItemGroup in Directory.Packages.props (#2511).
