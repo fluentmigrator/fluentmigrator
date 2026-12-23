@@ -34,6 +34,7 @@ namespace FluentMigrator.Runner.Processors
     internal sealed class TransactionScriptWriter
     {
         [CanBeNull] private readonly ITransactionScriptGenerator _generator;
+        private readonly TransactionalDdl _transactionalDdl;
         [NotNull] private readonly ILogger _logger;
         [NotNull] private readonly Func<string> _databaseType;
         private bool _headerWritten;
@@ -44,7 +45,13 @@ namespace FluentMigrator.Runner.Processors
             [CanBeNull] ProcessorOptions options,
             [NotNull] Func<string> databaseType)
         {
-            _generator = options?.ScriptTransactions == false ? null : generator as ITransactionScriptGenerator;
+            _transactionalDdl = (generator as ITransactionalDdlSupport)?.TransactionalDdl ?? TransactionalDdl.Unknown;
+
+            // Without an answer, a script could claim neither that a block protects a migration nor that DDL commits on
+            // its own, so it gets no transaction statements at all.
+            _generator = options?.ScriptTransactions == false || _transactionalDdl == TransactionalDdl.Unknown
+                ? null
+                : generator as ITransactionScriptGenerator;
             _logger = logger;
             _databaseType = databaseType;
         }
@@ -70,7 +77,7 @@ namespace FluentMigrator.Runner.Processors
         /// commit statement for it, only the header's note that migrations aren't wrapped in transactions. That keeps the
         /// output of a connected run the same as the preview script, which has no blocks on such a database.
         /// </remarks>
-        private bool WritesBlocks => _generator?.TransactionalDdl == TransactionalDdl.Yes;
+        private bool WritesBlocks => _generator != null && _transactionalDdl == TransactionalDdl.Yes;
 
         /// <summary>
         /// Starts a transaction in the script. The first call also writes the script's header.

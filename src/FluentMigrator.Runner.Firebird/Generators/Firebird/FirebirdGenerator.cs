@@ -37,7 +37,7 @@ namespace FluentMigrator.Runner.Generators.Firebird
     /// <summary>
     /// The Firebird SQL generator for FluentMigrator.
     /// </summary>
-    public class FirebirdGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator
+    public class FirebirdGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionalDdlSupport
     {
         private readonly FirebirdQuoter _quoter;
 
@@ -540,5 +540,13 @@ namespace FluentMigrator.Runner.Generators.Firebird
             string col2Value = column.GenerateForDefaultAlter(col2);
             return col1Value != col2Value;
         }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// This is what the database does. In a live run, the Firebird processor commits early with every
+        /// <see cref="Processors.Firebird.FirebirdTransactionModel"/> but
+        /// <see cref="Processors.Firebird.FirebirdTransactionModel.None"/>, and answers for itself.
+        /// </remarks>
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
     }
 }

@@ -25,6 +25,7 @@ using System.Transactions;
 
 using FluentMigrator.Expressions;
 using FluentMigrator.Model;
+using FluentMigrator.Runner.Generators;
 using FluentMigrator.Runner.Generators.Firebird;
 using FluentMigrator.Runner.Helpers;
 using FluentMigrator.Runner.Initialization;
@@ -340,6 +341,15 @@ namespace FluentMigrator.Runner.Processors.Firebird
         /// points that the generator can't supply yet. Preview keeps using no-op scopes, as before (#2529).
         /// </remarks>
         public override bool ScriptsTransactions => false;
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// <see cref="FirebirdTransactionModel.AutoCommit"/> commits after every statement, and
+        /// <see cref="FirebirdTransactionModel.AutoCommitOnCheckFail"/> after creating a table or a column and when a
+        /// check fails, so with either one a failed migration isn't rolled back as a whole.
+        /// </remarks>
+        public override TransactionalDdl TransactionalDdl =>
+            FBOptions.TransactionModel == FirebirdTransactionModel.None ? base.TransactionalDdl : TransactionalDdl.No;
 
         /// <inheritdoc />
         public override void BeginTransaction()
