@@ -83,7 +83,7 @@ An error marked "observed" comes from running the statement in a transaction, no
 | Amazon Redshift | `Redshift` | Yes, inside `BEGIN` … `END`. `TRUNCATE` commits | `Yes` | Yes | `BEGIN;` … `COMMIT;` | RSQL's `MAXERROR` (see open questions) |
 | SQLite | `SQLite` | Yes | `Yes` | Yes | `BEGIN TRANSACTION;` … `COMMIT;` | `sqlite3 -bail` |
 | MySQL, MariaDB | `MySql`, `MySql4`, `MySql5`, `MySql8`, `MariaDB` | No: DDL commits before and after itself | `No` | Yes | A comment, no blocks | Stops by default; `--force` continues |
-| Oracle | `Oracle`, `OracleManaged`, `Oracle12c`, `Oracle12cManaged` | No: DDL commits before and after itself | `No` | Yes | A comment, no blocks | SQL\*Plus `WHENEVER SQLERROR EXIT` |
+| Oracle | `Oracle`, `OracleManaged`, `Oracle12c`, `Oracle12cManaged` | No: DDL commits before and after itself | `No` | Yes | A comment, no blocks | SQL\*Plus `WHENEVER SQLERROR EXIT FAILURE ROLLBACK` |
 | Snowflake | `Snowflake` | No: DDL commits the open transaction | `No` | Yes | A comment, no blocks | SnowSQL `-o exit_on_error=true` |
 | Firebird | `Firebird` | Yes, but FluentMigrator commits after DDL (see below) | `Yes`; the processor answers `No` unless its transaction model is `None` | No; the processor also opts out | None | `isql -bail` or `SET BAIL ON` |
 | SAP HANA | `Hana` | No by default (`AUTOCOMMIT DDL ON`) | `No` | No | None | Not found |
@@ -186,14 +186,19 @@ DDL is transactional. Any statement that writes, `CREATE` and `DROP` included, s
 
 **Refused:**
 - `VACUUM`: it fails "if there is an open transaction".
-- Changing `journal_mode`, to or from WAL included: it "cannot be changed while a transaction is active".
+- Changing `journal_mode` to or from WAL, while the transaction hasn't written yet. See the caveat for the other cases.
 
-**Error, observed for `VACUUM`:** the generic code 1, with "cannot VACUUM from within a transaction". No code separates
-it from other errors, so FluentMigrator can't recognize it without matching the message.
+**Error, observed for both:** the generic code 1, with "cannot VACUUM from within a transaction" or "cannot change into
+wal mode from within a transaction". No code separates them from other errors, so FluentMigrator can't recognize them
+without matching the message.
 
 **Caveats:**
 - `PRAGMA foreign_keys` "is a no-op within a transaction", with no error. SQLite's table-rebuild procedure therefore
   turns foreign keys off before `BEGIN`.
+- Once the transaction has written, changing `journal_mode` does nothing and gives no error, to or from WAL included
+  (observed on SQLite 3.46.1). The pragma returns the mode that is still in use, so only checking that result shows the
+  failure. A migration that changes the mode needs `TransactionBehavior.None`, in a run with a transaction per
+  migration (#2528).
 - `defer_foreign_keys` switches itself off at each `COMMIT` or `ROLLBACK`.
 - With `journal_mode = OFF`, the behaviour of `ROLLBACK` is undefined.
 - After most errors, SQLite keeps the transaction open, so a later `COMMIT` in a script commits everything else.
@@ -225,7 +230,8 @@ fails. There is no `BEGIN` statement: a transaction starts with the first execut
 **Refused:** none. DDL commits instead.
 
 **Caveat:** in SQL\*Plus, `EXIT` with no clauses commits. `WHENEVER SQLERROR EXIT FAILURE ROLLBACK` stops at the
-first error without committing.
+first error without committing, and returns a failure status. Without `FAILURE`, the status is 0, even with `ROLLBACK`
+(observed on Oracle 21c), so a deployment script would take the failure for a success.
 
 ### Snowflake
 
@@ -314,10 +320,12 @@ control.
 
 ## Open questions
 
-1. **Redshift `Alter.Column`.** FluentMigrator generates a statement that Redshift refuses in a transaction. Either
-   the processor runs it outside the transaction, or FluentMigrator explains the error. The refusal comes from the AWS
-   docs and hasn't been observed, and neither has its error code, so by Decision 5 it can't be explained or predicted
-   until it is run against the real service (#2478).
+1. **Redshift `Alter.Column`.** FluentMigrator generates a statement that Redshift refuses in a transaction. The
+   processor must not run it outside the transaction by itself: the run's transaction mode and the migration's
+   `TransactionBehavior` decide that (#2528). What remains is to explain the error, and to point to
+   `TransactionBehavior.None` in a run with a transaction per migration. The refusal comes from the AWS docs and hasn't
+   been observed, and neither has its error code, so by Decision 5 it can't be explained or predicted until it is run
+   against the real service (#2478).
 2. **Redshift stop-on-error advice.** The generator advises `psql -v ON_ERROR_STOP=1`. AWS documents RSQL and its
    `MAXERROR` variable, not psql. Decide whether to name RSQL instead, or both.
 3. **Snowflake stop-on-error advice.** `StopOnErrorAdvice` is `null`. SnowSQL documents `exit_on_error`. Whether
