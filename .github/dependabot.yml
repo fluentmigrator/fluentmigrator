@@ -116,10 +116,12 @@ updates:
     - dependency-name: Microsoft.Data.SqlClient
       update-types: ["version-update:semver-major"]
     # A major version of Microsoft.Build.Utilities.Core raises the MSBuild that FluentMigrator.MSBuild is
-    # compiled against. The Microsoft.Extensions packages are used by the tests, next to the shipped floors
-    # above, and Dependabot also adds two of them to FluentMigrator.DotNet.Cli. Raised by hand.
+    # compiled against. A minor version could move the net8.0 tests off 17.11, the last release with a net8.0
+    # runtime assembly (see FluentMigrator.Tests.csproj). Raised by hand.
     - dependency-name: Microsoft.Build.Utilities.Core
-      update-types: ["version-update:semver-major"]
+      update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    # Used by the tests, next to the shipped floors above. Dependabot also adds two of them to
+    # FluentMigrator.DotNet.Cli. New major versions are raised by hand.
     - dependency-name: Microsoft.Extensions.Configuration.Binder
       update-types: ["version-update:semver-major"]
     - dependency-name: Microsoft.Extensions.Configuration.EnvironmentVariables
