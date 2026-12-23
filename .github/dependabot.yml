@@ -39,6 +39,10 @@ updates:
         - "Oracle*" # Oracle.ManagedDataAccess (net48), .Core (net8.0+) and the legacy x86 driver
         - "*Sql*"
         - "Snowflake*"
+      # "*Sql*" matches Testcontainers.MsSql and others. All Testcontainers packages must have the same
+      # version, so they stay together in test-dependencies.
+      exclude-patterns:
+        - "Testcontainers*"
       # A major version of a driver gets a pull request of its own, so one that needs work doesn't hold
       # up the others.
       update-types:
@@ -110,6 +114,19 @@ updates:
     # FluentMigrator.Runner.SqlServer depends on this driver, so a new major version reaches every
     # application that uses the package. Raised by hand.
     - dependency-name: Microsoft.Data.SqlClient
+      update-types: ["version-update:semver-major"]
+    # A major version of Microsoft.Build.Utilities.Core raises the MSBuild that FluentMigrator.MSBuild is
+    # compiled against. The Microsoft.Extensions packages are used by the tests, next to the shipped floors
+    # above, and Dependabot also adds two of them to FluentMigrator.DotNet.Cli. Raised by hand.
+    - dependency-name: Microsoft.Build.Utilities.Core
+      update-types: ["version-update:semver-major"]
+    - dependency-name: Microsoft.Extensions.Configuration.Binder
+      update-types: ["version-update:semver-major"]
+    - dependency-name: Microsoft.Extensions.Configuration.EnvironmentVariables
+      update-types: ["version-update:semver-major"]
+    - dependency-name: Microsoft.Extensions.Configuration.UserSecrets
+      update-types: ["version-update:semver-major"]
+    - dependency-name: Microsoft.Extensions.Options.ConfigurationExtensions
       update-types: ["version-update:semver-major"]
     # Compiler floor of FluentMigrator.Analyzers: the Roslyn version it compiles against is the
     # oldest compiler it runs in (CS9057 otherwise), and Roslyn's assembly version changes with
