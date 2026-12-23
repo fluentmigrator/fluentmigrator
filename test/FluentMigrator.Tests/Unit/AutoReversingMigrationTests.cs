@@ -16,6 +16,7 @@
 //
 #endregion
 
+using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 
@@ -147,6 +148,23 @@ namespace FluentMigrator.Tests.Unit
                 new[] { typeof(RenameTableExpression), typeof(DeleteTableExpression) });
         }
 
+        /// <summary>
+        /// A caller that catches the failure must not lose what it collected before, or be left with this migration's
+        /// up expressions.
+        /// </summary>
+        [TestCase(typeof(TestAlterTableDescriptionAutoReversingMigration), typeof(NotSupportedException))]
+        [TestCase(typeof(TestFailingUpAutoReversingMigration), typeof(InvalidOperationException))]
+        public void FailedDownLeavesTheContextAsItWas(Type migrationType, Type exceptionType)
+        {
+            var insert = new InsertDataExpression { TableName = "Settings" };
+            _context.Object.Expressions = new Collection<IMigrationExpression> { insert };
+            var migration = (AutoReversingMigration)Activator.CreateInstance(migrationType);
+
+            Should.Throw(() => migration.GetDownExpressions(_context.Object), exceptionType);
+
+            _context.Object.Expressions.ShouldHaveSingleItem().ShouldBeSameAs(insert);
+        }
+
         [Test]
         public void DownMigrationsWithInsertDataGeneratesTheDeleteInInverseOrderOfUpMigrations()
         {
@@ -230,6 +248,15 @@ namespace FluentMigrator.Tests.Unit
                 .AddColumn("organization_details_ar").AsString(2000).Nullable()
                 .AddColumn("details_ar").AsString(2000).Nullable()
                 .AddColumn("address_ar").AsString(250).Nullable();
+        }
+    }
+
+    internal class TestFailingUpAutoReversingMigration : AutoReversingMigration
+    {
+        public override void Up()
+        {
+            Create.Table("Foo");
+            throw new InvalidOperationException("Up failed");
         }
     }
 

@@ -41,11 +41,21 @@ namespace FluentMigrator
         public override void GetDownExpressions(IMigrationContext context)
         {
             // The context may already hold expressions, when another migration delegates to this one. Only this
-            // migration's own expressions are reversed.
+            // migration's own expressions are reversed. If that fails, the context is left as it was.
             var collectedBefore = context.Expressions;
-            context.Expressions = new List<IMigrationExpression>();
-            GetUpExpressions(context);
-            context.Expressions = collectedBefore.Concat(context.Expressions.Select(e => e.Reverse()).Reverse()).ToList();
+            List<IMigrationExpression> reversed;
+            try
+            {
+                context.Expressions = new List<IMigrationExpression>();
+                GetUpExpressions(context);
+                reversed = context.Expressions.Select(e => e.Reverse()).Reverse().ToList();
+            }
+            finally
+            {
+                context.Expressions = collectedBefore;
+            }
+
+            context.Expressions = collectedBefore.Concat(reversed).ToList();
         }
     }
 }
