@@ -50,8 +50,13 @@ it most resembles.
 - Max identifier length. Whether `CREATE SCHEMA` exists.
 
 ### Transactions
-- Transactional DDL: yes/no/partial (which statements auto-commit).
+- Transactional DDL: yes/no/partial (which statements auto-commit, and whether that commits earlier work).
+- Statements the engine refuses inside a transaction, with references.
+- Begin, commit and rollback syntax for scripts, and the client setting that stops a script at its first error.
 - Implication for `GenericProcessorBase.BeginTransaction/Commit/Rollback` (keep defaults or override).
+- `ITransactionalDdlSupport`: `TransactionalDdl.Yes`, `.No` or `.Unknown`, and whether the processor must override it.
+- `ITransactionScriptGenerator`: implemented, or not, and why.
+- Copy these into the engine's row in `adr/proposed/TransactionalDataDefinitionLanguage.md`.
 
 ### Statement Batching
 - Statement separator; whether the driver accepts multi-statement commands; whether
