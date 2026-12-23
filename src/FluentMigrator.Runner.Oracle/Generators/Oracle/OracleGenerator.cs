@@ -609,7 +609,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
         public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
 
         /// <inheritdoc />
-        public virtual string StopOnErrorAdvice => "In SQL*Plus, start the script with WHENEVER SQLERROR EXIT ROLLBACK, so that it stops at the first error.";
+        public virtual string StopOnErrorAdvice => "In SQL*Plus, start the script with WHENEVER SQLERROR EXIT FAILURE ROLLBACK, so that it stops at the first error and returns a failure status.";
 
         /// <inheritdoc />
         public virtual string GenerateScriptPrologue() => null;
