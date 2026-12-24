@@ -13,7 +13,9 @@ using FluentMigrator.Builders.Delete;
 using FluentMigrator.Exceptions;
 using FluentMigrator.Infrastructure.Extensions;
 using FluentMigrator.Runner;
+using FluentMigrator.Runner.Exceptions;
 using FluentMigrator.Runner.Infrastructure;
+using FluentMigrator.Runner.Initialization;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -127,9 +129,49 @@ namespace FluentMigrator.Tests.Unit
             finally { if (File.Exists(dbPath)) File.Delete(dbPath); if (File.Exists(dbPath2)) File.Delete(dbPath2); }
         }
 
+        [Test]
+        public void NoneStepRunsInsideSessionTransactionWhenTransactionPerSessionIsEnabled()
+        {
+            var dbPath = Path.GetTempFileName();
+            try
+            {
+                using var provider = CreateProvider(dbPath, configureRunner: o => o.TransactionPerSession = true, typeof(NoneStepThenFailureMigration));
+                Should.Throw<Exception>(() => provider.GetRequiredService<IMigrationRunner>().MigrateUp());
+                provider.GetRequiredService<IMigrationProcessor>().TableExists(null, "NoneStepTable").ShouldBeFalse();
+            }
+            finally { if (File.Exists(dbPath)) File.Delete(dbPath); }
+        }
+
+        [Test]
+        public void ValidationAndVersionOrderErrorsNameDeclaringInlineMigrationClass()
+        {
+            var dbPath = Path.GetTempFileName();
+            var dbPath2 = Path.GetTempFileName();
+            try
+            {
+                using var provider = CreateProvider(dbPath, typeof(InvalidExpressionStepMigration));
+                var validationEx = Assert.Throws<InvalidMigrationException>(() => provider.GetRequiredService<IMigrationRunner>().MigrateUp());
+                validationEx.Message.ShouldContain(nameof(InvalidExpressionStepMigration));
+                validationEx.Message.ShouldNotContain("InlineStepMigration");
+
+                using (var seedProvider = CreateProvider(dbPath2, typeof(SecondVersionOnlyMigration)))
+                    seedProvider.GetRequiredService<IMigrationRunner>().MigrateUp();
+
+                using var orderProvider = CreateProvider(dbPath2, typeof(OutOfOrderInlineMigration), typeof(SecondVersionOnlyMigration));
+                var orderEx = Assert.Throws<VersionOrderInvalidException>(() => orderProvider.GetRequiredService<IMigrationRunner>().ValidateVersionOrder());
+                orderEx.Message.ShouldContain(nameof(OutOfOrderInlineMigration));
+                orderEx.Message.ShouldNotContain("InlineStepMigration");
+            }
+            finally { if (File.Exists(dbPath)) File.Delete(dbPath); if (File.Exists(dbPath2)) File.Delete(dbPath2); }
+        }
+
         private static ServiceProvider CreateProvider(string dbPath, params Type[] migrationTypes) =>
+            CreateProvider(dbPath, null, migrationTypes);
+
+        private static ServiceProvider CreateProvider(string dbPath, Action<RunnerOptions> configureRunner, params Type[] migrationTypes) =>
             ServiceCollectionExtensions.CreateServices(addAssemblySource: false)
                 .ConfigureRunner(rb => { rb.AddSQLite().WithTypes(migrationTypes); if (dbPath != null) rb.WithGlobalConnectionString($"Data Source={dbPath};Pooling=False;"); })
+                .Configure<RunnerOptions>(o => configureRunner?.Invoke(o))
                 .BuildServiceProvider();
 
         private static void AssertRollbackFails(Type migrationType, string expectedMessage)
@@ -219,6 +261,34 @@ namespace FluentMigrator.Tests.Unit
                 Inline(() => Create.Table("FirstStep").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(1).WithTransactionBehavior(TransactionBehavior.Default);
                 Inline(() => Execute.Sql("SELECT * FROM NonExistentTable_Failure")).WithMigrationVersion(2).WithTransactionBehavior(TransactionBehavior.Default);
             }
+        }
+
+        [InlineMigration(From = 1, To = 2)]
+        private sealed class NoneStepThenFailureMigration : InlineForwardOnlyMigration
+        {
+            public override void Up()
+            {
+                Inline(() => Create.Table("NoneStepTable").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(1).WithTransactionBehavior(TransactionBehavior.None);
+                Inline(() => Execute.Sql("SELECT * FROM NonExistentTable_Failure")).WithMigrationVersion(2);
+            }
+        }
+
+        [InlineMigration(From = 1, To = 1)]
+        private sealed class InvalidExpressionStepMigration : InlineForwardOnlyMigration
+        {
+            public override void Up() => Inline(() => Create.Table(string.Empty).WithColumn("Id").AsInt32()).WithMigrationVersion(1);
+        }
+
+        [InlineMigration(From = 2, To = 2)]
+        private sealed class SecondVersionOnlyMigration : InlineForwardOnlyMigration
+        {
+            public override void Up() => Inline(() => Create.Table("VersionTwoTable").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(2);
+        }
+
+        [InlineMigration(From = 1, To = 1)]
+        private sealed class OutOfOrderInlineMigration : InlineForwardOnlyMigration
+        {
+            public override void Up() => Inline(() => Create.Table("OutOfOrderTable").WithColumn("Id").AsInt32().PrimaryKey()).WithMigrationVersion(1);
         }
     }
 }

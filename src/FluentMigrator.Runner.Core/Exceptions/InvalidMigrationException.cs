@@ -45,7 +45,13 @@ namespace FluentMigrator.Runner.Exceptions
         }
 
         /// <inheritdoc />
-        public override string Message =>
-            $"The migration {_migration.GetType().Name} contained the following Validation Error(s): {_errors}";
+        public override string Message
+        {
+            get
+            {
+                var migrationName = (_migration as IInlineStepMigration)?.MigrationType.Name ?? _migration.GetType().Name;
+                return $"The migration {migrationName} contained the following Validation Error(s): {_errors}";
+            }
+        }
     }
 }

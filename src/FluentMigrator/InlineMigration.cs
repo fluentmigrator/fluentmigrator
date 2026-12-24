@@ -26,6 +26,11 @@ namespace FluentMigrator
         Type MigrationType { get; }
     }
 
+    internal interface IInlineStepMigration : IMigration
+    {
+        Type MigrationType { get; }
+    }
+
     /// <summary>Base class for migrations that declare multiple independently versioned inline steps.</summary>
     /// <remarks>
     /// The runner calls <c>Up()</c> while discovering versions. Declare migration expressions
@@ -73,12 +78,14 @@ namespace FluentMigrator
             return AddStep((_, ctx, isUp) => { if (isUp) migration.GetUpExpressions(ctx); else migration.GetDownExpressions(ctx); });
         }
 
+        /// <inheritdoc />
         public override void GetUpExpressions(IMigrationContext context)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
             foreach (var step in RecordSteps(Up)) ExecuteStep(step, context, isUp: true);
         }
 
+        /// <inheritdoc />
         public override void GetDownExpressions(IMigrationContext context)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
@@ -215,11 +222,12 @@ namespace FluentMigrator
             public IInlineMigrationSyntax WithTransactionBehavior(TransactionBehavior transactionBehavior) { TransactionBehavior = transactionBehavior; return this; }
         }
 
-        private sealed class InlineStepMigration : IMigration
+        private sealed class InlineStepMigration : IInlineStepMigration
         {
             private readonly InlineMigration _owner;
             private readonly InlineStep _step;
             public InlineStepMigration(InlineMigration owner, InlineStep step) { _owner = owner; _step = step; }
+            public Type MigrationType => _owner.GetType();
             public string ConnectionString => _owner.ConnectionString;
             public void GetUpExpressions(IMigrationContext context) => _owner.ExecuteStep(_step, context, isUp: true);
             public void GetDownExpressions(IMigrationContext context) => _owner.ExecuteDownStep(_step.Version, context);
