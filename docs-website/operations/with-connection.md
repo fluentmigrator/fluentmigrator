@@ -284,10 +284,11 @@ public class ValidatedMigration : Migration
 
 ### Transaction Management
 
-- The connection is already open and a transaction is active
+- The connection is already open
+- A transaction is active, unless the migration runs without one (`TransactionBehavior.None` with transaction per migration). `transaction` is then `null`
 - **Always** assign the transaction to your commands: `command.Transaction = transaction`
 - Do not create or commit transactions manually
-- Exceptions will cause the entire migration to be rolled back
+- An exception fails the migration and rolls back its transaction, if it has one. On some databases, changes made before the exception stay: see [What a Failed Migration Leaves Behind](../intro/configuration.md#what-a-failed-migration-leaves-behind)
 
 ### Connection State
 

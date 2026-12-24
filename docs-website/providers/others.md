@@ -29,6 +29,22 @@ services.AddFluentMigratorCore()
     .AddLogging(lb => lb.AddFluentMigratorConsole());
 ```
 
+#### Failed Migrations
+
+`AddFirebird()` makes FluentMigrator commit after every statement, because in Firebird, data statements can't use a new table or column until the transaction that created it is committed. If a migration fails partway, everything it did before the failure stays. See [What a Failed Migration Leaves Behind](../intro/configuration.md#what-a-failed-migration-leaves-behind).
+
+To have a failed migration rolled back, turn these commits off. A migration then can't insert into a table that it creates, so put the data in a later migration, and use transaction per migration:
+
+```csharp
+using FluentMigrator.Runner.Processors.Firebird;
+
+.AddFirebird(new FirebirdOptions
+{
+    TransactionModel = FirebirdTransactionModel.None,
+    TruncateLongNames = true // as AddFirebird() does
+})
+```
+
 ### IBM DB2
 
 IBM DB2 is an enterprise-class database management system.
@@ -101,6 +117,10 @@ services.AddFluentMigratorCore()
         .ScanIn(Assembly.GetExecutingAssembly()).For.Migrations())
     .AddLogging(lb => lb.AddFluentMigratorConsole());
 ```
+
+#### Failed Migrations
+
+By default, SAP HANA commits the transaction after each schema change, and FluentMigrator doesn't change that setting. If a migration fails partway, the schema changes it already made stay, along with the data changes before them. See [What a Failed Migration Leaves Behind](../intro/configuration.md#what-a-failed-migration-leaves-behind).
 
 ### Redshift
 
