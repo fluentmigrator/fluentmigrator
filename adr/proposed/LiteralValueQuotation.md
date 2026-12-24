@@ -15,7 +15,8 @@ Without a rule for these types, the quoter wrote them unquoted in the current cu
 ## Decision
 
 1. `DateOnly` is written as `'yyyy-MM-dd'` and `TimeOnly` as `'HH:mm:ss'`, with seven fraction digits if the value has a
-   fraction. Both are independent of the culture.
+   fraction. Both are independent of the culture. A database session can still change how some databases read them; the
+   table says where.
 2. A quoter overrides `FormatDateOnly` or `FormatTimeOnly` where the database documents a different form for the column
    type that `AsDate()` or `AsTime()` creates. The quoters for Db2, Firebird, MySQL, Oracle, SAP HANA and SQL Server
    2000 and 2005 drop the fraction digits they don't write.
@@ -25,19 +26,19 @@ Without a rule for these types, the quoter wrote them unquoted in the current cu
 4. `Json` and `Vector`, added to `SqlDbType` in [.NET 9][json] and [.NET 10][vector], are not covered:
    JSON passed as a string is already quoted, and objects for these types would need their own change.
 
-| Database | Date | Time | Driver maps `DateOnly` and `TimeOnly` |
-| --- | --- | --- | --- |
-| SQL Server 2008+ | `'2026-12-24T00:00:00'`, the form [`SET DATEFORMAT` doesn't affect][ms-datetime] | [`'18:04:05.1234567'`][ms-time] | Microsoft.Data.SqlClient, [since 5.1][sqlclient] |
-| SQL Server 2000, 2005 | as above | `'18:04:05.123'`: `DATETIME` reads [three digits][ms-datetime] | as above |
-| PostgreSQL | [ISO 8601][pg] | [ISO 8601][pg]; a seventh digit is [rounded][pg-src] | Npgsql, [since 6.0][npgsql] |
-| Redshift | [ISO 8601][rs] | [ISO 8601][rs]; `TIME` stores [six digits][rs-types], nothing found on a seventh | Npgsql, as above |
-| MySQL | [`'2026-12-24'`][my] | `'18:04:05'`: `TIME` has [no fraction by default][my-frac] | MySqlConnector, [since 2.0][mysqlconnector]. MySql.Data accepts them with an explicit `MySqlDbType`, since 8.0.30 ([date][mysqldata-date], [time][mysqldata-time]) |
-| SQLite | [`'2026-12-24'`][sqlite], as text | [`'18:04:05.1234567'`][sqlite], as text | Microsoft.Data.Sqlite, [since 6.0][mssqlite], as text |
-| Oracle | `to_date(...)`: a plain string is read in the [session's format][oracle] | `to_date(...)` on 1900-01-01: there is no `TIME`, and without a date Oracle takes the [current month][oracle] | Not in ODP.NET 23.26 ([open request][odp]) |
-| Db2 | [`'2026-12-24'`][db2-date] | [`'18:04:05'`][db2-time]: no format has a fraction | No reference to either type in Net.IBM.Data.Db2 9.0.0.300, and no documentation found |
-| Firebird | [`'2026-12-24'`][fb] | `'18:04:05.1234'`: [four digits at most][fb] | FirebirdSql.Data.FirebirdClient, [since 9.0][fbclient] |
-| Snowflake | [`'2026-12-24'`][snow] | [`'18:04:05.1234567'`][snow] | No reference to either type in Snowflake.Data 6.6.0 |
-| SAP HANA | [`'2026-12-24'`][hana] for `DATE` | [`'18:04:05'`][hana] for `TIME`, which has whole seconds | No documentation found for Sap.Data.Hana |
+| Database | Date | Time | Session setting that changes how they are read | Driver maps `DateOnly` and `TimeOnly` |
+| --- | --- | --- | --- | --- |
+| SQL Server 2008+ | `'2026-12-24T00:00:00'`, the form [`SET DATEFORMAT` doesn't affect][ms-datetime] | [`'18:04:05.1234567'`][ms-time] | None for this form. With `SET DATEFORMAT dmy`, a plain `'2026-12-04'` in a `datetime` column becomes 12 April | Microsoft.Data.SqlClient, [since 5.1][sqlclient] |
+| SQL Server 2000, 2005 | as above | `'18:04:05.123'`: `DATETIME` reads [three digits][ms-datetime] | as above | as above |
+| PostgreSQL | [ISO 8601][pg] | [ISO 8601][pg]; a seventh digit is [rounded][pg-src] | None found on 15 and 18 | Npgsql, [since 6.0][npgsql] |
+| Redshift | [ISO 8601][rs] | [ISO 8601][rs]; `TIME` stores [six digits][rs-types], nothing found on a seventh | Not checked | Npgsql, as above |
+| MySQL | [`'2026-12-24'`][my] | `'18:04:05'`: `TIME` has [no fraction by default][my-frac] | None found on 8.0 | MySqlConnector, [since 2.0][mysqlconnector]. MySql.Data accepts them with an explicit `MySqlDbType`, since 8.0.30 ([date][mysqldata-date], [time][mysqldata-time]) |
+| SQLite | [`'2026-12-24'`][sqlite], as text | [`'18:04:05.1234567'`][sqlite], as text | None: stored as the text itself | Microsoft.Data.Sqlite, [since 6.0][mssqlite], as text |
+| Oracle | `to_date(...)`: a plain string is read in the [session's format][oracle] | `to_date(...)` on 1900-01-01: there is no `TIME`, and without a date Oracle takes the [current month][oracle] | None found: `to_date` gets the format, so `NLS_DATE_FORMAT` doesn't apply | Not in ODP.NET 23.26 ([open request][odp]) |
+| Db2 | [`'2026-12-24'`][db2-date] | [`'18:04:05'`][db2-time]: no format has a fraction | None found on 12.1 | No reference to either type in Net.IBM.Data.Db2 9.0.0.300, and no documentation found |
+| Firebird | [`'2026-12-24'`][fb] | `'18:04:05.1234'`: [four digits at most][fb] | None found on 4 | FirebirdSql.Data.FirebirdClient, [since 9.0][fbclient] |
+| Snowflake | [`'2026-12-24'`][snow] | [`'18:04:05.1234567'`][snow] | [`DATE_INPUT_FORMAT` and `TIME_INPUT_FORMAT`][snow]. The default, `AUTO`, accepts these forms | No reference to either type in Snowflake.Data 6.6.0 |
+| SAP HANA | [`'2026-12-24'`][hana] for `DATE` | [`'18:04:05'`][hana] for `TIME`, which has whole seconds | [`DATE_FORMAT` and `TIME_FORMAT`][hana-session]. The defaults are these forms | No documentation found for Sap.Data.Hana |
 
 Notes on the table:
 
@@ -45,7 +46,10 @@ Notes on the table:
   day (from the manual, not run).
 - Other drivers that FluentMigrator can load, such as System.Data.SqlClient, System.Data.SQLite and Devart's, were not
   checked.
-- Only `DateOnly` on SQLite and PostgreSQL was run against a database. Everything else comes from the linked pages.
+- Run against a database: `DateOnly` on SQLite and PostgreSQL. In the review of #2559 a maintainer also ran the date
+  literals on SQL Server, Oracle, PostgreSQL 15 and 18, MySQL 8.0, Db2 12.1 and Firebird 4 under different session
+  settings; "none found" means that every setting tried there read the date correctly. Everything else, including how
+  session settings affect time literals, comes from the linked pages or was not checked.
 - A date string in a Db2 `TIMESTAMP` column: Db2 for i [accepts it][db2i], with a time of zero. The LUW manual says so
   for [comparisons][db2-compare]; that an insert behaves alike is inferred.
 - On SAP HANA `AsTime()` creates `TIME`; before #2559 it created `DATETIME`. `AsDate()` still creates `DATETIME`, which
@@ -83,4 +87,5 @@ Notes on the table:
 [fbclient]: https://github.com/FirebirdSQL/NETProvider/blob/9.0.0.0/src/FirebirdSql.Data.FirebirdClient/Common/TypeHelper.cs#L477-L483
 [snow]: https://docs.snowflake.com/en/sql-reference/date-time-input-output
 [hana]: https://help.sap.com/docs/SAP_HANA_PLATFORM/4fe29514fd584807ac9f2a04f6754767/3f81ccc7e35d44cbbc595c7d552c202a.html
+[hana-session]: https://help.sap.com/doc/9b40bf74f8644b898fb07dabdd2a36ad/2.0.07/en-US/SAP_HANA_SQL_Reference_Guide_en.pdf#page=41
 [hana-constant]: https://help.sap.com/doc/9b40bf74f8644b898fb07dabdd2a36ad/2.0.07/en-US/SAP_HANA_SQL_Reference_Guide_en.pdf#page=34
