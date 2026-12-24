@@ -104,7 +104,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         {
             var script = generator.ShouldBeAssignableTo<ITransactionScriptGenerator>();
 
-            script.TransactionalDdl.ShouldBe(transactionalDdl);
+            generator.ShouldBeAssignableTo<ITransactionalDdlSupport>().TransactionalDdl.ShouldBe(transactionalDdl);
             script.GenerateScriptPrologue().ShouldBe(prologue);
             script.GenerateBeginTransaction().ShouldBe(begin);
             script.GenerateCommitTransaction().ShouldBe(commit);
@@ -199,6 +199,17 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             run.Sql.ShouldNotContain("START TRANSACTION;");
             run.Sql.ShouldNotContain("COMMIT;");
             run.Say.Count(s => s.Contains("commits each DDL statement on its own")).ShouldBe(1);
+        }
+
+        /// <summary>
+        /// SQL*Plus returns 0 after an error without <c>FAILURE</c>, and commits without <c>ROLLBACK</c>.
+        /// </summary>
+        [Test]
+        public void OracleScriptsSayHowToStopWithAFailureStatus()
+        {
+            var run = Run(builder => builder.AddOracleManaged(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
+
+            run.Say.ShouldContain(s => s.Contains("WHENEVER SQLERROR EXIT FAILURE ROLLBACK"));
         }
 
         [Test]

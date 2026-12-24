@@ -54,8 +54,10 @@ namespace FluentMigrator.Runner.Processors
         /// <item><description>
         /// There is something to write: the processor's SQL generator implements
         /// <see cref="Generators.ITransactionScriptGenerator"/>, which supplies the begin, commit and rollback statements
-        /// for its database, and <see cref="ProcessorOptions.ScriptTransactions"/> is <c>true</c>, which it is unless the
-        /// user asked for scripts without transaction statements. This is a property of the configuration.
+        /// for its database, and <see cref="Generators.ITransactionalDdlSupport"/> with an answer other than
+        /// <see cref="Generators.TransactionalDdl.Unknown"/>; and <see cref="ProcessorOptions.ScriptTransactions"/> is
+        /// <c>true</c>, which it is unless the user asked for scripts without transaction statements. This is a property
+        /// of the configuration.
         /// </description></item>
         /// </list>
         /// <para>

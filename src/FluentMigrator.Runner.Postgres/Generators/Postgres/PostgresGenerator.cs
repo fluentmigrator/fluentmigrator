@@ -39,7 +39,7 @@ namespace FluentMigrator.Runner.Generators.Postgres
     /// <summary>
     /// The PostgreSQL SQL generator for FluentMigrator.
     /// </summary>
-    public class PostgresGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator
+    public class PostgresGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         private static readonly HashSet<string> _supportedAdditionalFeatures = new HashSet<string>
         {

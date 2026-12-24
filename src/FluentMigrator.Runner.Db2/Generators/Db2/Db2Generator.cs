@@ -33,7 +33,7 @@ namespace FluentMigrator.Runner.Generators.DB2
     /// <summary>
     /// The DB2 SQL generator for FluentMigrator.
     /// </summary>
-    public class Db2Generator : GenericGenerator
+    public class Db2Generator : GenericGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public Db2Generator()
@@ -440,5 +440,8 @@ namespace FluentMigrator.Runner.Generators.DB2
         {
             return CompatibilityMode.HandleCompatibility("This feature not directly supported by most versions of DB2.");
         }
+
+        /// <inheritdoc />
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
     }
 }

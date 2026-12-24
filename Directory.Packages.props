@@ -70,25 +70,40 @@
   <ItemGroup Label="Database drivers">
     <PackageVersion Include="FirebirdSql.Data.FirebirdClient" Version="10.3.4" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
-    <PackageVersion Include="MySql.Data" Version="9.3.0" />
-    <PackageVersion Include="MySqlConnector" Version="2.4.0" />
+    <PackageVersion Include="MySql.Data" Version="9.7.0" />
+    <!-- Stay at 2.6.1 or later: earlier versions can send the password to an unverified server (GHSA-473q-m89c-ghf8). -->
+    <PackageVersion Include="MySqlConnector" Version="2.6.2" />
     <!-- Net.IBM.Data.Db2 is Windows-only; the -lnx variant is its Linux counterpart. -->
     <PackageVersion Include="Net.IBM.Data.Db2" Version="9.0.0.300" />
     <PackageVersion Include="Net.IBM.Data.Db2-lnx" Version="9.0.0.300" />
-    <PackageVersion Include="Npgsql" Version="8.0.7" />
+    <PackageVersion Include="Npgsql" Version="8.0.9" />
     <!-- SAP's license for this package must be accepted to restore it, so only test/FluentMigrator.Tests/Invoke-HanaTests.ps1 opts in. -->
     <PackageVersion Include="Sap.Data.Hana.Net.v8.0" Version="2.30.32" />
     <!-- Oracle.DataAccess.x86.4 is the legacy unmanaged x86 driver used by the x86 Console build. -->
     <PackageVersion Include="Oracle.DataAccess.x86.4" Version="4.112.3" />
-    <PackageVersion Include="Oracle.ManagedDataAccess" Version="23.8.0" />
-    <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.8.0" />
+    <PackageVersion Include="Oracle.ManagedDataAccess" Version="23.26.400" />
+    <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
     <!--
       5.0.0 replaced Snowflake.Data's log4net dependency with Microsoft.Extensions.Logging, which is
       what clears the NU1902 advisory against log4net 2.0.12 (GHSA-4f7c-pmjv-c25w, fixed in log4net
       3.3.0 - a version 4.4.1 cannot consume). Only the tools and tests reference this package; the
       runner loads the driver through ReflectionBasedDbFactory.
+
+      Stay at 6.1.0 or later: earlier versions send a workload identity token to whatever host the
+      connection string names (GHSA-q57w-g8rw-8595, CVE-2026-86600).
     -->
-    <PackageVersion Include="Snowflake.Data" Version="5.7.0" />
+    <PackageVersion Include="Snowflake.Data" Version="6.6.0" />
+    <!--
+      Snowflake.Data 6.x brings in System.Text.Json 10.0.3 (through Azure.Core) and
+      Microsoft.Bcl.Cryptography 10.0.2 (through Microsoft.IdentityModel.Tokens), which have high
+      severity advisories fixed in 10.0.16 (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89).
+      FluentMigrator.Console and FluentMigrator.DotNet.Cli ship both packages, so they reference
+      them directly to lift them. Nothing else should.
+    -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16"
+                    Label="security-floor: #:package Microsoft.Bcl.Cryptography@10.0.16; until: transitive-floor(Microsoft.IdentityModel.Tokens) >= 10.0.16; note: GHSA-jhxf-6qff-p2jg, brought in by Snowflake.Data" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.16"
+                    Label="security-floor: #:package System.Text.Json@10.0.16; until: transitive-floor(Azure.Core) >= 10.0.16; note: GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89, brought in by Snowflake.Data" />
     <!--
       2.1.11 and earlier bundle a vulnerable SQLite (GHSA-2m69-gcr7-jv3q, CVE-2025-6965), and the
       Console and dotnet-fm ship this native library to users (#2505). Stay at 2.1.13 or later:
@@ -104,7 +119,7 @@
 
   <ItemGroup Label="Runner and tooling">
     <PackageVersion Include="FSharp.Core" Version="9.0.303" />
-    <PackageVersion Include="McMaster.Extensions.CommandLineUtils" Version="4.1.1" />
+    <PackageVersion Include="McMaster.Extensions.CommandLineUtils" Version="5.1.0" />
     <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="17.14.28" />
     <!-- Compile-time only source generator; replaces the reflection-based AutoMapper. -->
     <PackageVersion Include="Riok.Mapperly" Version="4.3.1" />
@@ -141,28 +156,28 @@
   </ItemGroup>
 
   <ItemGroup Label="Tests">
-    <PackageVersion Include="Autofac" Version="8.3.0" />
-    <PackageVersion Include="Autofac.Extensions.DependencyInjection" Version="10.0.0" />
-    <PackageVersion Include="Brutal.Dev.StrongNameSigner" Version="3.5.1" />
-    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageVersion Include="Moq" Version="4.20.72" />
-    <PackageVersion Include="NUnit" Version="4.6.1" />
-    <PackageVersion Include="NUnit.Analyzers" Version="4.9.2" />
-    <PackageVersion Include="NUnit.Console" Version="3.20.1" />
-    <PackageVersion Include="NUnit3TestAdapter" Version="5.2.0" />
+    <PackageVersion Include="Autofac" Version="9.3.5" />
+    <PackageVersion Include="Autofac.Extensions.DependencyInjection" Version="11.0.3" />
+    <PackageVersion Include="Brutal.Dev.StrongNameSigner" Version="3.7.1" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="Moq" Version="4.21.0" />
+    <PackageVersion Include="NUnit" Version="5.0.0" />
+    <PackageVersion Include="NUnit.Analyzers" Version="4.16.0" />
+    <PackageVersion Include="NUnit.Console" Version="3.22.0" />
+    <PackageVersion Include="NUnit3TestAdapter" Version="6.4.0" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
-    <PackageVersion Include="Testcontainers" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.Db2" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.FirebirdSql" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.MsSql" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.MySql" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.Oracle" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.6.0" />
+    <PackageVersion Include="Testcontainers" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.Db2" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.FirebirdSql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.MySql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.Oracle" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="TUnit" Version="1.18.21" />
     <PackageVersion Include="Verify.NUnit" Version="31.27.0" />
   </ItemGroup>

@@ -173,7 +173,8 @@ namespace FluentMigrator.Runner.Processors
 
         /// <inheritdoc />
         /// <remarks>
-        /// <c>true</c> when the generator implements <see cref="Generators.ITransactionScriptGenerator"/> and
+        /// <c>true</c> when the generator implements <see cref="Generators.ITransactionScriptGenerator"/>, knows whether
+        /// DDL is rolled back (<see cref="Generators.ITransactionalDdlSupport"/>), and
         /// <see cref="ProcessorOptions.ScriptTransactions"/> is set: in preview mode this processor then writes the
         /// generator's transaction statements and never opens a connection to begin a transaction.
         /// </remarks>

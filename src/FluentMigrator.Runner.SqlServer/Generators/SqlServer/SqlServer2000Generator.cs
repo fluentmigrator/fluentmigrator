@@ -38,7 +38,7 @@ namespace FluentMigrator.Runner.Generators.SqlServer
     /// <summary>
     /// The SQL Server 2000 SQL generator for FluentMigrator.
     /// </summary>
-    public class SqlServer2000Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator
+    public class SqlServer2000Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public SqlServer2000Generator()

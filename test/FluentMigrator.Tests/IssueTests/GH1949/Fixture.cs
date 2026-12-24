@@ -118,7 +118,7 @@ namespace FluentMigrator.Tests.IssueTests.GH1949
         }
 
         [Test]
-        public void ConcurrentInstancesCreateTheVersionTableAndApplyTheMigrationOnce()
+        public async Task ConcurrentInstancesCreateTheVersionTableAndApplyTheMigrationOnce()
         {
             using var barrier = new Barrier(InstanceCount);
 
@@ -137,7 +137,7 @@ namespace FluentMigrator.Tests.IssueTests.GH1949
                         }))
                 .ToArray();
 
-            Assert.DoesNotThrowAsync(() => Task.WhenAll(tasks));
+            await Assert.DoesNotThrowAsync(() => Task.WhenAll(tasks));
 
             Assert.Multiple(
                 () =>
