@@ -411,7 +411,7 @@ var providerSwitches = fluentMigratorConfig.GetValue<string>("ProviderSwitches")
 
 ### Transaction Mode
 
-A run uses one transaction per migration by default. With transaction per session, the whole run is one transaction: if any migration fails, nothing is applied.
+A run uses one transaction per migration by default. With transaction per session, the whole run is one transaction: if any migration fails, the database rolls all of them back. On MySQL, Oracle, Snowflake, SAP HANA and, by default, Firebird, each schema change is committed on its own, so changes made before the failure stay.
 
 ```csharp
 services.Configure<RunnerOptions>(opt => {
