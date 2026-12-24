@@ -295,7 +295,7 @@ public class DataTypeConversions : Migration
             SET PriceDecimal = TRY_CONVERT(DECIMAL(10,2), PriceString)
             WHERE ISNUMERIC(PriceString) = 1");
 
-        IfDatabase(ProcessorIdConstants.Postgres).Execute.Sql(@"
+        IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql(@"
             UPDATE Products
             SET PriceDecimal = CASE
                 WHEN PriceString ~ '^[0-9]+\.?[0-9]*$' THEN PriceString::DECIMAL(10,2)

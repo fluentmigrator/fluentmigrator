@@ -236,7 +236,7 @@ public class DatabaseSpecificDevData : Migration
         IfDatabase("Sqlite")
             .Insert.IntoTable("TestData").Row(new { Data = "SQLite specific data" });
 
-        IfDatabase(ProcessorIdConstants.Postgres)
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
             .Insert.IntoTable("TestData").Row(new { Data = "PostgreSQL specific data" });
     }
 

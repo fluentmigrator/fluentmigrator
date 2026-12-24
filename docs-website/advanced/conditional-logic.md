@@ -13,7 +13,7 @@ It can take a single provider name or an array of provider names, or a custom pr
 IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("...");
 
 // Matches multiple providers
-IfDatabase(new[] { ProcessorIdConstants.SqlServer, ProcessorIdConstants.Postgres }).Execute.Sql("...");
+IfDatabase(new[] { ProcessorIdConstants.SqlServer, ProcessorIdConstants.PostgreSQL }).Execute.Sql("...");
 
 // Custom predicate function
 IfDatabase(db =>
@@ -21,6 +21,8 @@ IfDatabase(db =>
     db.StartsWith(ProcessorIdConstants.Postgres, StringComparison.InvariantCultureIgnoreCase)
 ).Execute.Sql("...");
 ```
+
+Use `ProcessorIdConstants.PostgreSQL` for PostgreSQL. In 8.0.1 and earlier, `ProcessorIdConstants.Postgres` doesn't match PostgreSQL 10 or later, and the statements are skipped without an error.
 
 ### Provider Detection
 
@@ -42,7 +44,7 @@ public class DatabaseProviderConditionals : Migration
             WHERE Name IS NOT NULL");
 
         // PostgreSQL specific features
-        IfDatabase(ProcessorIdConstants.Postgres).Execute.Sql(@"
+        IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql(@"
                     CREATE INDEX IX_CrossPlatformTable_JsonData
                     ON CrossPlatformTable USING GIN (JsonData)");
 
@@ -286,7 +288,7 @@ public class FeatureFlagConditionals : Migration
 
         // Create full-text search support
         IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("CREATE FULLTEXT CATALOG SearchCatalog AS DEFAULT");
-        IfDatabase(ProcessorIdConstants.Postgres).Execute.Sql("ALTER TABLE FeatureBasedTable ADD COLUMN SearchVector tsvector");
+        IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql("ALTER TABLE FeatureBasedTable ADD COLUMN SearchVector tsvector");
     }
 
     private void EnableAdvancedAnalytics()

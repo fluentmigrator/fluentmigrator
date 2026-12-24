@@ -196,7 +196,7 @@ public override void Up()
         ["LimitClause"] = "LIMIT 100"
     };
 
-    IfDatabase(ProcessorIdConstants.Postgres).Execute.Sql(@"
+    IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql(@"
         SELECT * 
         FROM Users 
         WHERE CreatedAt > $(CurrentDateTime) - INTERVAL '30 days'
@@ -373,7 +373,7 @@ public override void Up()
         SET LastLogin = GETUTCDATE()
         WHERE Email LIKE '%@company.com'");
 
-    IfDatabase(ProcessorIdConstants.Postgres).Execute.Sql(@"
+    IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql(@"
         UPDATE Users
         SET LastLogin = NOW()
         WHERE Email LIKE '%@company.com'");
@@ -482,7 +482,7 @@ public class ComplexDataMigration : Migration
         });
 
         // Since IfDatabase doesn't have a "not" operator, we'll handle common alternatives explicitly
-        IfDatabase(ProcessorIdConstants.Postgres, ProcessorIdConstants.MySql, ProcessorIdConstants.SQLite).Execute.Sql(@"
+        IfDatabase(ProcessorIdConstants.PostgreSQL, ProcessorIdConstants.MySql, ProcessorIdConstants.SQLite).Execute.Sql(@"
             UPDATE Users
             SET UpdatedAt = CURRENT_TIMESTAMP
             WHERE UpdatedAt IS NULL
@@ -590,7 +590,7 @@ public override void Up()
 ```csharp
 public override void Up()
 {
-    IfDatabase(ProcessorIdConstants.Postgres).Delegate(() =>
+    IfDatabase(ProcessorIdConstants.PostgreSQL).Delegate(() =>
     {
         // Create extension
         Execute.Sql("CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\"");

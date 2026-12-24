@@ -37,7 +37,8 @@ public class ExampleMigration : Migration
             command.Transaction = transaction;
             command.CommandText = "SELECT COUNT(*) FROM Users WHERE Active = 1";
             
-            var activeUserCount = (int)command.ExecuteScalar();
+            // COUNT(*) is an int on SQL Server and a long on most other databases
+            var activeUserCount = Convert.ToInt32(command.ExecuteScalar());
             
             // Use the result for conditional logic
             if (activeUserCount > 1000)
@@ -82,11 +83,21 @@ public class BulkDataMigration : Migration
     {
         Execute.WithConnection((connection, transaction) =>
         {
-            // Read data from source table
+            // Read all rows first: most drivers can't run another command while a reader is open
+            var users = new List<(object Id, object Name, object Email)>();
+
             var selectCommand = connection.CreateCommand();
             selectCommand.Transaction = transaction;
             selectCommand.CommandText = "SELECT Id, Name, Email FROM OldUsers";
-            
+
+            using (var reader = selectCommand.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    users.Add((reader["Id"], reader["Name"], reader["Email"]));
+                }
+            }
+
             var insertCommand = connection.CreateCommand();
             insertCommand.Transaction = transaction;
             insertCommand.CommandText = @"
@@ -109,17 +120,14 @@ public class BulkDataMigration : Migration
             createdParam.ParameterName = "@created";
             insertCommand.Parameters.Add(createdParam);
             
-            using (var reader = selectCommand.ExecuteReader())
+            foreach (var user in users)
             {
-                while (reader.Read())
-                {
-                    idParam.Value = reader["Id"];
-                    nameParam.Value = reader["Name"];
-                    emailParam.Value = reader["Email"];
-                    createdParam.Value = DateTime.UtcNow;
-                    
-                    insertCommand.ExecuteNonQuery();
-                }
+                idParam.Value = user.Id;
+                nameParam.Value = user.Name;
+                emailParam.Value = user.Email;
+                createdParam.Value = DateTime.UtcNow;
+
+                insertCommand.ExecuteNonQuery();
             }
         });
     }
@@ -197,13 +205,12 @@ public class DatabaseSpecificMigration : Migration
             // SQL Server specific operations
             var command = connection.CreateCommand();
             command.Transaction = transaction;
-            command.CommandText = @"
-                ALTER DATABASE CURRENT 
-                SET ENABLE_BROKER WITH ROLLBACK IMMEDIATE";
+            command.CommandText = "UPDATE STATISTICS Users WITH FULLSCAN";
+            command.CommandTimeout = 600; // in seconds
             command.ExecuteNonQuery();
         });
 
-        IfDatabase(ProcessorIdConstants.PostgreSql).Execute.WithConnection((connection, transaction) =>
+        IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.WithConnection((connection, transaction) =>
         {
             // PostgreSQL specific operations
             var command = connection.CreateCommand();
@@ -219,6 +226,8 @@ public class DatabaseSpecificMigration : Migration
     }
 }
 ```
+
+Some statements, such as SQL Server's `ALTER DATABASE`, can't run in a transaction. See [Per-Migration Transaction Behavior](../intro/configuration.md#per-migration-transaction-behavior).
 
 ### Error Handling and Validation
 
@@ -240,7 +249,7 @@ public class ValidatedMigration : Migration
                     FROM Users 
                     WHERE Email IS NULL OR Email = ''";
                 
-                var invalidCount = (int)validationCommand.ExecuteScalar();
+                var invalidCount = Convert.ToInt32(validationCommand.ExecuteScalar());
                 
                 if (invalidCount > 0)
                 {
@@ -309,6 +318,8 @@ Execute.WithConnection((connection, transaction) =>
     
     var parameter = command.CreateParameter();
     parameter.ParameterName = "@value";
+    parameter.DbType = DbType.String; // Prepare() needs the type, and SQL Server also the size
+    parameter.Size = 100;
     command.Parameters.Add(parameter);
     
     // Prepare once, execute many times

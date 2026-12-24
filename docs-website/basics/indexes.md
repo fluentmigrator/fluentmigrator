@@ -185,7 +185,7 @@ public class FilteredIndexes : Migration
             .WithColumn("CompletedDate").AsDateTime().Nullable();
 
         // Filtered index for SQL Server, or PostgreSQL
-        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.Postgres).Delegate(() =>
+        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.PostgreSQL).Delegate(() =>
         {
             Create.Index("IX_Orders_CustomerId_Active")
                 .OnTable("Orders")
@@ -204,7 +204,7 @@ public class FilteredIndexes : Migration
 
     public override void Down()
     {
-        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.Postgres).Delegate(() =>
+        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.PostgreSQL).Delegate(() =>
         {
             Delete.Index("IX_Orders_CustomerId_Active").OnTable("Orders");
             Delete.Index("IX_Orders_CompletedDate").OnTable("Orders");

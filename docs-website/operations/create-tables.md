@@ -301,7 +301,7 @@ public class CreateConditionalTables : Migration
             .WithColumn("XmlData").AsXml().Nullable();
 
         // PostgreSQL specific table
-        IfDatabase(ProcessorIdConstants.Postgres)
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
             .Create.Table("PostgresSpecific")
             .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
             .WithColumn("JsonData").AsString().Nullable();
@@ -314,7 +314,7 @@ public class CreateConditionalTables : Migration
         IfDatabase(ProcessorIdConstants.SqlServer)
             .Delete.Table("SqlServerSpecific");
 
-        IfDatabase(ProcessorIdConstants.Postgres)
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
             .Delete.Table("PostgresSpecific");
     }
 }

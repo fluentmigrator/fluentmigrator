@@ -477,7 +477,7 @@ public override void Up()
         .Execute.Sql("CREATE INDEX IX_Users_Email ON Users(Email) WITH (ONLINE=ON)");
 
     // Fallback for other databases
-    IfDatabase(ProcessorIdConstants.Postgres, ProcessorIdConstants.MySql)
+    IfDatabase(ProcessorIdConstants.PostgreSQL, ProcessorIdConstants.MySql)
         .Create.Index("IX_Users_Email").OnTable("Users").OnColumn("Email");
 }
 ```
@@ -770,7 +770,7 @@ public override void Up()
     IfDatabase(ProcessorIdConstants.SqlServer)
         .Execute.Sql("SELECT TOP 10 * FROM Users");
 
-    IfDatabase(ProcessorIdConstants.Postgres, ProcessorIdConstants.MySql)
+    IfDatabase(ProcessorIdConstants.PostgreSQL, ProcessorIdConstants.MySql)
         .Execute.Sql("SELECT * FROM Users LIMIT 10");
 }
 ```
@@ -869,7 +869,7 @@ public override void Up()
 ```csharp
 public override void Up()
 {
-    IfDatabase(ProcessorIdConstants.Postgres)
+    IfDatabase(ProcessorIdConstants.PostgreSQL)
         .Execute.Sql("CREATE INDEX CONCURRENTLY IX_Users_Email ON Users (Email)");
 
     IfDatabase(ProcessorIdConstants.SqlServer)

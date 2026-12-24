@@ -78,7 +78,7 @@ public override void Up()
         EventType = "SystemInitialized"
     });
 
-    IfDatabase(ProcessorIdConstants.Postgres).Insert.IntoTable("SystemEvents").Row(new
+    IfDatabase(ProcessorIdConstants.PostgreSQL).Insert.IntoTable("SystemEvents").Row(new
     {
         EventTime = RawSql.Insert("NOW()"),
         Username = RawSql.Insert("current_user"),
@@ -119,7 +119,7 @@ public override void Up()
         .Set(new { ModifiedAt = RawSql.Insert("GETUTCDATE()") })
         .Where(new { IsActive = true });
 
-    IfDatabase(ProcessorIdConstants.Postgres)
+    IfDatabase(ProcessorIdConstants.PostgreSQL)
         .Update.Table("Users")
         .Set(new { ModifiedAt = RawSql.Insert("NOW()") })
         .Where(new { IsActive = true });
@@ -142,7 +142,7 @@ public override void Up()
         .Set(new { IsArchived = true })
         .Where(new { CreatedAt = RawSql.Insert("< DATEADD(day, -30, GETDATE())") });
 
-    IfDatabase(ProcessorIdConstants.Postgres)
+    IfDatabase(ProcessorIdConstants.PostgreSQL)
         .Update.Table("TempData")
         .Set(new { IsArchived = true })
         .Where(new { CreatedAt = RawSql.Insert("< NOW() - INTERVAL '30 days'") });
@@ -169,7 +169,7 @@ public override void Up()
         .Delete.FromTable("AuditLog")
         .Where(new { CreatedAt = RawSql.Insert("< DATEADD(month, -6, GETDATE())") });
 
-    IfDatabase(ProcessorIdConstants.Postgres)
+    IfDatabase(ProcessorIdConstants.PostgreSQL)
         .Delete.FromTable("AuditLog")
         .Where(new { CreatedAt = RawSql.Insert("< NOW() - INTERVAL '6 months'") });
 
@@ -224,7 +224,7 @@ public class AdvancedRawSqlMigration : Migration
             });
         });
 
-        IfDatabase(ProcessorIdConstants.Postgres).Delegate(() =>
+        IfDatabase(ProcessorIdConstants.PostgreSQL).Delegate(() =>
         {
             Insert.IntoTable("Users").Row(new
             {
@@ -299,7 +299,7 @@ public override void Up()
             CreatedAt = RawSql.Insert("GETUTCDATE()")
         });
 
-    IfDatabase(ProcessorIdConstants.Postgres)
+    IfDatabase(ProcessorIdConstants.PostgreSQL)
         .Insert.IntoTable("Events").Row(new
         {
             Id = RawSql.Insert("gen_random_uuid()"),
