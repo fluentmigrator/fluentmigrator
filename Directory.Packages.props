@@ -70,19 +70,19 @@
   <ItemGroup Label="Database drivers">
     <PackageVersion Include="FirebirdSql.Data.FirebirdClient" Version="10.3.4" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
-    <PackageVersion Include="MySql.Data" Version="9.3.0" />
+    <PackageVersion Include="MySql.Data" Version="9.7.0" />
     <!-- Stay at 2.6.1 or later: earlier versions can send the password to an unverified server (GHSA-473q-m89c-ghf8). -->
     <PackageVersion Include="MySqlConnector" Version="2.6.2" />
     <!-- Net.IBM.Data.Db2 is Windows-only; the -lnx variant is its Linux counterpart. -->
     <PackageVersion Include="Net.IBM.Data.Db2" Version="9.0.0.300" />
     <PackageVersion Include="Net.IBM.Data.Db2-lnx" Version="9.0.0.300" />
-    <PackageVersion Include="Npgsql" Version="8.0.7" />
+    <PackageVersion Include="Npgsql" Version="8.0.9" />
     <!-- SAP's license for this package must be accepted to restore it, so only test/FluentMigrator.Tests/Invoke-HanaTests.ps1 opts in. -->
     <PackageVersion Include="Sap.Data.Hana.Net.v8.0" Version="2.30.32" />
     <!-- Oracle.DataAccess.x86.4 is the legacy unmanaged x86 driver used by the x86 Console build. -->
     <PackageVersion Include="Oracle.DataAccess.x86.4" Version="4.112.3" />
-    <PackageVersion Include="Oracle.ManagedDataAccess" Version="23.8.0" />
-    <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.8.0" />
+    <PackageVersion Include="Oracle.ManagedDataAccess" Version="23.26.400" />
+    <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.400" />
     <!--
       5.0.0 replaced Snowflake.Data's log4net dependency with Microsoft.Extensions.Logging, which is
       what clears the NU1902 advisory against log4net 2.0.12 (GHSA-4f7c-pmjv-c25w, fixed in log4net
@@ -156,14 +156,14 @@
   </ItemGroup>
 
   <ItemGroup Label="Tests">
-    <PackageVersion Include="Autofac" Version="8.3.0" />
-    <PackageVersion Include="Autofac.Extensions.DependencyInjection" Version="10.0.0" />
+    <PackageVersion Include="Autofac" Version="9.3.5" />
+    <PackageVersion Include="Autofac.Extensions.DependencyInjection" Version="11.0.3" />
     <PackageVersion Include="Brutal.Dev.StrongNameSigner" Version="3.7.1" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="9.0.7" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="9.0.23" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="NUnit" Version="5.0.0" />
