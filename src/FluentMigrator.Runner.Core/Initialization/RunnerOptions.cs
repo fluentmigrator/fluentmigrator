@@ -78,7 +78,9 @@ namespace FluentMigrator.Runner.Initialization
         /// Use one transaction for the whole session
         /// </summary>
         /// <remarks>
-        /// The default transaction behavior is to use one transaction per migration.
+        /// The default transaction behavior is to use one transaction per migration. With one transaction for the
+        /// whole session, every migration runs inside it, including those marked
+        /// <see cref="TransactionBehavior.None"/> and maintenance migrations at every stage.
         /// </remarks>
         public bool TransactionPerSession { get; set; }
 
