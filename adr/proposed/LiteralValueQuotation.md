@@ -20,8 +20,8 @@ Without a rule for these types, the quoter wrote them unquoted in the current cu
    type that `AsDate()` or `AsTime()` creates. The quoters for Db2, Firebird, MySQL, Oracle, SAP HANA and SQL Server
    2000 and 2005 drop the fraction digits they don't write.
 3. Both types exist [since .NET 6](https://learn.microsoft.com/en-us/dotnet/api/system.dateonly), so the code is inside
-   `#if NET`. The `net48` and `netstandard2.0` builds can't name the types and are unchanged. A .NET 6 or 7 application
-   that gets a `netstandard2.0` build still has the old behavior.
+   `#if NET`. The `net48` and `netstandard2.0` builds can't name the types, so their quoting is unchanged. A .NET 6 or 7
+   application that gets a `netstandard2.0` build still has the old behavior.
 4. `Json` and `Vector`, added to `SqlDbType` in [.NET 9][json] and [.NET 10][vector], are not covered:
    JSON passed as a string is already quoted, and objects for these types would need their own change.
 
@@ -48,10 +48,10 @@ Notes on the table:
 - Only `DateOnly` on SQLite and PostgreSQL was run against a database. Everything else comes from the linked pages.
 - A date string in a Db2 `TIMESTAMP` column: Db2 for i [accepts it][db2i], with a time of zero. The LUW manual says so
   for [comparisons][db2-compare]; that an insert behaves alike is inferred.
-- On SAP HANA `AsDate()` and `AsTime()` create `DATETIME`, which the manual's list of types doesn't have. What these
-  literals do in such a column is unknown. If it keeps fractions of a second, a `TimeOnly` loses them; `TIMESTAMP`, the
-  type with fractions, is documented only with a date in front of the time. The manual also has a
-  [`time'11:00:00.001'`][hana-constant] constant, whose result is shown as `11:00:00 AM`.
+- On SAP HANA `AsTime()` creates `TIME`; before #2559 it created `DATETIME`. `AsDate()` still creates `DATETIME`, which
+  the manual's list of types doesn't have, so what a `DateOnly` literal does in such a column is unknown.
+- On SAP HANA a `TimeSpan` with a fraction of a second is still written with seven digits, which the formats for `TIME`
+  don't have. The manual does show a [`time'11:00:00.001'`][hana-constant] constant, with the result `11:00:00 AM`.
 - SAP HANA stays untested: running it means accepting its EULA, which the project doesn't do.
 - On Redshift `AsDate()` and `AsTime()` throw `NotSupportedException`: its type map has neither type. The literals are
   for columns created another way, such as with `AsCustom("date")`.
