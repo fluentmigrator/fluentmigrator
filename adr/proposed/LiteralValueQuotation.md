@@ -17,8 +17,8 @@ Without a rule for these types, the quoter wrote them unquoted in the current cu
 1. `DateOnly` is written as `'yyyy-MM-dd'` and `TimeOnly` as `'HH:mm:ss'`, with seven fraction digits if the value has a
    fraction. Both are independent of the culture.
 2. A quoter overrides `FormatDateOnly` or `FormatTimeOnly` where the database documents a different form for the column
-   type that `AsDate()` or `AsTime()` creates. The quoters for Db2, Firebird, MySQL, Oracle and SQL Server 2000 and 2005
-   drop the fraction digits they don't write.
+   type that `AsDate()` or `AsTime()` creates. The quoters for Db2, Firebird, MySQL, Oracle, SAP HANA and SQL Server
+   2000 and 2005 drop the fraction digits they don't write.
 3. Both types exist [since .NET 6](https://learn.microsoft.com/en-us/dotnet/api/system.dateonly), so the code is inside
    `#if NET`. The `net48` and `netstandard2.0` builds can't name the types and are unchanged. A .NET 6 or 7 application
    that gets a `netstandard2.0` build still has the old behavior.
@@ -37,7 +37,7 @@ Without a rule for these types, the quoter wrote them unquoted in the current cu
 | Db2 | [`'2026-12-24'`][db2-date] | [`'18:04:05'`][db2-time]: no format has a fraction | No reference to either type in Net.IBM.Data.Db2 9.0.0.300, and no documentation found |
 | Firebird | [`'2026-12-24'`][fb] | `'18:04:05.1234'`: [four digits at most][fb] | FirebirdSql.Data.FirebirdClient, [since 9.0][fbclient] |
 | Snowflake | [`'2026-12-24'`][snow] | [`'18:04:05.1234567'`][snow] | No reference to either type in Snowflake.Data 6.6.0 |
-| SAP HANA | [`'2026-12-24'`][hana] for `DATE` | [`'18:04:05'`][hana-time] for `TIME`; a fraction is written with seven digits, which isn't documented | No documentation found for Sap.Data.Hana |
+| SAP HANA | [`'2026-12-24'`][hana] for `DATE` | [`'18:04:05'`][hana] for `TIME`, which has whole seconds | No documentation found for Sap.Data.Hana |
 
 Notes on the table:
 
@@ -49,7 +49,10 @@ Notes on the table:
 - A date string in a Db2 `TIMESTAMP` column: Db2 for i [accepts it][db2i], with a time of zero. The LUW manual says so
   for [comparisons][db2-compare]; that an insert behaves alike is inferred.
 - On SAP HANA `AsDate()` and `AsTime()` create `DATETIME`, which the manual's list of types doesn't have. What these
-  literals do in such a column is unknown, so the fraction was left as it is.
+  literals do in such a column is unknown. If it keeps fractions of a second, a `TimeOnly` loses them; `TIMESTAMP`, the
+  type with fractions, is documented only with a date in front of the time. The manual also has a
+  [`time'11:00:00.001'`][hana-constant] constant, whose result is shown as `11:00:00 AM`.
+- SAP HANA stays untested: running it means accepting its EULA, which the project doesn't do.
 - On Redshift `AsDate()` and `AsTime()` throw `NotSupportedException`: its type map has neither type. The literals are
   for columns created another way, such as with `AsCustom("date")`.
 
@@ -79,5 +82,5 @@ Notes on the table:
 [fb]: https://firebirdsql.org/file/documentation/html/en/refdocs/fblangref50/firebird-50-language-reference.html#fblangref50-commons-datetime-format-syntax
 [fbclient]: https://github.com/FirebirdSQL/NETProvider/blob/9.0.0.0/src/FirebirdSql.Data.FirebirdClient/Common/TypeHelper.cs#L477-L483
 [snow]: https://docs.snowflake.com/en/sql-reference/date-time-input-output
-[hana]: https://help.sap.com/doc/9b40bf74f8644b898fb07dabdd2a36ad/2.0.07/en-US/SAP_HANA_SQL_Reference_Guide_en.pdf#page=42
-[hana-time]: https://help.sap.com/doc/9b40bf74f8644b898fb07dabdd2a36ad/2.0.07/en-US/SAP_HANA_SQL_Reference_Guide_en.pdf#page=43
+[hana]: https://help.sap.com/docs/SAP_HANA_PLATFORM/4fe29514fd584807ac9f2a04f6754767/3f81ccc7e35d44cbbc595c7d552c202a.html
+[hana-constant]: https://help.sap.com/doc/9b40bf74f8644b898fb07dabdd2a36ad/2.0.07/en-US/SAP_HANA_SQL_Reference_Guide_en.pdf#page=34

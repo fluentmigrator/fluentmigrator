@@ -25,6 +25,7 @@ using FluentMigrator.Runner.Generators.DB2;
 using FluentMigrator.Runner.Generators.DB2.iSeries;
 using FluentMigrator.Runner.Generators.Firebird;
 using FluentMigrator.Runner.Generators.Generic;
+using FluentMigrator.Runner.Generators.Hana;
 using FluentMigrator.Runner.Generators.MySql;
 using FluentMigrator.Runner.Generators.Oracle;
 using FluentMigrator.Runner.Generators.SqlServer;
@@ -416,6 +417,7 @@ namespace FluentMigrator.Tests.Unit.Generators.GenericGenerator
             new Db2ISeriesQuoter().QuoteValue(value).ShouldBe("'18:04:05'");
             new FirebirdQuoter(false).QuoteValue(value).ShouldBe("'18:04:05.1239'");
             new FirebirdQuoter(false).QuoteValue(new TimeOnly(18, 4, 5)).ShouldBe("'18:04:05'");
+            new HanaQuoter().QuoteValue(value).ShouldBe("'18:04:05'");
             new SqlServer2000Quoter().QuoteValue(value).ShouldBe("'18:04:05.123'");
             new SqlServer2005Quoter().QuoteValue(value).ShouldBe("'18:04:05.123'");
             new SqlServer2005Quoter().QuoteValue(new TimeOnly(18, 4, 5)).ShouldBe("'18:04:05'");
