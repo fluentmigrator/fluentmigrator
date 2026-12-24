@@ -27,7 +27,7 @@ namespace FluentMigrator.DotNet.Cli.Commands
     {
         public Migrate Parent { get; set; }
 
-        [Option("-t|--target <TARGET_VERSION>", Description = "The specific version to migrate.")]
+        [Option("-t|--target <TARGET_VERSION>", Description = "The version to revert to. Migrations after it are reverted. Without it, all migrations are reverted.")]
         public long TargetVersion { get; set; }
 
         private int OnExecute(IConsole console)

@@ -58,6 +58,10 @@ Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a
 Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --version 0
 ```
 
+::: warning
+`--task migrate:down` without `--version` reverts **all** migrations.
+:::
+
 ## Command Line Parameters
 
 ### Required Parameters
