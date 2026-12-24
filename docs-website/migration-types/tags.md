@@ -166,13 +166,13 @@ public class ProductionOptimizations : Migration
     {
         Create.Index("IX_Users_Email_Optimized")
             .OnTable("Users")
-            .OnColumn("Email")
-            .WithOptions().Clustered();
+            .OnColumn("Email").Ascending()
+            .WithOptions().NonClustered();
     }
 
     public override void Down()
     {
-        Delete.Index("IX_Users_Email_Optimized");
+        Delete.Index("IX_Users_Email_Optimized").OnTable("Users");
     }
 }
 
