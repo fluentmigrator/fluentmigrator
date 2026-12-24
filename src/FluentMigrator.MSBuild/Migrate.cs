@@ -63,6 +63,7 @@ namespace FluentMigrator.MSBuild
         private string _databaseType;
 
         private int? _timeout;
+        private long? _version;
 
         [Required]
         public string Connection { get; set; }
@@ -100,7 +101,11 @@ namespace FluentMigrator.MSBuild
 
         public string Task { get; set; }
 
-        public long Version { get; set; }
+        public long Version
+        {
+            get => _version ?? 0;
+            set => _version = value;
+        }
 
         public int Steps { get; set; }
 
@@ -173,6 +178,13 @@ namespace FluentMigrator.MSBuild
             if (Targets == null || Targets.Length == 0)
             {
                 Log.LogError("You must specify a migration assemblies ");
+                return false;
+            }
+
+            // Without this, the missing version would be read as 0, which reverts everything.
+            if (Task == "rollback:toversion" && _version == null)
+            {
+                Log.LogError("You must specify the version to roll back to. To revert all migrations, use the task rollback:all.");
                 return false;
             }
 
