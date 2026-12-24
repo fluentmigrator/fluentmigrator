@@ -31,7 +31,7 @@ namespace FluentMigrator.DotNet.Cli.Commands
 
         [Argument(0, "version", "The target version to rollback to.")]
         [Required]
-        public long Version { get; set; }
+        public long? Version { get; set; }
 
         private int OnExecute(IConsole console)
         {

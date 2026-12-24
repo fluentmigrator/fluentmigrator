@@ -31,7 +31,7 @@ namespace FluentMigrator.DotNet.Cli.Commands
 
         [Argument(0, "steps", "The number of versions to rollback.")]
         [Required]
-        public int Steps { get; set; }
+        public int? Steps { get; set; }
 
         private int OnExecute(IConsole console)
         {
