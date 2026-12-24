@@ -411,7 +411,7 @@ var providerSwitches = fluentMigratorConfig.GetValue<string>("ProviderSwitches")
 
 ### Transaction Mode
 
-A run uses one transaction per migration by default. With transaction per session, the whole run is one transaction: if any migration fails, nothing is applied.
+A run uses one transaction per migration by default. With transaction per session, the whole run is one transaction: if any migration fails, the database rolls all of them back. On MySQL, Oracle, Snowflake, SAP HANA and, by default, Firebird, each schema change is committed on its own, so changes made before the failure stay.
 
 ```csharp
 services.Configure<RunnerOptions>(opt => {
@@ -447,7 +447,7 @@ A statement that a database refuses to run in a transaction (PostgreSQL's `CREAT
 
 ### Transactions in Preview Scripts (9.0+)
 
-A preview (`--preview`) or connectionless (`--no-connection`) run executes nothing, so it writes its transactions into the script instead. Each migration and the row it adds to the version table go between the database's begin and commit statements; with transaction per session, the whole script does. A migration with `TransactionBehavior.None` stays outside any transaction with transaction per migration. With transaction per session it is inside the session's transaction, in the script as in a live run. A connected run writes the same statements to its output file, header included.
+A preview (`--preview`) or connectionless (`--no-connection`) run executes nothing, so it writes its transactions into the script instead. Each migration and the row it adds to the version table go between the database's begin and commit statements; with transaction per session, the whole script does. A migration with `TransactionBehavior.None` stays outside any transaction with transaction per migration. With transaction per session it is inside the session's transaction, in the script as in a live run. A connected run writes the same statements to its output file, header included. Its console output leaves out the header's comments, which are advice on running the script.
 
 | Database | What the script contains |
 |---|---|

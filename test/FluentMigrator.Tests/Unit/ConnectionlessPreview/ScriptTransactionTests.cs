@@ -34,6 +34,7 @@ using FluentMigrator.Runner.Generators.Snowflake;
 using FluentMigrator.Runner.Generators.SQLite;
 using FluentMigrator.Runner.Generators.SqlServer;
 using FluentMigrator.Runner.Initialization;
+using FluentMigrator.Runner.Logging;
 using FluentMigrator.Runner.Processors;
 using FluentMigrator.Runner.Processors.Firebird;
 using FluentMigrator.Runner.Processors.Postgres;
@@ -316,6 +317,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         /// A connected run logs what a preview writes, header included: the stop-on-error advice, the prologue
         /// (<c>SET XACT_ABORT ON;</c> on SQL Server) or, where DDL commits on its own, the comment saying so. Without the
         /// prologue, the output of a connected SQL Server run could commit half a migration when it is run again.
+        /// The header messages have their own event id there, so that the console can leave them out (#2563).
         /// </summary>
         [TestCaseSource(nameof(HeaderCases))]
         public void AConnectedRunLogsTheScriptAPreviewWrites(IMigrationGenerator generator)
@@ -337,8 +339,28 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             connectedWriter.LogRollback();
 
             connected.Sql.ShouldBe(preview.Sql);
-            connected.Say.ShouldBe(preview.Say);
-            connected.Say.ShouldNotBeEmpty();
+            connected.ScriptHeader.ShouldBe(preview.Say);
+            connected.ScriptHeader.ShouldNotBeEmpty();
+            connected.Say.ShouldBeEmpty();
+            preview.ScriptHeader.ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// The advice on running the script belongs in the output file of a connected run, and in a preview. On the console
+        /// of a live run there is no script to run (#2563).
+        /// </summary>
+        [TestCaseSource(nameof(HeaderCases))]
+        public void AConnectedRunWritesTheHeaderToTheScriptAndNotToTheConsole(IMigrationGenerator generator)
+        {
+            var advice = ((ITransactionScriptGenerator)generator).StopOnErrorAdvice;
+
+            var connected = WriteWithRealLoggers(generator, writer => writer.LogBegin());
+            connected.Script.ShouldContain(advice);
+            connected.Console.ShouldBeEmpty();
+
+            var preview = WriteWithRealLoggers(generator, writer => writer.Begin());
+            preview.Script.ShouldBe(connected.Script);
+            preview.Console.ShouldContain(advice);
         }
 
         [Test]
@@ -371,6 +393,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
 
             connected.Sql.ShouldBeEmpty();
             connected.Say.ShouldBeEmpty();
+            connected.ScriptHeader.ShouldBeEmpty();
         }
 
         [Test]
@@ -506,6 +529,22 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             return captured;
         }
 
+        private static (string Script, string Console) WriteWithRealLoggers(
+            IMigrationGenerator generator,
+            Action<TransactionScriptWriter> write)
+        {
+            using var script = new StringWriter();
+            using var console = new StringWriter();
+            using var scriptProvider = new SqlScriptFluentMigratorLoggerProvider(script, disposeWriter: false);
+            using var loggerFactory = new LoggerFactory();
+            loggerFactory.AddProvider(scriptProvider);
+            loggerFactory.AddProvider(new RunnerLoggerProvider(console));
+
+            write(new TransactionScriptWriter(generator, loggerFactory.CreateLogger("test"), new ProcessorOptions(), () => "Db"));
+
+            return (script.ToString(), console.ToString());
+        }
+
         private static TestCaseData Generator(
             string name,
             IMigrationGenerator generator,
@@ -525,6 +564,25 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             public List<string> Sql { get; } = new List<string>();
 
             public List<string> Say { get; } = new List<string>();
+
+            public List<string> ScriptHeader { get; } = new List<string>();
+        }
+
+        // What FluentMigratorConsoleLogger does, without the colors and the process-wide console.
+        private sealed class RunnerLoggerProvider : ILoggerProvider
+        {
+            private readonly ILogger _logger;
+
+            public RunnerLoggerProvider(TextWriter output)
+            {
+                _logger = new FluentMigratorRunnerLogger(output, output, new FluentMigratorLoggerOptions());
+            }
+
+            public ILogger CreateLogger(string categoryName) => _logger;
+
+            public void Dispose()
+            {
+            }
         }
 
         private sealed class CaptureLoggerProvider : ILoggerProvider
@@ -573,6 +631,10 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
                     else if (eventId == RunnerEventIds.Say)
                     {
                         _captured.Say.Add(message);
+                    }
+                    else if (eventId == RunnerEventIds.ScriptHeader)
+                    {
+                        _captured.ScriptHeader.Add(message);
                     }
                 }
             }
