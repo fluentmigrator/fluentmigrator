@@ -31,7 +31,7 @@ services.AddFluentMigratorCore()
 
 #### Failed Migrations
 
-`AddFirebird()` makes FluentMigrator commit after every statement, because in Firebird, data statements can't use a new table or column until the transaction that created it is committed. If a migration fails partway, everything it did before the failure stays. See [What a Failed Migration Leaves Behind](../intro/configuration.md#what-a-failed-migration-leaves-behind).
+`AddFirebird()` makes FluentMigrator commit after every statement, because in Firebird, data statements can't use a new table or column until the transaction that created it is committed. If a migration fails partway, the statements that ran before the failure stay. An `Execute.WithConnection` callback is committed only when it returns, so if it throws, its own changes are rolled back. See [What a Failed Migration Leaves Behind](../intro/configuration.md#what-a-failed-migration-leaves-behind).
 
 To have a failed migration rolled back, turn these commits off. A migration then can't insert into a table that it creates, so put the data in a later migration, and use transaction per migration:
 

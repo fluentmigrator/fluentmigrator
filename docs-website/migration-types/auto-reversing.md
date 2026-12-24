@@ -417,6 +417,6 @@ public class SchemaEvolution : AutoReversingMigration
 
 If a rollback fails, the runner rolls back its transaction, and the migration stays recorded as applied. On some databases, the operations that were already reversed stay reversed: see [What a Failed Migration Leaves Behind](../intro/configuration.md#what-a-failed-migration-leaves-behind).
 
-A `try`/`catch` in `Up()` can't handle a database error, in an auto-reversing migration or any other. `Up()` only collects the operations, and the runner executes them after it returns.
+A `try`/`catch` in `Up()` can't handle an error from the migration's operations, in an auto-reversing migration or any other. `Up()` only collects them, and the runner executes them after it returns. Only checks such as `Schema.Table("Users").Exists()` query the database during `Up()`.
 
 Auto-reversing migrations in FluentMigrator provide a powerful way to reduce boilerplate code while maintaining clean rollback capabilities. Use them for structural changes while always implementing custom Down() methods for data operations and complex business logic.

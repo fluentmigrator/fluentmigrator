@@ -453,7 +453,7 @@ When a migration fails, the runner rolls back its transaction or, with transacti
 |---|---|
 | SQL Server, PostgreSQL, Redshift, SQLite, DB2 for Linux, Unix and Windows | Schema and data changes are rolled back. On Redshift, `TRUNCATE` commits the transaction, so it stays, along with the changes before it |
 | MySQL, MariaDB, Oracle, Snowflake, SAP HANA | Each schema change commits the transaction, so it stays, along with the data changes before it |
-| Firebird | By default, FluentMigrator commits after every statement, so everything before the failure stays. See [Firebird](../providers/others.md#firebird) |
+| Firebird | By default, FluentMigrator commits after every statement, and after an `Execute.WithConnection` callback that returns without an error. Whatever it committed before the failure stays. See [Firebird](../providers/others.md#firebird) |
 
 On any database, nothing is rolled back for a migration that runs without a transaction, which is `TransactionBehavior.None` with transaction per migration.
 
