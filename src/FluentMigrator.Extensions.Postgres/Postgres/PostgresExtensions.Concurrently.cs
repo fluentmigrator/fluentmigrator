@@ -33,10 +33,13 @@ namespace FluentMigrator.Postgres
         /// <param name="expression"></param>
         /// <returns>The next step</returns>
         /// <remarks>
-        /// To use this feature is necessary mark the migration to not use transaction.
-        /// sample:
+        /// PostgreSQL refuses <c>CREATE INDEX CONCURRENTLY</c> in a transaction. Mark the migration
+        /// <see cref="TransactionBehavior.None"/>, and run it with transaction per migration: with transaction per
+        /// session, every migration runs inside the session's transaction.
+        /// <code>
         /// [Migration(1, TransactionBehavior.None)]
         /// public class SomeMigration : Migration
+        /// </code>
         /// </remarks>
         public static ICreateIndexOptionsSyntax AsConcurrently(this ICreateIndexOptionsSyntax expression)
         {
@@ -54,10 +57,13 @@ namespace FluentMigrator.Postgres
         /// <param name="isConcurrently">if should or shouldn't be concurrently</param>
         /// <returns>The next step</returns>
         /// <remarks>
-        /// To use this feature is necessary mark the migration to not use transaction.
-        /// sample:
+        /// PostgreSQL refuses <c>CREATE INDEX CONCURRENTLY</c> in a transaction. Mark the migration
+        /// <see cref="TransactionBehavior.None"/>, and run it with transaction per migration: with transaction per
+        /// session, every migration runs inside the session's transaction.
+        /// <code>
         /// [Migration(1, TransactionBehavior.None)]
         /// public class SomeMigration : Migration
+        /// </code>
         /// </remarks>
         public static ICreateIndexOptionsSyntax AsConcurrently(this ICreateIndexOptionsSyntax expression, bool isConcurrently)
         {

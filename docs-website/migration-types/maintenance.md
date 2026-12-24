@@ -199,7 +199,7 @@ public class FinalDatabaseMaintenance : Migration
 
 ## Custom Transaction Behavior
 
-Maintenance migrations support custom transaction behavior:
+Maintenance migrations take a transaction behavior, as other migrations do. `TransactionBehavior.None` means the migration doesn't open a transaction of its own. With transaction per migration, the default, it runs without one. With transaction per session, every stage, `BeforeAll` and `AfterAll` included, runs inside the session's transaction, so a statement that can't run in a transaction fails there and rolls back the whole session.
 
 ```csharp
 [Maintenance(MigrationStage.AfterAll, TransactionBehavior.None)]
@@ -207,7 +207,8 @@ public class NonTransactionalMaintenance : Migration
 {
     public override void Up()
     {
-        // Operations that can't run in a transaction
+        // SQL Server refuses BACKUP in a transaction:
+        // run with transaction per migration, not per session.
         Execute.Sql("BACKUP DATABASE MyApp TO DISK = 'C:\\Backups\\MyApp.bak'");
         Execute.Sql("DBCC SHRINKDATABASE(MyApp)");
     }
@@ -495,7 +496,7 @@ public class DevelopmentMaintenance : Migration
 - Remember: BeforeAll → (BeforeEach → Migration → AfterEach)* → BeforeProfiles → Profiles → AfterAll
 
 **3. Transaction conflicts**
-- Use `TransactionBehavior.None` for operations that can't run in transactions
+- For operations that can't run in transactions, use `TransactionBehavior.None` and run with transaction per migration. With transaction per session, maintenance migrations at every stage run inside the session's transaction
 - Be careful with DDL operations in maintenance migrations
 
 ### Debugging Maintenance Migrations

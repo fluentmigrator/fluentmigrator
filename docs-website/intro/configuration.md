@@ -409,36 +409,45 @@ var providerSwitches = fluentMigratorConfig.GetValue<string>("ProviderSwitches")
 
 ## Transaction Configuration
 
-### Global Transaction Behavior
+### Transaction Mode
+
+A run uses one transaction per migration by default. With transaction per session, the whole run is one transaction: if any migration fails, nothing is applied.
 
 ```csharp
-.ConfigureGlobalProcessorOptions(opt => {
-    opt.TransactionBehavior = TransactionBehavior.Default; // Use transactions
-    // or
-    opt.TransactionBehavior = TransactionBehavior.None;    // No transactions
-})
+services.Configure<RunnerOptions>(opt => {
+    opt.TransactionPerSession = true; // one transaction for the whole run
+});
 ```
 
-### Per-Migration Transaction Control
+On the command line, use `-m Session` (dotnet-fm), `--transaction-per-session` or `--tps` (Migrate.exe), or `TransactionPerSession="true"` (MSBuild task).
+
+### Per-Migration Transaction Behavior
+
+A migration marked `TransactionBehavior.None` doesn't open a transaction of its own; the run's mode decides the rest. With transaction per migration, it runs without a transaction. With transaction per session, it runs inside the session's transaction, like every other migration, maintenance migrations included.
 
 ```csharp
-[Migration(1)]
-[Maintenance(MigrationStage.BeforeAll, TransactionBehavior.None)]
-public class SetupMigration : Migration
+[Migration(1, TransactionBehavior.None)]
+public class EnableSnapshotIsolation : Migration
 {
     public override void Up()
     {
-        // This migration runs without a transaction
-        Execute.Sql("CREATE DATABASE MyApp");
+        // SQL Server refuses ALTER DATABASE in a transaction, so run this
+        // migration with transaction per migration, not per session.
+        Execute.Sql("ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON");
     }
 
-    public override void Down() { }
+    public override void Down()
+    {
+        Execute.Sql("ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION OFF");
+    }
 }
 ```
 
+A statement that a database refuses to run in a transaction (PostgreSQL's `CREATE INDEX CONCURRENTLY`, SQL Server's `ALTER DATABASE`, SQLite's `VACUUM`) needs `TransactionBehavior.None` and a run with transaction per migration. In a session run it fails, and the whole session rolls back. To keep the rest of your migrations per session, run that migration in a separate invocation.
+
 ### Transactions in Preview Scripts (9.0+)
 
-A preview (`--preview`) or connectionless (`--no-connection`) run executes nothing, so it writes its transactions into the script instead. Each migration and the row it adds to the version table go between the database's begin and commit statements; with transaction per session, the whole script does. A migration with `TransactionBehavior.None` stays outside, except with transaction per session: the runner then keeps it in the session's transaction, in a live run as in a script, so a statement that can't run in a transaction (`CREATE INDEX CONCURRENTLY`, SQLite's `VACUUM`) fails ([#2528](https://github.com/fluentmigrator/fluentmigrator/issues/2528)). A connected run writes the same statements to its output file, header included.
+A preview (`--preview`) or connectionless (`--no-connection`) run executes nothing, so it writes its transactions into the script instead. Each migration and the row it adds to the version table go between the database's begin and commit statements; with transaction per session, the whole script does. A migration with `TransactionBehavior.None` stays outside any transaction with transaction per migration. With transaction per session it is inside the session's transaction, in the script as in a live run. A connected run writes the same statements to its output file, header included.
 
 | Database | What the script contains |
 |---|---|
