@@ -75,6 +75,8 @@ public class ExampleMigration : Migration
 
 ### Bulk Data Operations
 
+Use this pattern when C# has to process the rows. It loads them all into memory. To copy rows unchanged, use `Execute.Sql` with one `INSERT INTO ... SELECT` statement, which is faster.
+
 ```csharp
 [Migration(20240101002)]
 public class BulkDataMigration : Migration
@@ -205,6 +207,7 @@ public class DatabaseSpecificMigration : Migration
             // SQL Server specific operations
             var command = connection.CreateCommand();
             command.Transaction = transaction;
+            // Rolling back the migration doesn't undo this statement
             command.CommandText = "UPDATE STATISTICS Users WITH FULLSCAN";
             command.CommandTimeout = 600; // in seconds
             command.ExecuteNonQuery();
@@ -318,7 +321,9 @@ Execute.WithConnection((connection, transaction) =>
     
     var parameter = command.CreateParameter();
     parameter.ParameterName = "@value";
-    parameter.DbType = DbType.String; // Prepare() needs the type, and SQL Server also the size
+    // Prepare() needs the type, and SQL Server also the size.
+    // Use the column's size: longer values are cut off without an error.
+    parameter.DbType = DbType.String;
     parameter.Size = 100;
     command.Parameters.Add(parameter);
     

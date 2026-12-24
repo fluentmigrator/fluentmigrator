@@ -167,25 +167,26 @@ public class CreateOrdersSystem : AutoReversingMigration
 Some operations cannot be automatically reversed because they might result in data loss or require custom logic. `AutoReversingMigration` has no `Execute`, `Update` or `Delete` of its own, so the compiler rejects those. Others, such as `Alter.Column`, `Create.Sequence` and `IfDatabase(...).Execute.Sql`, compile and run, and fail only when you roll the migration back.
 
 ### Data Operations
-`Insert.IntoTable` can be used in an `AutoReversingMigration`: a rollback deletes the rows with the inserted values. Updates and deletes need your own `Down()`:
+`Insert.IntoTable` can be used in an `AutoReversingMigration`. A rollback deletes every row that has the inserted values, including rows that were there before the migration, so insert a unique key too. Updates and deletes need your own `Down()`:
 
 ```csharp
-public class ActivateUsers : Migration
+public class UpdateSettings : Migration
 {
     public override void Up()
     {
         // ❌ Not auto-reversible: Updates and deletes
-        Update.Table("Users").Set(new { IsActive = true }).AllRows();
+        Update.Table("Settings").Set(new { Value = "30" }).Where(new { Name = "SessionTimeout" });
 
-        Delete.FromTable("TempData").AllRows();
+        Delete.FromTable("Settings").Row(new { Name = "LegacyLogin" });
     }
 
     // Must provide explicit Down() method
     public override void Down()
     {
-        Update.Table("Users").Set(new { IsActive = false }).AllRows();
+        // Only you know the previous values
+        Insert.IntoTable("Settings").Row(new { Name = "LegacyLogin", Value = "false" });
 
-        // Cannot restore deleted TempData
+        Update.Table("Settings").Set(new { Value = "20" }).Where(new { Name = "SessionTimeout" });
     }
 }
 ```
@@ -338,7 +339,7 @@ public class ConditionalOperations : AutoReversingMigration
 ```
 
 ### Schema Evolution with Auto-Reversal
-Create the new structure in one migration, which reverses automatically, and copy the data in a second one with its own `Down()`:
+Create the new structure in one migration, which reverses automatically, and copy the data in a second one with its own `Down()`. The SQL in this example is for SQL Server:
 
 ```csharp
 [Migration(20241201130000)]
@@ -351,6 +352,7 @@ public class CreateV2Users : AutoReversingMigration
         Create.Table("NewUsers")
             .InSchema("V2")
             .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
+            .WithColumn("LegacyUserId").AsInt32().Nullable()
             .WithColumn("FullName").AsString(200).NotNullable()
             .WithColumn("EmailAddress").AsString(320).NotNullable();
     }
@@ -362,14 +364,15 @@ public class CopyUsersToV2 : Migration
     public override void Up()
     {
         Execute.Sql(@"
-            INSERT INTO V2.NewUsers (FullName, EmailAddress)
-            SELECT FirstName + ' ' + LastName, Email
+            INSERT INTO V2.NewUsers (LegacyUserId, FullName, EmailAddress)
+            SELECT Id, FirstName + ' ' + LastName, Email
             FROM Users");
     }
 
     public override void Down()
     {
-        Delete.FromTable("NewUsers").InSchema("V2").AllRows();
+        // Keep the users that were added after the copy
+        Execute.Sql("DELETE FROM V2.NewUsers WHERE LegacyUserId IS NOT NULL");
     }
 }
 ```
