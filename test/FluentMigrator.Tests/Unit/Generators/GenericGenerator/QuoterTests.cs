@@ -403,6 +403,13 @@ namespace FluentMigrator.Tests.Unit.Generators.GenericGenerator
             _quoter.QuoteValue(new TimeOnly(18, 4, 5, 123)).ShouldBe("'18:04:05.1230000'");
             new MySqlQuoter().QuoteValue(new TimeOnly(18, 4, 5)).ShouldBe("'18:04:05'");
         }
+
+        [Test, SetCulture("th-TH")]
+        public void OracleTimeOnlyIsFormattedAsDateWithFixedDay()
+        {
+            new OracleQuoter().QuoteValue(new TimeOnly(18, 4, 5))
+                .ShouldBe("to_date('1900-01-01 18:04:05', 'yyyy-mm-dd hh24:mi:ss')");
+        }
 #endif
 
         [Test]

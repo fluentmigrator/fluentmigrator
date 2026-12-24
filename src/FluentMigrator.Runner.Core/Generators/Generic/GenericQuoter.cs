@@ -81,7 +81,7 @@ namespace FluentMigrator.Runner.Generators.Generic
                 case DateOnly v:
                     return FormatDateOnly(v);
                 case TimeOnly v:
-                    return FromTimeSpan(v.ToTimeSpan());
+                    return FormatTimeOnly(v);
 #endif
             }
 
@@ -191,6 +191,16 @@ namespace FluentMigrator.Runner.Generators.Generic
         public virtual string FormatDateOnly(DateOnly value)
         {
             return ValueQuote + value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ValueQuote;
+        }
+
+        /// <summary>
+        /// Formats a time of day as an SQL literal, by default like a <see cref="TimeSpan"/>
+        /// </summary>
+        /// <param name="value">The time to format</param>
+        /// <returns>The time as an SQL literal</returns>
+        public virtual string FormatTimeOnly(TimeOnly value)
+        {
+            return FromTimeSpan(value.ToTimeSpan());
         }
 #endif
 
