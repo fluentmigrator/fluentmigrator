@@ -54,5 +54,14 @@ namespace FluentMigrator.Tests.Unit.Generators.Hana
             _quoter.QuoteValue(value)
                 .ShouldBe(expectedBoolFormat);
         }
+
+        [TestCase('A', "N'A'")]
+        [TestCase('\u0142', "N'\u0142'")]
+        [TestCase('\'', "N''''")]
+        public void CharIsFormattedAsNationalString(char value, string expected)
+        {
+            _quoter.QuoteValue(value)
+                .ShouldBe(expected);
+        }
     }
 }

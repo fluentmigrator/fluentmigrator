@@ -151,6 +151,15 @@ namespace FluentMigrator.Tests.Unit.Generators.GenericGenerator
                 .ShouldBe("''''");
         }
 
+        [TestCase('A', "N'A'")]
+        [TestCase('\u0142', "N'\u0142'")]
+        [TestCase('\'', "N''''")]
+        public void SqlServerCharIsFormattedAsNationalString(char value, string expected)
+        {
+            new SqlServer2000Quoter().QuoteValue(value)
+                .ShouldBe(expected);
+        }
+
         [Test]
         public void CustomTypeIsBare()
         {

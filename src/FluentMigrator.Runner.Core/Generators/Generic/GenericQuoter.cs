@@ -155,7 +155,7 @@ namespace FluentMigrator.Runner.Generators.Generic
         /// <inheritdoc />
         public virtual string FormatChar(char value)
         {
-            return ValueQuote + value.ToString().Replace(ValueQuote, EscapeValueQuote) + ValueQuote;
+            return FormatNationalString(value.ToString());
         }
 
         /// <inheritdoc />

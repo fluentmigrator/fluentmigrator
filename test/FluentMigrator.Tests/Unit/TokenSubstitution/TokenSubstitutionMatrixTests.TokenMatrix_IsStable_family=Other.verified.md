@@ -122,7 +122,7 @@ See `TokenSubstitutionMatrix.md` for what each column means.
 | DBNull | *(empty)* | `NULL` | `NULL` |
 | string | `O'Brien` | `N'O''Brien'` | `N'O''Brien'` |
 | NonUnicodeString | `ansi` | `'ansi'` | `'ansi'` |
-| char | `x` | `'x'` | `'x'` |
+| char | `x` | `N'x'` | `N'x'` |
 | bool | `True` | `TRUE` | `TRUE` |
 | Guid | `11111111-2222-3333-4444-555555555555` | `'11111111-2222-3333-4444-555555555555'` | `'11111111-2222-3333-4444-555555555555'` |
 | DateTime | `07/28/2026 13:45:06` | `'2026-07-28T13:45:06'` | `'2026-07-28T13:45:06'` |
@@ -158,7 +158,7 @@ See `TokenSubstitutionMatrix.md` for what each column means.
 | DBNull | *(empty)* | `NULL` | `NULL` |
 | string | `O'Brien` | `N'O''Brien'` | `N'O''Brien'` |
 | NonUnicodeString | `ansi` | `'ansi'` | `'ansi'` |
-| char | `x` | `'x'` | `'x'` |
+| char | `x` | `N'x'` | `N'x'` |
 | bool | `True` | `TRUE` | `TRUE` |
 | Guid | `11111111-2222-3333-4444-555555555555` | `'11111111-2222-3333-4444-555555555555'` | `'11111111-2222-3333-4444-555555555555'` |
 | DateTime | `07/28/2026 13:45:06` | `'2026-07-28T13:45:06'` | `'2026-07-28T13:45:06'` |
@@ -194,7 +194,7 @@ See `TokenSubstitutionMatrix.md` for what each column means.
 | DBNull | *(empty)* | `NULL` | `NULL` |
 | string | `O'Brien` | `N'O''Brien'` | `N'O''Brien'` |
 | NonUnicodeString | `ansi` | `'ansi'` | `'ansi'` |
-| char | `x` | `'x'` | `'x'` |
+| char | `x` | `N'x'` | `N'x'` |
 | bool | `True` | `TRUE` | `TRUE` |
 | Guid | `11111111-2222-3333-4444-555555555555` | `'11111111-2222-3333-4444-555555555555'` | `'11111111-2222-3333-4444-555555555555'` |
 | DateTime | `07/28/2026 13:45:06` | `'2026-07-28T13:45:06'` | `'2026-07-28T13:45:06'` |
