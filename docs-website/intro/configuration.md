@@ -411,7 +411,7 @@ var providerSwitches = fluentMigratorConfig.GetValue<string>("ProviderSwitches")
 
 ### Transaction Mode
 
-A run uses one transaction per migration by default. With transaction per session, the whole run is one transaction: if any migration fails, the database rolls all of them back. On MySQL, Oracle, Snowflake, SAP HANA and, by default, Firebird, each schema change is committed on its own, so changes made before the failure stay.
+A run uses one transaction per migration by default. With transaction per session, the whole run is one transaction: if any migration fails, all of them are rolled back. On some databases, changes made before the failure stay: see [What a Failed Migration Leaves Behind](#what-a-failed-migration-leaves-behind).
 
 ```csharp
 services.Configure<RunnerOptions>(opt => {
@@ -444,6 +444,20 @@ public class EnableSnapshotIsolation : Migration
 ```
 
 A statement that a database refuses to run in a transaction (PostgreSQL's `CREATE INDEX CONCURRENTLY`, SQL Server's `ALTER DATABASE`, SQLite's `VACUUM`) needs `TransactionBehavior.None` and a run with transaction per migration. In a session run it fails, and the whole session rolls back. To keep the rest of your migrations per session, run that migration in a separate invocation.
+
+### What a Failed Migration Leaves Behind
+
+When a migration fails, the runner rolls back its transaction or, with transaction per session, the whole session's. What that undoes depends on the database:
+
+| Database | After a failure |
+|---|---|
+| SQL Server, PostgreSQL, Redshift, SQLite, DB2 for Linux, Unix and Windows | Schema and data changes are rolled back. On Redshift, `TRUNCATE` commits the transaction, so it stays, along with the changes before it |
+| MySQL, MariaDB, Oracle, Snowflake, SAP HANA | Each schema change commits the transaction, so it stays, along with the data changes before it |
+| Firebird | By default, FluentMigrator commits after every statement, so everything before the failure stays. See [Firebird](../providers/others.md#firebird) |
+
+On any database, nothing is rolled back for a migration that runs without a transaction, which is `TransactionBehavior.None` with transaction per migration.
+
+A failed migration isn't recorded in the version table, so the next run starts it again from its first statement. If changes stayed, that can fail, for example because a table already exists. Undo those changes before you run the migration again. On databases that keep them, one schema change per migration leaves the least to undo.
 
 ### Transactions in Preview Scripts (9.0+)
 
