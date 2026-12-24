@@ -74,6 +74,9 @@ namespace FluentMigrator.Console
         public bool ScriptTransactions = true;
         public string DefaultSchemaName { get; set; }
 
+        // Tells a missing version from an explicit 0, which rollback:toversion reads as "revert everything".
+        private bool _versionSpecified;
+
         public int Run(params string[] args)
         {
             var dbChoicesList = new List<string>();
@@ -168,8 +171,12 @@ namespace FluentMigrator.Console
                     },
                     {
                         "version=",
-                        "The specific version to migrate. Default is 0, which will run all migrations.",
-                        v => { Version = long.Parse(v); }
+                        "The specific version to migrate. Default is 0: migrate:up applies all migrations, and migrate:down reverts all of them. Required if the task is 'rollback:toversion'.",
+                        v =>
+                        {
+                            Version = long.Parse(v);
+                            _versionSpecified = true;
+                        }
                     },
                     {
                         "startVersion=",
@@ -346,6 +353,11 @@ namespace FluentMigrator.Console
             if (string.IsNullOrEmpty(ProcessorType))
             {
                 DisplayHelp(optionSet, "Please enter the kind of database you are migrating against.");
+                return false;
+            }
+            if (Task == "rollback:toversion" && !_versionSpecified && Version == 0)
+            {
+                DisplayHelp(optionSet, "Please enter the version to roll back to. To revert all migrations, use the task rollback:all.");
                 return false;
             }
             return true;

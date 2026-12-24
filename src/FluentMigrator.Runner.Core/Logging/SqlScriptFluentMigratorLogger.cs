@@ -79,6 +79,12 @@ namespace FluentMigrator.Runner.Logging
         }
 
         /// <inheritdoc />
+        protected override void WriteScriptHeader(string message)
+        {
+            _writer.WriteLine(message);
+        }
+
+        /// <inheritdoc />
         protected override void WriteSql(string sql)
         {
             if (string.IsNullOrEmpty(sql))

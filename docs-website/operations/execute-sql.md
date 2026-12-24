@@ -730,8 +730,9 @@ public class DataSeedingSql : Migration
 ### Maintenance Migrations with SQL
 
 ```csharp
-[Migration(1)]
-[MaintenanceMigration(TransactionBehavior.None)] // Some operations can't be in transactions
+// TransactionBehavior.None: no transaction of its own, so a long rebuild doesn't hold one open.
+// With transaction per session, it runs inside the session's transaction instead.
+[Maintenance(MigrationStage.AfterAll, TransactionBehavior.None)]
 public class MaintenanceSql : Migration
 {
     public override void Up()

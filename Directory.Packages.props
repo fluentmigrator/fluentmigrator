@@ -82,7 +82,7 @@
     <!-- Oracle.DataAccess.x86.4 is the legacy unmanaged x86 driver used by the x86 Console build. -->
     <PackageVersion Include="Oracle.DataAccess.x86.4" Version="4.112.3" />
     <PackageVersion Include="Oracle.ManagedDataAccess" Version="23.26.400" />
-    <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.400" />
+    <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
     <!--
       5.0.0 replaced Snowflake.Data's log4net dependency with Microsoft.Extensions.Logging, which is
       what clears the NU1902 advisory against log4net 2.0.12 (GHSA-4f7c-pmjv-c25w, fixed in log4net
@@ -119,7 +119,7 @@
 
   <ItemGroup Label="Runner and tooling">
     <PackageVersion Include="FSharp.Core" Version="9.0.303" />
-    <PackageVersion Include="McMaster.Extensions.CommandLineUtils" Version="4.1.1" />
+    <PackageVersion Include="McMaster.Extensions.CommandLineUtils" Version="5.1.0" />
     <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="17.14.28" />
     <!-- Compile-time only source generator; replaces the reflection-based AutoMapper. -->
     <PackageVersion Include="Riok.Mapperly" Version="4.3.1" />
@@ -156,28 +156,28 @@
   </ItemGroup>
 
   <ItemGroup Label="Tests">
-    <PackageVersion Include="Autofac" Version="8.3.0" />
-    <PackageVersion Include="Autofac.Extensions.DependencyInjection" Version="10.0.0" />
-    <PackageVersion Include="Brutal.Dev.StrongNameSigner" Version="3.5.1" />
-    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="9.0.7" />
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="9.0.7" />
+    <PackageVersion Include="Autofac" Version="9.3.5" />
+    <PackageVersion Include="Autofac.Extensions.DependencyInjection" Version="11.0.3" />
+    <PackageVersion Include="Brutal.Dev.StrongNameSigner" Version="3.7.1" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="9.0.23" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
-    <PackageVersion Include="Moq" Version="4.20.72" />
+    <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="NUnit" Version="5.0.0" />
     <PackageVersion Include="NUnit.Analyzers" Version="4.16.0" />
-    <PackageVersion Include="NUnit.Console" Version="3.20.1" />
+    <PackageVersion Include="NUnit.Console" Version="3.22.0" />
     <PackageVersion Include="NUnit3TestAdapter" Version="6.4.0" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
-    <PackageVersion Include="Testcontainers" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.Db2" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.FirebirdSql" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.MsSql" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.MySql" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.Oracle" Version="4.6.0" />
-    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.6.0" />
+    <PackageVersion Include="Testcontainers" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.Db2" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.FirebirdSql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.MySql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.Oracle" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="TUnit" Version="1.18.21" />
     <PackageVersion Include="Verify.NUnit" Version="31.27.0" />
   </ItemGroup>

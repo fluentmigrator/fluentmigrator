@@ -58,6 +58,10 @@ Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a
 Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --version 0
 ```
 
+::: warning
+`--task migrate:down` without `--version` reverts **all** migrations.
+:::
+
 ## Command Line Parameters
 
 ### Required Parameters
@@ -72,7 +76,7 @@ Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a
 
 | Parameter                | Short | Description                           | Default         |
 |--------------------------|-------|---------------------------------------|-----------------|
-| `--version`              | `-v`  | Target version (0 for rollback)       | Latest          |
+| `--version`              | `-v`  | Target version. Required for `--task rollback:toversion` | Latest          |
 | `--profile`              |       | Profile to execute                    | None            |
 | `--tag`                  | `-t`  | Filter migrations by tag              | None            |
 | `--output`               | `-o`  | Output generated SQL to file          | None            |

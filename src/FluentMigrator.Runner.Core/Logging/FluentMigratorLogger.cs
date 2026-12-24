@@ -97,6 +97,10 @@ namespace FluentMigrator.Runner.Logging
                                 }
                             }
                         }
+                        else if (eventId.Id == RunnerEventIds.ScriptHeader.Id)
+                        {
+                            WriteScriptHeader(formatter(state, exception));
+                        }
                         else
                         {
                             WriteSay(formatter(state, exception));
@@ -169,6 +173,18 @@ namespace FluentMigrator.Runner.Logging
         /// </summary>
         /// <param name="message">The message</param>
         protected abstract void WriteSay(string message);
+
+        /// <summary>
+        /// Writes a message of the script header that a connected run logs
+        /// </summary>
+        /// <remarks>
+        /// Does nothing by default, because the message is about running the output as a script. A logger that writes
+        /// scripts overrides it.
+        /// </remarks>
+        /// <param name="message">The message</param>
+        protected virtual void WriteScriptHeader(string message)
+        {
+        }
 
         private class NoopDisposable : IDisposable
         {

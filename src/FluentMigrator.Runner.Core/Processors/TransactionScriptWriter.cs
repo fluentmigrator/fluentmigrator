@@ -89,7 +89,7 @@ namespace FluentMigrator.Runner.Processors
                 return;
             }
 
-            WriteHeader();
+            WriteHeader(message => _logger.LogSay(message));
 
             if (!WritesBlocks)
             {
@@ -132,6 +132,8 @@ namespace FluentMigrator.Runner.Processors
         /// Logs the begin statement for a transaction that a connected run began through ADO.NET. The first call also
         /// writes the script's header, as <see cref="Begin"/> does, so that the output of a connected run is the script a
         /// preview writes: on SQL Server, <c>SET XACT_ABORT ON;</c> before the first transaction.
+        /// The header's messages are logged as <see cref="RunnerEventIds.ScriptHeader"/>, so that they reach the output file
+        /// and not the console.
         /// </summary>
         public void LogBegin()
         {
@@ -140,7 +142,7 @@ namespace FluentMigrator.Runner.Processors
                 return;
             }
 
-            WriteHeader();
+            WriteHeader(message => _logger.LogInformation(RunnerEventIds.ScriptHeader, message));
 
             if (WritesBlocks)
             {
@@ -170,7 +172,7 @@ namespace FluentMigrator.Runner.Processors
             }
         }
 
-        private void WriteHeader()
+        private void WriteHeader(Action<string> writeMessage)
         {
             if (_headerWritten)
             {
@@ -181,13 +183,13 @@ namespace FluentMigrator.Runner.Processors
 
             if (!WritesBlocks)
             {
-                _logger.LogSay(
+                writeMessage(
                     $"{_databaseType()} commits each DDL statement on its own, so the migrations in this script are not wrapped in transactions.");
             }
 
             if (!string.IsNullOrEmpty(_generator.StopOnErrorAdvice))
             {
-                _logger.LogSay(_generator.StopOnErrorAdvice);
+                writeMessage(_generator.StopOnErrorAdvice);
             }
 
             if (WritesBlocks)
