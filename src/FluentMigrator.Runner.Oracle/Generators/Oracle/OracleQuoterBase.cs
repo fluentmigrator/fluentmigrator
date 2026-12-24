@@ -148,6 +148,15 @@ namespace FluentMigrator.Runner.Generators.Oracle
             return result;
         }
 
+#if NET
+        /// <inheritdoc />
+        /// <remarks>Oracle reads a plain string according to <c>NLS_DATE_FORMAT</c>, so this uses <c>to_date</c>.</remarks>
+        public override string FormatDateOnly(DateOnly value)
+        {
+            return FormatDateTime(value.ToDateTime(TimeOnly.MinValue));
+        }
+#endif
+
         /// <inheritdoc />
         public override string QuoteIndexName(string indexName, string schemaName)
         {

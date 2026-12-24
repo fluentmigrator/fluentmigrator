@@ -16,6 +16,8 @@
 //
 #endregion
 
+using System;
+
 using FluentMigrator.Runner.Generators.Generic;
 
 namespace FluentMigrator.Runner.Generators.SqlServer
@@ -48,6 +50,15 @@ namespace FluentMigrator.Runner.Generators.SqlServer
         {
             return $"N{FormatAnsiString(value)}";
         }
+
+#if NET
+        /// <inheritdoc />
+        /// <remarks>For a DATETIME column, SQL Server reads <c>yyyy-MM-dd</c> according to <c>DATEFORMAT</c>, but not the form with a time.</remarks>
+        public override string FormatDateOnly(DateOnly value)
+        {
+            return FormatDateTime(value.ToDateTime(TimeOnly.MinValue));
+        }
+#endif
 
         /// <inheritdoc />
         public override string FormatSystemMethods(SystemMethods value)

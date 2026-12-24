@@ -374,6 +374,37 @@ namespace FluentMigrator.Tests.Unit.Generators.GenericGenerator
                 .ShouldBe("'02:14:05'");
         }
 
+#if NET
+        [Test, SetCulture("th-TH")]
+        public void DateOnlyIsFormattedIso8601WithQuotes()
+        {
+            // Unquoted, a date such as 12/24/2026 is a division.
+            _quoter.QuoteValue(new DateOnly(2026, 12, 24)).ShouldBe("'2026-12-24'");
+        }
+
+        [Test]
+        public void SqlServerDateOnlyIsFormattedLikeDateTime()
+        {
+            // Under SET DATEFORMAT dmy, SQL Server reads '2026-02-01' as 2 January for a DATETIME column.
+            new SqlServer2008Quoter().QuoteValue(new DateOnly(2026, 2, 1)).ShouldBe("'2026-02-01T00:00:00'");
+        }
+
+        [Test]
+        public void OracleDateOnlyIsFormattedLikeDateTime()
+        {
+            new OracleQuoter().QuoteValue(new DateOnly(2026, 12, 24))
+                .ShouldBe("to_date('2026-12-24 00:00:00', 'yyyy-mm-dd hh24:mi:ss')");
+        }
+
+        [Test, SetCulture("en-US")]
+        public void TimeOnlyIsFormattedLikeTimeSpan()
+        {
+            _quoter.QuoteValue(new TimeOnly(18, 4, 5)).ShouldBe("'18:04:05'");
+            _quoter.QuoteValue(new TimeOnly(18, 4, 5, 123)).ShouldBe("'18:04:05.1230000'");
+            new MySqlQuoter().QuoteValue(new TimeOnly(18, 4, 5)).ShouldBe("'18:04:05'");
+        }
+#endif
+
         [Test]
         public void NonUnicodeStringIsFormattedAsNormalString()
         {
