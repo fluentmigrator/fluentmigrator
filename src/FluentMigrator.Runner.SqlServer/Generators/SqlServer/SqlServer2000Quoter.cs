@@ -17,6 +17,7 @@
 #endregion
 
 using System;
+using System.Globalization;
 
 using FluentMigrator.Runner.Generators.Generic;
 
@@ -57,6 +58,13 @@ namespace FluentMigrator.Runner.Generators.SqlServer
         public override string FormatDateOnly(DateOnly value)
         {
             return FormatDateTime(value.ToDateTime(TimeOnly.MinValue));
+        }
+
+        /// <inheritdoc />
+        /// <remarks>Before SQL Server 2008 a time is stored as DATETIME, which reads at most three digits of a second's fraction; further digits are dropped.</remarks>
+        public override string FormatTimeOnly(TimeOnly value)
+        {
+            return ValueQuote + value.ToString("HH:mm:ss.FFF", CultureInfo.InvariantCulture) + ValueQuote;
         }
 #endif
 

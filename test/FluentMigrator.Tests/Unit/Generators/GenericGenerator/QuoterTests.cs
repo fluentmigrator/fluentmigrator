@@ -21,6 +21,9 @@ using System.Globalization;
 using System.Threading;
 
 using FluentMigrator.Generation;
+using FluentMigrator.Runner.Generators.DB2;
+using FluentMigrator.Runner.Generators.DB2.iSeries;
+using FluentMigrator.Runner.Generators.Firebird;
 using FluentMigrator.Runner.Generators.Generic;
 using FluentMigrator.Runner.Generators.MySql;
 using FluentMigrator.Runner.Generators.Oracle;
@@ -402,6 +405,21 @@ namespace FluentMigrator.Tests.Unit.Generators.GenericGenerator
             _quoter.QuoteValue(new TimeOnly(18, 4, 5)).ShouldBe("'18:04:05'");
             _quoter.QuoteValue(new TimeOnly(18, 4, 5, 123)).ShouldBe("'18:04:05.1230000'");
             new MySqlQuoter().QuoteValue(new TimeOnly(18, 4, 5)).ShouldBe("'18:04:05'");
+        }
+
+        [Test, SetCulture("fi-FI")]
+        public void TimeOnlyHasNoMoreFractionDigitsThanTheDatabaseReads()
+        {
+            var value = new TimeOnly(18, 4, 5).Add(TimeSpan.FromTicks(1239999));
+
+            new Db2Quoter().QuoteValue(value).ShouldBe("'18:04:05'");
+            new Db2ISeriesQuoter().QuoteValue(value).ShouldBe("'18:04:05'");
+            new FirebirdQuoter(false).QuoteValue(value).ShouldBe("'18:04:05.1239'");
+            new FirebirdQuoter(false).QuoteValue(new TimeOnly(18, 4, 5)).ShouldBe("'18:04:05'");
+            new SqlServer2000Quoter().QuoteValue(value).ShouldBe("'18:04:05.123'");
+            new SqlServer2005Quoter().QuoteValue(value).ShouldBe("'18:04:05.123'");
+            new SqlServer2005Quoter().QuoteValue(new TimeOnly(18, 4, 5)).ShouldBe("'18:04:05'");
+            new SqlServer2008Quoter().QuoteValue(value).ShouldBe("'18:04:05.1239999'");
         }
 
         [Test, SetCulture("th-TH")]
