@@ -1,4 +1,7 @@
-﻿using FluentMigrator.Model;
+﻿using System;
+
+using FluentMigrator.Expressions;
+using FluentMigrator.Model;
 using FluentMigrator.Runner.Processors.Firebird;
 using FluentMigrator.Runner.Generators.Firebird;
 using NUnit.Framework;
@@ -25,7 +28,7 @@ namespace FluentMigrator.Tests.Unit.Generators.Firebird
             expression.Sequence.SchemaName = "TestSchema";
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("CREATE SEQUENCE \"Sequence\";");
+            result.ShouldBe("CREATE SEQUENCE \"Sequence\";" + Environment.NewLine + "ALTER SEQUENCE \"Sequence\" RESTART WITH 2;");
         }
 
         [Test]
@@ -34,6 +37,24 @@ namespace FluentMigrator.Tests.Unit.Generators.Firebird
             var expression = GeneratorTestHelper.GetCreateSequenceExpression();
 
             var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE SEQUENCE \"Sequence\";" + Environment.NewLine + "ALTER SEQUENCE \"Sequence\" RESTART WITH 2;");
+        }
+
+        [Test]
+        public void CanCreateSequenceWithoutStartValue()
+        {
+            var expression = new CreateSequenceExpression { Sequence = { Name = "Sequence" } };
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE SEQUENCE \"Sequence\";");
+        }
+
+        [Test]
+        public void CanCreateSequenceWithoutTheStartValueStatement()
+        {
+            var expression = GeneratorTestHelper.GetCreateSequenceExpression();
+
+            var result = Generator.GenerateCreateSequence(expression);
             result.ShouldBe("CREATE SEQUENCE \"Sequence\";");
         }
 

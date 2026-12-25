@@ -103,7 +103,7 @@ namespace FluentMigrator.Tests.Integration.CreationScript.Example
     }
 
     /// <summary>
-    /// Sequences with every option. MySQL has none; Firebird's generator writes only the name (#2440).
+    /// Sequences with every option. MySQL has none; Firebird's generator writes only the name and the start value (#2440).
     /// </summary>
     [Migration(8, "Sequences")]
     public class M0008_Sequences : Migration
