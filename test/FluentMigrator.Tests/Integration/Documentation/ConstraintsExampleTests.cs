@@ -68,11 +68,11 @@ public class ConstraintsExampleTests : DocumentationExampleTestBase
         Sql("CREATE SCHEMA sales");
         Sql("CREATE TABLE sales.order_items (quantity int)");
 
-        MigrateUp<NamedCheckMigration>();
+        MigrateUp<AddSalesQuantityCheck>();
         Sql("INSERT INTO sales.order_items VALUES (1)");
         ShouldFail("INSERT INTO sales.order_items VALUES (0)", "ck_order_items_quantity");
 
-        Rollback<NamedCheckMigration>();
+        Rollback<AddSalesQuantityCheck>();
         Sql("INSERT INTO sales.order_items VALUES (0)");
     }
 
@@ -81,11 +81,11 @@ public class ConstraintsExampleTests : DocumentationExampleTestBase
     {
         Sql("CREATE TABLE bookings (starts_at date, ends_at date)");
 
-        MigrateUp<DefaultCheckNameMigration>();
+        MigrateUp<AddBookingsCheck>();
         Sql("INSERT INTO bookings VALUES ('2024-01-01', '2024-01-02')");
         ShouldFail("INSERT INTO bookings VALUES ('2024-01-02', '2024-01-01')", "CK_bookings_starts_at_ends_at");
 
-        Rollback<DefaultCheckNameMigration>();
+        Rollback<AddBookingsCheck>();
         Sql("INSERT INTO bookings VALUES ('2024-01-02', '2024-01-01')");
     }
 

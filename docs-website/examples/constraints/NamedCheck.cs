@@ -14,12 +14,12 @@
 
 namespace DocsExamples.Constraints.NamedCheck;
 
+#region NamedCheck
 using FluentMigrator;
 
-[Migration(1)]
-public class NamedCheckMigration : Migration
+[Migration(20241203100300)]
+public class AddSalesQuantityCheck : Migration
 {
-    #region NamedCheck
     public override void Up()
     {
         Create.Check("ck_order_items_quantity")
@@ -32,5 +32,5 @@ public class NamedCheckMigration : Migration
         Delete.Check("ck_order_items_quantity")
             .FromTable("order_items").InSchema("sales");
     }
-    #endregion NamedCheck
 }
+#endregion NamedCheck

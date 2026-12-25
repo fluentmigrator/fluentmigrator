@@ -14,12 +14,12 @@
 
 namespace DocsExamples.Constraints.DefaultCheckName;
 
+#region DefaultCheckName
 using FluentMigrator;
 
-[Migration(1)]
-public class DefaultCheckNameMigration : Migration
+[Migration(20241203100400)]
+public class AddBookingsCheck : Migration
 {
-    #region DefaultCheckName
     public override void Up()
     {
         // Creates CK_bookings_starts_at_ends_at
@@ -31,5 +31,5 @@ public class DefaultCheckNameMigration : Migration
     {
         Delete.Check().FromTable("bookings").Columns("starts_at", "ends_at");
     }
-    #endregion DefaultCheckName
 }
+#endregion DefaultCheckName
