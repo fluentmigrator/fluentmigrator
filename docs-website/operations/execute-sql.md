@@ -412,7 +412,7 @@ public class MigrateUserData : Migration
 
     public override void Down()
     {
-        Execute.Sql("UPDATE Users SET Status = NULL WHERE Status IN ('Active', 'Inactive')");
+        // Leave Status alone: clearing it would also affect users who had a status before the migration
     }
 }
 ```
@@ -433,7 +433,7 @@ public class ConditionalDataMigration : Migration
             IF @UserCount > 10000
             BEGIN
                 -- Large dataset: use batch processing
-                WHILE @@ROWCOUNT > 0
+                WHILE EXISTS (SELECT 1 FROM Users WHERE UpdatedAt IS NULL)
                 BEGIN
                     UPDATE TOP (1000) Users
                     SET UpdatedAt = GETDATE()
@@ -450,7 +450,7 @@ public class ConditionalDataMigration : Migration
 
     public override void Down()
     {
-        Execute.Sql("UPDATE Users SET UpdatedAt = NULL");
+        // Leave UpdatedAt alone: clearing it would also affect users who had a value before the migration
     }
 }
 ```
@@ -491,7 +491,7 @@ public class ComplexDataMigration : Migration
 
     public override void Down()
     {
-        Execute.Sql("UPDATE Users SET UpdatedAt = NULL");
+        // Leave UpdatedAt alone: clearing it would also affect users who had a value before the migration
     }
 }
 ```
@@ -627,7 +627,7 @@ public override void Up()
 
     // ✅ Good: Batch processing
     Execute.Sql(@"
-        WHILE @@ROWCOUNT > 0
+        WHILE EXISTS (SELECT 1 FROM Users WHERE IsActive <> 1 OR IsActive IS NULL)
         BEGIN
             UPDATE TOP (1000) Users
             SET IsActive = 1
@@ -698,7 +698,7 @@ public class TaggedSqlMigration : Migration
 
     public override void Down()
     {
-        Execute.Sql("UPDATE UserSettings SET Theme = NULL WHERE Theme = 'Dark'");
+        // Leave Theme alone: clearing it would also affect users who chose the dark theme themselves
     }
 }
 ```

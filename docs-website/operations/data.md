@@ -110,10 +110,7 @@ public class BasicUpdateOperations : Migration
 
     public override void Down()
     {
-        // Restore original state if possible
-        Update.Table("Users")
-            .Set(new { IsActive = true })
-            .AllRows();
+        // The previous values are lost. To be able to restore them, copy them to another table in Up() first
     }
 }
 ```
@@ -371,7 +368,10 @@ public class BulkDataOperations : Migration
 
     public override void Down()
     {
-        Delete.FromTable("Categories").AllRows();
+        // Delete only the categories that Up() added. The previous CategoryId values of the products are lost
+        Delete.FromTable("Categories")
+            .Row(new { Name = "Electronics" })
+            .Row(new { Name = "Clothing" });
     }
 }
 ```
