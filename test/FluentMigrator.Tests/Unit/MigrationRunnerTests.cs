@@ -475,6 +475,18 @@ namespace FluentMigrator.Tests.Unit
                 Should.Throw<InvalidOperationException>(migrate).ShouldBeSameAs(failure);
                 _logMessages.ShouldNotContain(l => l.Contains(" migrated") || l.Contains(" reverted"));
                 _logMessages.ShouldNotContain(l => l.Contains("Insert operations completed"));
+
+                var messages = _logMessages.ToList();
+                TestContext.Out.WriteLine(string.Join(Environment.NewLine, messages));
+                var errorIndex = messages.FindIndex(l => l.Contains(failure.Message));
+                errorIndex.ShouldBeGreaterThanOrEqualTo(0);
+                messages.Where(l => l.StartsWith("=> ", StringComparison.Ordinal)).ShouldBe(
+                    insert ? Array.Empty<string>() : new[] { "=> 3s" });
+                if (!insert)
+                {
+                    messages.IndexOf("=> 3s").ShouldBeLessThan(errorIndex);
+                }
+
                 _logMessages.Clear();
 
                 migrate();
