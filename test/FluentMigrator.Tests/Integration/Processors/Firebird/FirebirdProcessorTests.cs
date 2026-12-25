@@ -278,11 +278,13 @@ namespace FluentMigrator.Tests.Integration.Processors.Firebird
         [Test]
         public void ConnectionlessSequenceScriptSetsTheStartValue()
         {
+            Processor.Process(new CreateSequenceExpression { Sequence = { Name = "Live", StartWith = 6 } });
+
             // What a script made without a connection (--no-connection --preview) holds for the sequence, run
             // statement by statement as the creation script is.
             var script = new FirebirdGenerator(FirebirdOptions.StandardBehaviour()).Generate(new CreateSequenceExpression
             {
-                Sequence = { Name = "Sequence", StartWith = 6 }
+                Sequence = { Name = "Scripted", StartWith = 6 }
             });
 
             foreach (var statement in script.Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries))
@@ -290,13 +292,24 @@ namespace FluentMigrator.Tests.Integration.Processors.Firebird
                 Processor.Execute(statement);
             }
 
-            using (DataSet ds = Processor.Read("SELECT GEN_ID(\"Sequence\", 1) as generated_value FROM RDB$DATABASE"))
+            // After RESTART WITH 6, the next value is 6 on Firebird 4 and later, and 7 on older versions.
+            var live = NextValue("Live");
+            live.ShouldBeInRange(6, 7);
+            NextValue("Scripted").ShouldBe(live);
+
+            foreach (var name in new[] { "Live", "Scripted" })
             {
-                ds.Tables[0].Rows[0]["generated_value"].ShouldBe(6);
+                Processor.Process(new DeleteSequenceExpression { SequenceName = name });
+                Processor.SequenceExists("", name).ShouldBeFalse();
             }
 
-            Processor.Process(new DeleteSequenceExpression { SequenceName = "Sequence" });
-            Processor.SequenceExists("", "Sequence").ShouldBeFalse();
+            long NextValue(string sequence)
+            {
+                using (DataSet ds = Processor.Read($"SELECT GEN_ID({sequence}, 1) as generated_value FROM RDB$DATABASE"))
+                {
+                    return Convert.ToInt64(ds.Tables[0].Rows[0]["generated_value"]);
+                }
+            }
         }
 
         [Test]
