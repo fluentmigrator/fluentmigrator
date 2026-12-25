@@ -1,0 +1,125 @@
+#region License
+// Copyright (c) 2024, Fluent Migrator Project
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+#endregion
+
+using DotNet.Testcontainers.Containers;
+
+using System;
+using System.Data.Common;
+
+using FluentMigrator.Runner;
+using FluentMigrator.Runner.Initialization;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using Npgsql;
+
+using NUnit.Framework;
+
+namespace FluentMigrator.Tests.Integration.Documentation;
+
+/// <summary>
+/// Runs the migrations that the documentation shows, each test in a database of its own.
+/// </summary>
+[TestFixture(ProcessorIdConstants.SqlServer)]
+[TestFixture(ProcessorIdConstants.PostgreSQL)]
+[Category("Integration")]
+[Category("Documentation")]
+public abstract class DocumentationExampleTestBase
+{
+    private readonly string _database = "docs_" + Guid.NewGuid().ToString("N");
+    private string _serverConnectionString;
+    private string _connectionString;
+
+    protected DocumentationExampleTestBase(string databaseType)
+    {
+        IsSqlServer = databaseType == ProcessorIdConstants.SqlServer;
+    }
+
+    protected bool IsSqlServer { get; }
+
+    [SetUp]
+    public void CreateDatabase()
+    {
+        var options = IsSqlServer ? IntegrationTestOptions.SqlServer2016 : IntegrationTestOptions.Postgres;
+        options.IgnoreIfNotEnabled();
+
+        _serverConnectionString = options.ConnectionString;
+        _connectionString = new DbConnectionStringBuilder
+        {
+            ConnectionString = options.ConnectionString,
+            ["Database"] = _database,
+            ["Pooling"] = false,
+        }.ConnectionString;
+
+        Execute(_serverConnectionString, $"CREATE DATABASE {_database}");
+    }
+
+    [TearDown]
+    public void DropDatabase()
+    {
+        if (_connectionString != null)
+        {
+            Execute(_serverConnectionString, $"DROP DATABASE {_database}");
+        }
+    }
+
+    /// <summary>Runs the migrations in the namespace of <typeparamref name="TMigration"/>.</summary>
+    protected void MigrateUp<TMigration>() => Run<TMigration>(runner => runner.MigrateUp());
+
+    /// <summary>Rolls back the last migration in the namespace of <typeparamref name="TMigration"/>.</summary>
+    protected void Rollback<TMigration>() => Run<TMigration>(runner => runner.Rollback(1));
+
+    protected void Sql(string sql) => Execute(_connectionString, sql);
+
+    protected T Scalar<T>(string sql)
+    {
+        using var connection = Connect(_connectionString);
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        var value = command.ExecuteScalar();
+        return value is null or DBNull ? default : (T)Convert.ChangeType(value, Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T));
+    }
+
+    private void Run<TMigration>(Action<IMigrationRunner> action)
+    {
+        using var services = new ServiceCollection()
+            .AddFluentMigratorCore()
+            .ConfigureRunner(rb => (IsSqlServer ? rb.AddSqlServer() : rb.AddPostgres())
+                .WithGlobalConnectionString(_connectionString)
+                .ScanIn(typeof(TMigration).Assembly).For.Migrations())
+            .Configure<TypeFilterOptions>(o => o.Namespace = typeof(TMigration).Namespace)
+            .BuildServiceProvider(true);
+        using var scope = services.CreateScope();
+        action(scope.ServiceProvider.GetRequiredService<IMigrationRunner>());
+    }
+
+    private void Execute(string connectionString, string sql)
+    {
+        using var connection = Connect(connectionString);
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private DbConnection Connect(string connectionString)
+    {
+        DbConnection connection = IsSqlServer
+            ? new Microsoft.Data.SqlClient.SqlConnection(connectionString)
+            : new NpgsqlConnection(connectionString);
+        connection.Open();
+        return connection;
+    }
+}

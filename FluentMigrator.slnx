@@ -84,6 +84,7 @@
     <Project Path="src/FluentMigrator.Runner/FluentMigrator.Runner.csproj" />
   </Folder>
   <Folder Name="/test/">
+    <Project Path="docs-website/examples/FluentMigrator.DocsExamples.csproj" />
     <Project Path="test/FluentMigrator.Analyzers.Tests/FluentMigrator.Analyzers.Tests.csproj" />
     <Project Path="test/FluentMigrator.Tests/FluentMigrator.Tests.csproj">
       <Platform Solution="Debug|x64" Project="x64" />
