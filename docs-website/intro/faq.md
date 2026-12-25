@@ -112,7 +112,7 @@ This allows loading migration assemblies (e.g., .NET 6.0) in a different runtime
 | **MySQL 4**             | `MySql4`           | `MySql`                 |
 | **Oracle**              | `Oracle`           |                         |
 | **Oracle (managed)**    | `OracleManaged`    | `Oracle`                |
-| **Oracle (DotConnect)** | `OracleDotConnect` | `Oracle`                |
+| **Oracle (DotConnect)** | `DotConnectOracle` | `Oracle`                |
 | **SQLite**              | `Sqlite`           |                         |
 | **Firebird**            | `Firebird`         |                         |
 | **Amazon Redshift**     | `Redshift`         |                         |

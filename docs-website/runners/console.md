@@ -153,6 +153,8 @@ Migrate.exe --provider sqlite -c "Data Source=mydb.db" -a "MyApp.dll"
 Migrate.exe --provider oracle -c "Data Source=localhost:1521/xe;User Id=user;Password=pass;" -a "MyApp.dll"
 ```
 
+`oraclemanaged`, `oracle12cmanaged`, `dotconnectoracle` and `dotconnectoracle12c` need Migrate.exe 9.0 or later.
+
 ## Advanced Usage Examples
 
 ### Output SQL Without Execution

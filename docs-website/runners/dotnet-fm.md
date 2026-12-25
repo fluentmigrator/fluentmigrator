@@ -117,7 +117,7 @@ A migration runner uses two parts to talk to a database:
 
 By default `-p` is a shorthand that selects both. The generator is the one whose id or alias matches the processor id. For most processors the ids are the same, so you only pass `-p`.
 
-When a processor id names a driver, the CLI selects the generator for the engine instead:
+When no generator has the processor's id, for example because the id names a driver, the CLI selects the generator that the processor uses:
 
 | `-p` | Generator selected |
 |------|--------------------|
@@ -125,6 +125,8 @@ When a processor id names a driver, the CLI selects the generator for the engine
 | `OracleManaged` | `OracleManaged` |
 | `Oracle12c` | `Oracle12c` |
 | `Oracle12cManaged` | `Oracle12c` |
+| `DotConnectOracle` | `Oracle` |
+| `DotConnectOracle12c` | `Oracle12c` |
 
 To choose the two parts independently, pass `--generator`. It overrides the default choice, and `-p` still selects the processor:
 
@@ -213,7 +215,7 @@ dotnet fm migrate -p sqlite -c "Data Source=mydb.db" -a "MyApp.dll"
 dotnet fm migrate -p oraclemanaged -c "Data Source=localhost:1521/xe;User Id=user;Password=pass;" -a "MyApp.dll"
 ```
 
-`oraclemanaged` and `oracle12cmanaged` need dotnet-fm 9.0 or later.
+`oraclemanaged`, `oracle12cmanaged`, `dotconnectoracle` and `dotconnectoracle12c` need dotnet-fm 9.0 or later.
 
 ## Project Integration
 
