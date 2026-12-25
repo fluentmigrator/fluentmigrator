@@ -96,6 +96,9 @@ public abstract class DocumentationExampleTestBase
     protected void MigrateUp<TMigration>(Action<RunnerOptions> options = null)
         => Run<TMigration>(runner => runner.MigrateUp(), options);
 
+    /// <summary>Runs the migrations in the namespace of <typeparamref name="TMigration"/>, up to <paramref name="version"/>.</summary>
+    protected void MigrateUp<TMigration>(long version) => Run<TMigration>(runner => runner.MigrateUp(version));
+
     /// <summary>Rolls back the last migration in the namespace of <typeparamref name="TMigration"/>.</summary>
     protected void Rollback<TMigration>() => Run<TMigration>(runner => runner.Rollback(1));
 
@@ -127,6 +130,17 @@ public abstract class DocumentationExampleTestBase
         var value = command.ExecuteScalar();
         return value is null or DBNull ? default : (T)Convert.ChangeType(value, Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T));
     }
+
+    /// <summary>Counts the rows of a view of <c>INFORMATION_SCHEMA</c>.</summary>
+    protected int Count(string view, string condition) => Scalar<int>($"SELECT COUNT(*) FROM INFORMATION_SCHEMA.{view} WHERE {condition}");
+
+    protected int Indexes(string table)
+        => Scalar<int>(IsSqlServer
+            ? $"SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('{table}') AND name IS NOT NULL"
+            : $"SELECT COUNT(*) FROM pg_indexes WHERE tablename = '{table}'");
+
+    protected int Length(string table, string column)
+        => Scalar<int>($"SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{table}' AND COLUMN_NAME = '{column}'");
 
     private void Run<TMigration>(Action<IMigrationRunner> action, Action<RunnerOptions> options = null)
     {
