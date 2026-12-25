@@ -80,7 +80,7 @@ public class DocumentationExampleTests
 
         var lines = ReadPage(page);
         var missing = Enumerable.Range(0, lines.Length)
-            .Where(i => Regex.IsMatch(lines[i], @"^\s*```(csharp|cs|c#)\b"))
+            .Where(i => Regex.IsMatch(lines[i], @"^\s*```(csharp|cs|c#)(?!\w)"))
             .Where(i => i == 0 || !Regex.IsMatch(lines[i - 1], @"^\s*<!-- no-compile: \S.* -->$"))
             .Select(i => $"{page}:{i + 1}")
             .ToList();

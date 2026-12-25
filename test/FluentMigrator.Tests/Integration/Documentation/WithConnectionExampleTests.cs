@@ -68,19 +68,21 @@ public class WithConnectionExampleTests : DocumentationExampleTestBase
         Sql("CREATE TABLE NewUsers (LegacyId int, FullName varchar(50), EmailAddress varchar(50), "
             + $"CreatedDate {(IsSqlServer ? "datetime2" : "timestamp")})");
 
+        Sql("INSERT INTO NewUsers (FullName) VALUES ('earlier')");
+
         // More rows than one batch, with a gap that is longer than one.
         Sql($"INSERT INTO OldUsers VALUES {Rows(1, 600, User)}");
         Sql($"INSERT INTO OldUsers VALUES {Rows(2601, 600, User)}");
 
         MigrateUp<BulkDataMigration>();
-        Scalar<int>("SELECT COUNT(*) FROM NewUsers").ShouldBe(1200);
+        Scalar<int>("SELECT COUNT(*) FROM NewUsers").ShouldBe(1201);
         Scalar<int>("SELECT COUNT(*) FROM OldUsers o JOIN NewUsers n ON n.LegacyId = o.Id AND n.FullName = o.Name "
             + "AND COALESCE(n.EmailAddress, '-') = COALESCE(o.Email, '-') AND n.CreatedDate IS NOT NULL").ShouldBe(1200);
 
         Sql("INSERT INTO NewUsers (FullName) VALUES ('later')");
         Rollback<BulkDataMigration>();
-        Scalar<int>("SELECT COUNT(*) FROM NewUsers").ShouldBe(1);
-        Scalar<string>("SELECT FullName FROM NewUsers").ShouldBe("later");
+        Scalar<int>("SELECT COUNT(*) FROM NewUsers").ShouldBe(2);
+        Scalar<int>("SELECT COUNT(*) FROM NewUsers WHERE FullName IN ('earlier', 'later')").ShouldBe(2);
 
         static string User(int id) => $"({id}, 'name{id}', {(id % 7 == 0 ? "NULL" : $"'{id}@example.com'")})";
     }
@@ -120,13 +122,20 @@ public class WithConnectionExampleTests : DocumentationExampleTestBase
     public void ValidationSetsOnlyMissingValuesAndKeepsThemOnRollback()
     {
         Sql("CREATE TABLE Users (Id int, Email varchar(50), EmailVerified int)");
-        Sql("INSERT INTO Users VALUES (1, 'a@example.com', 1), (2, 'b@example.com', NULL)");
+        Sql("INSERT INTO Users VALUES (1, 'a@example.com', 1), (2, 'b@example.com', 0), (3, 'c@example.com', NULL)");
 
         MigrateUp<ValidatedMigration>();
-        Scalar<int?>("SELECT EmailVerified FROM Users WHERE Id = 2").ShouldBe(0);
+        CheckValues();
 
         Rollback<ValidatedMigration>();
-        Scalar<int?>("SELECT EmailVerified FROM Users WHERE Id = 1").ShouldBe(1);
+        CheckValues();
+
+        void CheckValues()
+        {
+            Scalar<int?>("SELECT EmailVerified FROM Users WHERE Id = 1").ShouldBe(1);
+            Scalar<int?>("SELECT EmailVerified FROM Users WHERE Id = 2").ShouldBe(0);
+            Scalar<int?>("SELECT EmailVerified FROM Users WHERE Id = 3").ShouldBe(0);
+        }
     }
 
     [Test]

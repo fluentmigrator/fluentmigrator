@@ -107,7 +107,7 @@ public class BulkDataMigration : Migration
 
     public override void Down()
     {
-        // Keep the users that were added after the copy
+        // Only this migration sets LegacyId, so this keeps all other users
         Execute.Sql("DELETE FROM NewUsers WHERE LegacyId IS NOT NULL");
     }
 }
