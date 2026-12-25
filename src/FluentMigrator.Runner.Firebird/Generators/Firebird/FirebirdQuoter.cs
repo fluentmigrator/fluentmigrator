@@ -130,6 +130,15 @@ namespace FluentMigrator.Runner.Generators.Firebird
             return ValueQuote + value.ToString(format, System.Globalization.CultureInfo.InvariantCulture) + ValueQuote;
         }
 
+#if NET
+        /// <inheritdoc />
+        /// <remarks>Firebird reads at most four digits of a second's fraction; further digits are dropped.</remarks>
+        public override string FormatTimeOnly(TimeOnly value)
+        {
+            return ValueQuote + value.ToString("HH:mm:ss.FFFF", System.Globalization.CultureInfo.InvariantCulture) + ValueQuote;
+        }
+#endif
+
         /// <inheritdoc />
         /// <remarks>Firebird reads <c>0x...</c> as an integer; <c>X'...'</c> is its binary string literal.</remarks>
         protected override string FormatByteArray(byte[] value)

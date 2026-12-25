@@ -366,8 +366,7 @@ namespace FluentMigrator.Analyzers
         /// <see langword="null"/> for any other type.
         /// </summary>
         /// <remarks>
-        /// <c>DateOnly</c> has the same <c>MM/dd/yyyy</c> problem, but it is deliberately not reported yet:
-        /// the quoters do not format it, so <c>$[name]</c> would not fix it.
+        /// <c>DateOnly</c> has the same <c>MM/dd/yyyy</c> problem, but it is not reported yet.
         /// </remarks>
         private static string GetDateTypeName(ITypeSymbol type)
         {
