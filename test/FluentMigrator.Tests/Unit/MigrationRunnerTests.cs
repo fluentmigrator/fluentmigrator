@@ -392,6 +392,187 @@ namespace FluentMigrator.Tests.Unit
             _logMessages.ShouldContain(l => l.Equals($"=> {ts.TotalSeconds}s"));
         }
 
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void ReportsTotalMigrationDuration(bool down, bool insert)
+        {
+            var originalTimeNow = StopWatch.TimeNow;
+            var now = new DateTime(2026, 1, 1);
+            var executions = 0;
+            StopWatch.TimeNow = () => now;
+            try
+            {
+                Action advance = () => now = now.AddSeconds(++executions == 1 ? 2 : 3);
+                _processorMock.Setup(p => p.Execute(It.IsAny<string>())).Callback(advance);
+                _processorMock.Setup(p => p.Process(It.IsAny<InsertDataExpression>())).Callback(advance);
+                var runner = CreateRunner(services => services.AddSingleton<IStopWatch>(new StopWatch()));
+                _logMessages.Clear();
+                var migration = new TimingMigration(insert);
+
+                if (down)
+                {
+                    runner.Down(migration);
+                }
+                else
+                {
+                    runner.Up(migration);
+                }
+
+                TestContext.Out.WriteLine(string.Join(Environment.NewLine, _logMessages));
+                executions.ShouldBe(2);
+                _logMessages.Where(l => l.StartsWith("=> ", StringComparison.Ordinal)).ShouldBe(
+                    insert ? new[] { "=> 5s" } : new[] { "=> 2s", "=> 3s", "=> 5s" });
+                if (insert)
+                {
+                    _logMessages.ShouldContain("[+] -> 2 Insert operations completed in 00:00:05 taking an average of 00:00:02.5000000");
+                }
+            }
+            finally
+            {
+                StopWatch.TimeNow = originalTimeNow;
+            }
+        }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void ReportsDurationAfterExpressionFailure(bool down, bool insert)
+        {
+            var originalTimeNow = StopWatch.TimeNow;
+            var now = new DateTime(2026, 1, 1);
+            var executions = 0;
+            var failure = new InvalidOperationException("expression failed");
+            StopWatch.TimeNow = () => now;
+            try
+            {
+                Action execute = () =>
+                {
+                    now = now.AddSeconds(3);
+                    if (++executions == 1)
+                    {
+                        throw failure;
+                    }
+                };
+                _processorMock.Setup(p => p.Execute(It.IsAny<string>())).Callback(execute);
+                _processorMock.Setup(p => p.Process(It.IsAny<InsertDataExpression>())).Callback(execute);
+                var runner = CreateRunner(services => services.AddSingleton<IStopWatch>(new StopWatch()));
+                Action migrate = () =>
+                {
+                    if (down)
+                    {
+                        runner.Down(new TimingMigration(insert));
+                    }
+                    else
+                    {
+                        runner.Up(new TimingMigration(insert));
+                    }
+                };
+                _logMessages.Clear();
+
+                Should.Throw<InvalidOperationException>(migrate).ShouldBeSameAs(failure);
+                _logMessages.ShouldNotContain(l => l.Contains(" migrated") || l.Contains(" reverted"));
+                _logMessages.ShouldNotContain(l => l.Contains("Insert operations completed"));
+
+                var messages = _logMessages.ToList();
+                TestContext.Out.WriteLine(string.Join(Environment.NewLine, messages));
+                var errorIndex = messages.FindIndex(l => l.Contains(failure.Message));
+                errorIndex.ShouldBeGreaterThanOrEqualTo(0);
+                messages.Where(l => l.StartsWith("=> ", StringComparison.Ordinal)).ShouldBe(
+                    insert ? Array.Empty<string>() : new[] { "=> 3s" });
+                if (!insert)
+                {
+                    messages.IndexOf("=> 3s").ShouldBeLessThan(errorIndex);
+                }
+
+                _logMessages.Clear();
+
+                migrate();
+
+                _logMessages.Last().ShouldBe("=> 6s");
+                if (insert)
+                {
+                    _logMessages.ShouldContain("[+] -> 2 Insert operations completed in 00:00:06 taking an average of 00:00:03");
+                }
+            }
+            finally
+            {
+                StopWatch.TimeNow = originalTimeNow;
+            }
+        }
+
+        [Test]
+        public void ReportsDurationForColumnWithExistingRows()
+        {
+            var originalTimeNow = StopWatch.TimeNow;
+            var now = new DateTime(2026, 1, 1);
+            StopWatch.TimeNow = () => now;
+            try
+            {
+                _processorMock.Setup(p => p.Process(It.IsAny<UpdateDataExpression>()))
+                    .Callback(() => now = now.AddSeconds(1150));
+                _processorMock.Setup(p => p.Process(It.IsAny<AlterColumnExpression>()))
+                    .Callback(() => now = now.AddSeconds(230));
+                var runner = CreateRunner(services => services.AddSingleton<IStopWatch>(new StopWatch()));
+                _logMessages.Clear();
+
+                runner.Up(new ExistingRowsMigration());
+
+                TestContext.Out.WriteLine(string.Join(Environment.NewLine, _logMessages));
+                _processorMock.Verify(p => p.Process(It.IsAny<UpdateDataExpression>()), Times.Once());
+                _processorMock.Verify(p => p.Process(It.IsAny<AlterColumnExpression>()), Times.Once());
+                _logMessages.Last().ShouldBe("=> 1380s");
+                _logMessages.ShouldContain("=> 1150s");
+                _logMessages.ShouldContain("=> 230s");
+            }
+            finally
+            {
+                StopWatch.TimeNow = originalTimeNow;
+            }
+        }
+
+        private class ExistingRowsMigration : ForwardOnlyMigration
+        {
+            public override void Up()
+            {
+                Alter.Table("PASSPORT")
+                    .AddColumn("APPLIED_COUNT")
+                    .AsInt32()
+                    .SetExistingRowsTo(0)
+                    .WithDefaultValue(0)
+                    .NotNullable();
+            }
+        }
+
+        private class TimingMigration : Migration
+        {
+            private readonly bool _insert;
+
+            public TimingMigration(bool insert)
+            {
+                _insert = insert;
+            }
+
+            public override void Up()
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    if (_insert)
+                    {
+                        Insert.IntoTable("Timed").Row(new { Value = i });
+                    }
+                    else
+                    {
+                        Execute.Sql("SELECT 1");
+                    }
+                }
+            }
+
+            public override void Down() => Up();
+        }
+
         [Test]
         public void CanReportExceptions()
         {
