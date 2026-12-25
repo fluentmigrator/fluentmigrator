@@ -111,7 +111,7 @@ namespace FluentMigrator.DotNet.Cli
             services
                 .AddSingleton<IConventionSet>(conventionSet)
                 .Configure<SelectingProcessorAccessorOptions>(opt => opt.ProcessorId = options.ProcessorType)
-                .Configure<SelectingGeneratorAccessorOptions>(opt => opt.GeneratorId = GeneratorSelection.Resolve(options.GeneratorType, options.ProcessorType))
+                .Configure<SelectingGeneratorAccessorOptions>(opt => opt.GeneratorId = options.GeneratorType)
                 .Configure<AssemblySourceOptions>(opt => opt.AssemblyNames = options.TargetAssemblies.ToArray())
                 .Configure<TypeFilterOptions>(
                     opt =>

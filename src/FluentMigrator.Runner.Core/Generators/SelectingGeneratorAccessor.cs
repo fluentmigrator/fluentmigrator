@@ -22,6 +22,7 @@ using FluentMigrator.Runner.Processors;
 
 using JetBrains.Annotations;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace FluentMigrator.Runner.Generators
@@ -29,6 +30,11 @@ namespace FluentMigrator.Runner.Generators
     /// <summary>
     /// An <see cref="IGeneratorAccessor"/> implementation that selects one generator by name
     /// </summary>
+    /// <remarks>
+    /// A generator is named after a database engine version, but a processor can also be named after its driver
+    /// (<c>Oracle12cManaged</c>) or have an alias that no generator has (<c>IBM DB2</c>). When only the processor is
+    /// selected and no generator has its ID, the generator that the processor itself uses is selected (#2576).
+    /// </remarks>
     public class SelectingGeneratorAccessor : IGeneratorAccessor
     {
         /// <summary>
@@ -41,12 +47,29 @@ namespace FluentMigrator.Runner.Generators
             [NotNull, ItemNotNull] IEnumerable<IMigrationGenerator> generators,
             [NotNull] IOptionsSnapshot<SelectingGeneratorAccessorOptions> options,
             [NotNull] IOptionsSnapshot<SelectingProcessorAccessorOptions> processorSelectorOptions)
+            : this(generators, options, processorSelectorOptions, serviceProvider: null)
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="SelectingGeneratorAccessor"/> class.
+        /// </summary>
+        /// <param name="generators">The generators to select from</param>
+        /// <param name="options">The options used to determine the generator to be returned</param>
+        /// <param name="processorSelectorOptions">The processor selector options</param>
+        /// <param name="serviceProvider">The service provider used to find the selected processor when no generator has its ID</param>
+        public SelectingGeneratorAccessor(
+            [NotNull, ItemNotNull] IEnumerable<IMigrationGenerator> generators,
+            [NotNull] IOptionsSnapshot<SelectingGeneratorAccessorOptions> options,
+            [NotNull] IOptionsSnapshot<SelectingProcessorAccessorOptions> processorSelectorOptions,
+            [CanBeNull] IServiceProvider serviceProvider)
         {
             var gens = generators.ToList();
 
-            var generatorId = string.IsNullOrEmpty(options.Value.GeneratorId)
-                ? processorSelectorOptions.Value.ProcessorId
-                : options.Value.GeneratorId;
+            var generatorIsExplicit = !string.IsNullOrEmpty(options.Value.GeneratorId);
+            var generatorId = generatorIsExplicit
+                ? options.Value.GeneratorId
+                : processorSelectorOptions.Value.ProcessorId;
 
             if (string.IsNullOrEmpty(generatorId))
             {
@@ -60,15 +83,18 @@ namespace FluentMigrator.Runner.Generators
             else
             {
                 // One of multiple generators
-                Generator = FindGenerator(gens, generatorId);
+                Generator = FindGenerator(gens, generatorId)
+                 ?? (generatorIsExplicit ? null : FindGeneratorOfProcessor(serviceProvider, generatorId))
+                 ?? throw new InvalidOperationException(
+                        $@"A migration generator with the ID {generatorId} couldn't be found. Available generators are: {string.Join(", ", gens.Select(GetName))}");
             }
         }
 
         /// <inheritdoc />
         public IMigrationGenerator Generator { get; }
 
-        [NotNull]
-        private IMigrationGenerator FindGenerator(
+        [CanBeNull]
+        private static IMigrationGenerator FindGenerator(
             [NotNull, ItemNotNull] IReadOnlyCollection<IMigrationGenerator> generators,
             [NotNull] string generatorId)
         {
@@ -82,8 +108,18 @@ namespace FluentMigrator.Runner.Generators
                     return generator;
             }
 
-            var generatorNames = string.Join(", ", generators.Select(GetName));
-            throw new InvalidOperationException($@"A migration generator with the ID {generatorId} couldn't be found. Available generators are: {generatorNames}");
+            return null;
+        }
+
+        [CanBeNull]
+        private static IMigrationGenerator FindGeneratorOfProcessor(
+            [CanBeNull] IServiceProvider serviceProvider,
+            [NotNull] string processorId)
+        {
+            var processors = serviceProvider?.GetServices<IMigrationProcessor>().ToList();
+            return processors == null
+                ? null
+                : (SelectingProcessorAccessor.FindProcessorOrDefault(processors, processorId) as ProcessorBase)?.Generator;
         }
 
         /// <summary>
