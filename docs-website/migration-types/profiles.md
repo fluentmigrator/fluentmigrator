@@ -170,7 +170,7 @@ runner.MigrateUp("Development");
 ### Console Runner
 ```bash
 # Run migrations with Development profile
-Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --profile Development
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --profile Development
 ```
 
 ### dotnet-fm CLI

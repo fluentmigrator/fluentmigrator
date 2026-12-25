@@ -495,7 +495,7 @@ For console and dotnet-fm runners:
 
 ```bash
 # Console runner
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --output --outputFileName "migration.sql"
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --output --outputFileName "migration.sql"
 
 # dotnet-fm runner
 dotnet fm migrate -p sqlserver -c "..." -a "MyApp.dll" --output=migration.sql

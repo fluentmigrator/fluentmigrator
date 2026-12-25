@@ -136,13 +136,13 @@ runner.MigrateUp();
 ### Console Tool (Migrate.exe)
 ```bash
 # Run only Production tagged migrations
-Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --tag Production
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --tag Production
 
 # Run multiple tags (requires ALL tags to match by default)
-Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --tag Production --tag Database
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --tag Production --tag Database
 
 # Run migrations without any tags (untagged migrations)
-Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll"
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll"
 ```
 
 ### dotnet-fm CLI
