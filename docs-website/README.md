@@ -66,7 +66,8 @@ Show it on a page with:
 <<< @/examples/with-connection/Validation.cs#Validation
 ```
 
-- Use one file and one namespace per example. The `using` lines belong in the region.
+- Use one file and one namespace per example. The `using` lines belong in the region, unless the
+  example shows only part of a migration.
 - Put a SQL script that an example runs next to it, and show the whole file:
   `<<< @/examples/execute-sql/Scripts/CreateTenantSchema.sql`.
 - If the example runs on SQL Server or PostgreSQL, add a test like those in

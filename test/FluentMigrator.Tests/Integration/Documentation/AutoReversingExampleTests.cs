@@ -192,13 +192,10 @@ public class AutoReversingExampleTests : DocumentationExampleTestBase
 
         void CheckColumns(int username, int email)
         {
-            Length("Username").ShouldBe(username);
-            Length("Email").ShouldBe(email);
+            Length("Users", "Username").ShouldBe(username);
+            Length("Users", "Email").ShouldBe(email);
             Scalar<string>("SELECT \"Username\" FROM \"Users\"").ShouldBe("ada");
         }
-
-        int Length(string column)
-            => Scalar<int>($"SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Users' AND COLUMN_NAME = '{column}'");
     }
 
     [Test]
@@ -264,12 +261,4 @@ public class AutoReversingExampleTests : DocumentationExampleTestBase
         Count("SCHEMATA", "SCHEMA_NAME = 'V2'").ShouldBe(0);
         Scalar<int>("SELECT COUNT(*) FROM Users").ShouldBe(3);
     }
-
-    /// <summary>Counts the rows of a view of <c>INFORMATION_SCHEMA</c>.</summary>
-    private int Count(string view, string condition) => Scalar<int>($"SELECT COUNT(*) FROM INFORMATION_SCHEMA.{view} WHERE {condition}");
-
-    private int Indexes(string table)
-        => Scalar<int>(IsSqlServer
-            ? $"SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('{table}') AND name IS NOT NULL"
-            : $"SELECT COUNT(*) FROM pg_indexes WHERE tablename = '{table}'");
 }

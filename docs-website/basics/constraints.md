@@ -9,103 +9,27 @@ Unique constraints ensure column values are unique across the table.
 
 ### Single Column Unique Constraints
 
-```csharp
-public class SingleColumnUnique : Migration
-{
-    public override void Up()
-    {
-        Create.Table("Users")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("Username").AsString(50).NotNullable()
-            .WithColumn("Email").AsString(255).NotNullable();
-
-        // Username must be unique
-        Create.UniqueConstraint("UQ_Users_Username")
-            .OnTable("Users")
-            .Column("Username");
-
-        // Email must be unique
-        Create.UniqueConstraint("UQ_Users_Email")
-            .OnTable("Users")
-            .Column("Email");
-    }
-
-    public override void Down()
-    {
-        Delete.UniqueConstraint("UQ_Users_Username").FromTable("Users");
-        Delete.UniqueConstraint("UQ_Users_Email").FromTable("Users");
-        Delete.Table("Users");
-    }
-}
-```
+<<< @/examples/constraints/SingleColumnUnique.cs#SingleColumnUnique
 
 ### Composite Unique Constraints
 
-```csharp
-public class CompositeUnique : Migration
-{
-    public override void Up()
-    {
-        Create.Table("OrderItems")
-            .WithColumn("OrderId").AsInt32().NotNullable()
-            .WithColumn("ProductId").AsInt32().NotNullable()
-            .WithColumn("Quantity").AsInt32().NotNullable()
-            .WithColumn("UnitPrice").AsDecimal(10, 2).NotNullable();
-
-        // Composite unique constraint - one product per order
-        Create.UniqueConstraint("UQ_OrderItems_OrderId_ProductId")
-            .OnTable("OrderItems")
-            .Columns("OrderId", "ProductId");
-    }
-
-    public override void Down()
-    {
-        Delete.UniqueConstraint("UQ_OrderItems_OrderId_ProductId").FromTable("OrderItems");
-        Delete.Table("OrderItems");
-    }
-}
-```
+<<< @/examples/constraints/CompositeUnique.cs#CompositeUnique
 
 ## CHECK constraints
 
 Use a named CHECK constraint to enforce a SQL predicate on a table. Supply the predicate in the database's SQL dialect, including any identifier quoting it requires. The provider quotes identifiers and passes the predicate through as written. The SAP HANA provider uses the connection's current schema even when a migration specifies one.
 
-```csharp
-public override void Up()
-{
-    Create.Check("ck_order_items_quantity")
-        .OnTable("order_items").InSchema("sales")
-        .Condition("quantity > 0");
-}
-
-public override void Down()
-{
-    Delete.Check("ck_order_items_quantity")
-        .FromTable("order_items").InSchema("sales");
-}
-```
+<<< @/examples/constraints/NamedCheck.cs#NamedCheck
 
 To use the default naming convention, supply the columns in the order they should appear in the name:
 
-```csharp
-Create.Check().OnTable("bookings").Columns("starts_at", "ends_at")
-    .Condition("ends_at > starts_at");
-// CK_bookings_starts_at_ends_at
-
-Delete.Check().FromTable("bookings").Columns("starts_at", "ends_at");
-```
+<<< @/examples/constraints/DefaultCheckName.cs#DefaultCheckName
 
 Use `.Column("quantity")` for a single column. The columns supply the name only. Give `Alter.Check()` and `Delete.Check()` the same columns in the same order as the create operation. Two checks on the same columns receive the same default name, so give at least one an explicit name. You can override the [naming convention](../intro/configuration.md).
 
 To enforce the rule on new writes while you correct existing rows, add it with `.WithNoCheck()`. Once the existing rows satisfy the condition, validate them with `.Enabled()`.
 
-```csharp
-Create.Check("ck_order_items_quantity").OnTable("order_items")
-    .Condition("quantity > 0").WithNoCheck();
-
-// In a later migration, after correcting existing rows
-Alter.Check("ck_order_items_quantity").OnTable("order_items").Enabled();
-```
+<<< @/examples/constraints/ValidateCheck.cs#ValidateCheck
 
 To suspend enforcement on a provider that supports it, use `Alter.Check(...).OnTable(...).Disabled()`. To replace the predicate, use `Alter.Check(...).OnTable(...).Condition("quantity >= 0")`. Replacing a condition drops the old constraint and creates a new one with the options you specify. For example, replacing a disabled SQL Server check with `.Condition(...)` alone enables it and validates existing rows. Provider-specific settings such as `NOT FOR REPLICATION` are lost unless reapplied.
 
@@ -132,66 +56,17 @@ Default constraints provide automatic values when no value is specified.
 
 ### Basic Default Values
 
-```csharp
-public class DefaultConstraints : Migration
-{
-    public override void Up()
-    {
-        Create.Table("Products")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("Name").AsString(100).NotNullable()
-            .WithColumn("IsActive").AsBoolean().NotNullable().WithDefaultValue(true)
-            .WithColumn("CreatedAt").AsDateTime().NotNullable().WithDefaultValue(SystemMethods.CurrentDateTime)
-            .WithColumn("Quantity").AsInt32().NotNullable().WithDefaultValue(0);
-    }
-
-    public override void Down()
-    {
-        Delete.Table("Products");
-    }
-}
-```
+<<< @/examples/constraints/DefaultValues.cs#DefaultValues
 
 ## Managing Existing Constraints
 
 ### Adding Constraints to Existing Tables
 
-```csharp
-public class AddConstraintsToExistingTable : Migration
-{
-    public override void Up()
-    {
-        // Add unique constraint
-        Create.UniqueConstraint("UQ_Users_Email")
-            .OnTable("Users")
-            .Column("Email");
-    }
-
-    public override void Down()
-    {
-        Delete.UniqueConstraint("UQ_Users_Email").FromTable("Users");
-    }
-}
-```
+<<< @/examples/constraints/AddConstraint.cs#AddConstraint
 
 ### Removing Constraints
 
-```csharp
-public class RemoveConstraints : Migration
-{
-    public override void Up()
-    {
-        Delete.UniqueConstraint("UQ_Users_Email").FromTable("Users");
-    }
-
-    public override void Down()
-    {
-        Create.UniqueConstraint("UQ_Users_Email")
-            .OnTable("Users")
-            .Column("Email");
-    }
-}
-```
+<<< @/examples/constraints/RemoveConstraint.cs#RemoveConstraint
 
 ## Database-Specific Constraint Features
 
