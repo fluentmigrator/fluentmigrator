@@ -31,7 +31,8 @@ public class AddUsersEmailIndex : Migration
 
     public override void Down()
     {
-        Delete.Index("IX_Users_Email").OnTable("Users");
+        IfDatabase(ProcessorIdConstants.PostgreSQL, ProcessorIdConstants.SqlServer)
+            .Delete.Index("IX_Users_Email").OnTable("Users");
     }
 }
 #endregion ConcurrentIndex

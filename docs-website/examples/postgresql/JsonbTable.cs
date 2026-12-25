@@ -26,7 +26,7 @@ public class CreateUserPreferences : Migration
         // Table with JSONB column
         Create.Table("UserPreferences")
             .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("UserId").AsInt32().NotNullable()
+            .WithColumn("UserId").AsInt32().NotNullable().Unique()
             .WithColumn("Settings").AsCustom("JSONB").NotNullable();
 
         // GIN index for JSONB operations

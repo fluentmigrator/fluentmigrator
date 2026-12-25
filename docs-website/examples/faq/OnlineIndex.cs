@@ -36,7 +36,8 @@ public class AddEmailIndex : Migration
 
     public override void Down()
     {
-        Delete.Index("IX_Users_Email").OnTable("Users");
+        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.PostgreSQL, ProcessorIdConstants.MySql)
+            .Delete.Index("IX_Users_Email").OnTable("Users");
     }
 }
 #endregion OnlineIndex

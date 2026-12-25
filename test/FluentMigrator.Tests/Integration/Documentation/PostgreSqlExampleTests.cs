@@ -241,7 +241,7 @@ public class PostgreSqlExampleTests : DocumentationExampleTestBase
         const string languages = "SELECT string_agg(\"UserId\" || ' ' || (\"Settings\"->>'language'), ', ' ORDER BY \"UserId\") FROM \"UserPreferences\"";
 
         MigrateUp<CreateUserPreferences>();
-        IndexMethods().ShouldBe("IX_UserPreferences_Settings_Gin gin, IX_UserPreferences_Theme btree");
+        IndexMethods().ShouldBe("IX_UserPreferences_Settings_Gin gin, IX_UserPreferences_Theme btree, IX_UserPreferences_UserId btree");
         Sql("INSERT INTO \"UserPreferences\" (\"UserId\", \"Settings\") VALUES (2, '{\"theme\": \"dark\", \"notifications\": true, \"language\": \"de\"}')");
 
         MigrateUp<AddPreferences>();
@@ -252,6 +252,16 @@ public class PostgreSqlExampleTests : DocumentationExampleTestBase
 
         Rollback<CreateUserPreferences>();
         Count("TABLES", "TABLE_NAME = 'UserPreferences'").ShouldBe(0);
+    }
+
+    [Test]
+    public void JsonbDataLeavesExistingPreferencesAlone()
+    {
+        MigrateUp<CreateUserPreferences>();
+        Sql("INSERT INTO \"UserPreferences\" (\"UserId\", \"Settings\") VALUES (1, '{\"theme\": \"dark\", \"notifications\": true, \"language\": \"de\"}')");
+
+        Should.Throw<Exception>(() => MigrateUp<AddPreferences>());
+        Scalar<string>("SELECT string_agg(\"Settings\"->>'language', ', ') FROM \"UserPreferences\"").ShouldBe("de");
     }
 
     [Test]
