@@ -84,7 +84,9 @@ namespace FluentMigrator.Runner.Infrastructure
 
         private static bool TypeIsMigrationImpl(Type type)
         {
-            return typeof(IMigration).IsAssignableFrom(type) && type.GetCustomAttributes<MigrationAttribute>().Any();
+            return typeof(IMigration).IsAssignableFrom(type)
+                && (type.GetCustomAttributes<MigrationAttribute>().Any()
+                    || type.GetCustomAttributes<InlineMigrationAttribute>().Any());
         }
 
         private static MigrationStage? GetMaintenanceStageImpl(Type type)

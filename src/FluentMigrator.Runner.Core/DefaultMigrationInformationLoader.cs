@@ -179,9 +179,20 @@ namespace FluentMigrator.Runner
                 throw new MissingMigrationsException("No migrations found");
             }
 
-            var migrationInfos = migrations
-                .Select(conventions.GetMigrationInfoForMigration)
-                .ToList();
+            var migrationInfos = new List<IMigrationInfo>();
+            foreach (var migration in migrations)
+            {
+                if (migration is InlineMigration inlineMigration)
+                {
+                    migrationInfos.AddRange(inlineMigration.GetMigrationInfos());
+                }
+                else
+                {
+                    if (migration.GetType().IsDefined(typeof(InlineMigrationAttribute), false))
+                        throw new InvalidOperationException($"Migration {migration.GetType().Name} uses {nameof(InlineMigrationAttribute)} but must derive from {nameof(InlineMigration)}.");
+                    migrationInfos.Add(conventions.GetMigrationInfoForMigration(migration));
+                }
+            }
 
             return migrationInfos;
         }

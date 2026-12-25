@@ -92,7 +92,8 @@ namespace FluentMigrator.Runner.Exceptions
 
                 foreach (var pair in InvalidMigrations)
                 {
-                    result += $"{Environment.NewLine}{pair.Key} - {pair.Value.Migration.GetType().Name}";
+                    var migrationName = (pair.Value as IInlineMigrationInfo)?.MigrationType.Name ?? pair.Value.Migration.GetType().Name;
+                    result += $"{Environment.NewLine}{pair.Key} - {migrationName}";
                 }
 
                 return result;

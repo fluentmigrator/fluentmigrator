@@ -143,7 +143,8 @@ namespace FluentMigrator.Runner
             if (errorMessageBuilder.Length > 0)
             {
                 var errorMessage = errorMessageBuilder.ToString();
-                _logger?.LogError("The migration {0} contained the following Validation Error(s): {1}", migration.GetType().Name, errorMessage);
+                var migrationName = (migration as IInlineStepMigration)?.MigrationType.Name ?? migration.GetType().Name;
+                _logger?.LogError("The migration {0} contained the following Validation Error(s): {1}", migrationName, errorMessage);
                 throw new InvalidMigrationException(migration, errorMessage);
             }
         }
