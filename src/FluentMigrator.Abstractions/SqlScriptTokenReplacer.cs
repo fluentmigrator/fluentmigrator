@@ -85,11 +85,22 @@ namespace FluentMigrator
         /// The literal text <c>$(name)</c> or <c>$[name]</c> can be produced (without substitution) by
         /// escaping it as <c>$$((name))</c> or <c>$$[[name]]</c> respectively.
         /// </para>
+        /// <para>
+        /// Only tokens in <paramref name="sqlText"/> are replaced. A value that contains the text of
+        /// a token, such as <c>$(name)</c>, keeps it.
+        /// </para>
         /// </remarks>
         public static string ReplaceSqlScriptTokens([StringSyntax("sql")] string sqlText, IDictionary<string, object> parameters, IQuoter quoter)
         {
             return ReplaceSqlScriptTokensCore(sqlText, parameters, quoter);
         }
+
+        // $(name), and its escape $$((name))
+        private const string RawTokenPattern = @"\${2}\({2}(?<escapedRaw>\w+)\){2}|\$\((?<raw>\w+)\)";
+
+        // $[name], and its escape $$[[name]]. The two belong together: they arrived together, so a
+        // caller that does not get $[name] should not get its escape form rewritten either.
+        private const string SafeTokenPattern = @"\${2}\[{2}(?<escapedSafe>\w+)\]{2}|\$\[(?<safe>\w+)\]";
 
         // expandSafeTokens: whether to expand the $[name] token style. The obsolete
         // IDictionary<string, string> overload passes false, because that token style did not exist
@@ -104,76 +115,59 @@ namespace FluentMigrator
             bool expandSafeTokens = true)
         {
             // Are parameters set?
-            if (parameters != null && parameters.Count != 0)
+            if (parameters == null || parameters.Count == 0)
             {
-                // Replace $[word] elements with the values stored in the Parameters
-                // dictionary, rendered as a safely quoted/escaped SQL literal.
-                if (expandSafeTokens)
+                return sqlText;
+            }
+
+            // One pass over the script: a second one would also find tokens in the values that the
+            // first one inserted, and could change or even end a quoted $[name] value.
+            return Regex.Replace(
+                sqlText,
+                expandSafeTokens ? RawTokenPattern + "|" + SafeTokenPattern : RawTokenPattern,
+                m =>
                 {
-                    sqlText = Regex.Replace(
-                        sqlText,
-                        @"\$\[(?<token>\w+)\]",
-                        m =>
-                        {
-                            var key = m.Groups["token"].Value;
-                            if (parameters.TryGetValue(key, out var keyValue))
-                            {
-                                // Guarded here rather than at method entry on purpose: a script
-                                // using only $(name) never consults the quoter, so rejecting it up
-                                // front would fail callers that have no need of one.
-                                if (quoter is null)
-                                {
-                                    throw new ArgumentNullException(
-                                        nameof(quoter),
-                                        $"Expanding the $[{key}] token requires an IQuoter. Pass the " +
-                                        "processor's Quoter.");
-                                }
-
-                                object value = keyValue;
-                                return quoter.QuoteValue(value);
-                            }
-
-                            // Return the whole match value when the key
-                            // wasn't found in the Parameters dictionary.
-                            // This might help finding unset variables.
-                            return m.Value;
-                        }
-                    );
-                }
-
-                // Replace $(word) elements with values stored
-                // in the Parameters dictionary.
-                sqlText = Regex.Replace(
-                    sqlText,
-                    @"\$\((?<token>\w+)\)",
-                    m =>
+                    // Replace $$((word)) with $(word), and $$[[word]] with $[word].
+                    if (m.Groups["escapedRaw"].Success)
                     {
-                        var key = m.Groups["token"].Value;
-                        if (parameters.TryGetValue(key, out var keyValue))
-                        {
-                            return FormatRawTokenValue(keyValue);
-                        }
+                        return "$(" + m.Groups["escapedRaw"].Value + ")";
+                    }
 
+                    if (m.Groups["escapedSafe"].Success)
+                    {
+                        return "$[" + m.Groups["escapedSafe"].Value + "]";
+                    }
+
+                    var isSafeToken = m.Groups["safe"].Success;
+                    var key = m.Groups[isSafeToken ? "safe" : "raw"].Value;
+                    if (!parameters.TryGetValue(key, out var keyValue))
+                    {
                         // Return the whole match value when the key
                         // wasn't found in the Parameters dictionary.
                         // This might help finding unset variables.
                         return m.Value;
                     }
-                );
 
-                // Replace $$((word)) with $(word)
-                sqlText = Regex.Replace(sqlText, @"\${2}\({2}(\w+)\){2}", @"$$($1)");
+                    if (!isSafeToken)
+                    {
+                        return FormatRawTokenValue(keyValue);
+                    }
 
-                // Replace $$[[word]] with $[word]. Gated with the token it escapes: both arrived
-                // together, so a caller that does not get $[name] should not get its escape form
-                // rewritten either.
-                if (expandSafeTokens)
-                {
-                    sqlText = Regex.Replace(sqlText, @"\${2}\[{2}(\w+)\]{2}", @"$$[$1]");
+                    // Guarded here rather than at method entry on purpose: a script
+                    // using only $(name) never consults the quoter, so rejecting it up
+                    // front would fail callers that have no need of one.
+                    if (quoter is null)
+                    {
+                        throw new ArgumentNullException(
+                            nameof(quoter),
+                            $"Expanding the $[{key}] token requires an IQuoter. Pass the " +
+                            "processor's Quoter.");
+                    }
+
+                    object value = keyValue;
+                    return quoter.QuoteValue(value);
                 }
-            }
-
-            return sqlText;
+            );
         }
 
         private static string FormatRawTokenValue(object value)
