@@ -19,6 +19,7 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Linq;
 
 using FluentMigrator.Expressions;
 using FluentMigrator.Model;
@@ -107,6 +108,7 @@ namespace FluentMigrator.Tests.Unit.Processors.Hana
             }
 
             _logLines.ShouldContain($"{Drop};\n;\n{Add};");
+            _logLines.ShouldNotContain(line => line.Contains("no transaction statements"));
         }
 
         [Test]
@@ -118,6 +120,7 @@ namespace FluentMigrator.Tests.Unit.Processors.Hana
             }
 
             _logLines.ShouldContain($"{Drop};\n;\n{Add};");
+            _logLines.Count(line => line.Contains("no transaction statements")).ShouldBe(1);
             _commandTexts.ShouldBeEmpty();
         }
 

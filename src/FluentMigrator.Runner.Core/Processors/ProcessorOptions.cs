@@ -77,7 +77,7 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         /// <remarks>
         /// <para>
-        /// This one setting has two effects, both only for a generator that implements
+        /// This one setting has two effects for a generator that implements
         /// <see cref="Generators.ITransactionScriptGenerator"/> and says, through
         /// <see cref="Generators.ITransactionalDdlSupport"/>, whether its database rolls DDL back:
         /// </para>
@@ -96,6 +96,11 @@ namespace FluentMigrator.Runner.Processors
         /// <c>COMMIT TRANSACTION</c> in a connected run, and with this setting off it logs neither.
         /// </description></item>
         /// </list>
+        /// <para>
+        /// For any other generator (Firebird, SAP HANA and DB2 among the built-in ones) there are no statements to write.
+        /// When <c>true</c>, a preview or connectionless script says so in a comment before its first statement. When
+        /// <c>false</c>, it has no such comment.
+        /// </para>
         /// </remarks>
         public bool ScriptTransactions { get; set; } = true;
 

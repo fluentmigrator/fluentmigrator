@@ -1126,7 +1126,7 @@ namespace FluentMigrator.Runner.Processors.Firebird
         /// </remarks>
         protected void InternalProcess(string sql)
         {
-            Logger.LogSql(sql);
+            LogSql(sql);
 
             if (Options.PreviewOnly || string.IsNullOrEmpty(sql))
                 return;

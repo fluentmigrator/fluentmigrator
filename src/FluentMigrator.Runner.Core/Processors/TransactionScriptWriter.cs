@@ -34,6 +34,7 @@ namespace FluentMigrator.Runner.Processors
     internal sealed class TransactionScriptWriter
     {
         [CanBeNull] private readonly ITransactionScriptGenerator _generator;
+        private readonly bool _transactionsRequested;
         private readonly TransactionalDdl _transactionalDdl;
         [NotNull] private readonly ILogger _logger;
         [NotNull] private readonly Func<string> _databaseType;
@@ -49,7 +50,8 @@ namespace FluentMigrator.Runner.Processors
 
             // Without an answer, a script could claim neither that a block protects a migration nor that DDL commits on
             // its own, so it gets no transaction statements at all.
-            _generator = options?.ScriptTransactions == false || _transactionalDdl == TransactionalDdl.Unknown
+            _transactionsRequested = options?.ScriptTransactions != false;
+            _generator = !_transactionsRequested || _transactionalDdl == TransactionalDdl.Unknown
                 ? null
                 : generator as ITransactionScriptGenerator;
             _logger = logger;
@@ -170,6 +172,26 @@ namespace FluentMigrator.Runner.Processors
             {
                 WriteSql(_generator.GenerateRollbackTransaction());
             }
+        }
+
+        /// <summary>
+        /// Writes, once per script, the comment that says the script has no transaction statements. A processor that
+        /// doesn't script transactions calls it before each statement it writes into a script.
+        /// </summary>
+        /// <remarks>
+        /// It writes nothing when <see cref="ProcessorOptions.ScriptTransactions"/> is off: the user asked for a script
+        /// without transaction statements, so there is nothing to point out.
+        /// </remarks>
+        public void WriteNoTransactionsComment()
+        {
+            if (!_transactionsRequested || _headerWritten)
+            {
+                return;
+            }
+
+            _headerWritten = true;
+            _logger.LogSay(
+                $"This script has no transaction statements for {_databaseType()}. An error partway leaves the earlier statements in place, unless the client manages its own transaction.");
         }
 
         private void WriteHeader(Action<string> writeMessage)

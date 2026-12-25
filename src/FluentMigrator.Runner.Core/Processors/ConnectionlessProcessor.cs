@@ -195,10 +195,17 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         /// <param name="sql">The SQL statement to be executed.</param>
         /// <remarks>
-        /// This method logs the provided SQL statement using the associated <see cref="ILogger"/> instance.
+        /// This method logs the provided SQL statement using the associated <see cref="ILogger"/> instance. When the
+        /// script gets no transaction statements, a comment before the first statement says so, unless
+        /// <see cref="ProcessorOptions.ScriptTransactions"/> is off.
         /// </remarks>
         protected void Process([StringSyntax("sql")] string sql)
         {
+            if (!ScriptsTransactions && !string.IsNullOrEmpty(sql))
+            {
+                _transactionScript.WriteNoTransactionsComment();
+            }
+
             _logger.LogSql(sql);
         }
 
