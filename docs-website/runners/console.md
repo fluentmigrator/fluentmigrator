@@ -65,6 +65,10 @@ Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=
 Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --task rollback:all
 ```
 
+::: warning
+`--task migrate:down` without `--version` reverts **all** migrations.
+:::
+
 ## Command Line Parameters
 
 Option names are not case-sensitive, and each can start with `--`, `-` or `/`. Options that require a value accept it after a space, `=` or `:`. `--include-untagged`, whose value is optional, takes it only after `=` or `:`: in `--include-untagged mi-` the `mi-` is ignored, and both kinds of untagged items run. Unknown options are ignored without an error, so check the spelling when an option seems to have no effect.
@@ -86,7 +90,7 @@ Option names are not case-sensitive, and each can start with `--`, `-` or `/`. O
 | Parameter                | Aliases | Description                           | Default         |
 |--------------------------|---------|---------------------------------------|-----------------|
 | `--task`                 | `-t`    | `migrate` (same as `migrate:up`), `migrate:up`, `migrate:down`, `rollback`, `rollback:toversion`, `rollback:all`, `validateversionorder` or `listmigrations` | `migrate` |
-| `--version`              |         | Target version for `migrate`, `migrate:up`, `migrate:down` and `rollback:toversion`. With `migrate`, `0` means all migrations | `0` |
+| `--version`              |         | Target version for `migrate`, `migrate:up`, `migrate:down` and `rollback:toversion`, which requires it. With `migrate`, `0` means all migrations | `0` |
 | `--steps`                |         | Number of migrations to roll back with `--task rollback` | `1` |
 | `--profile`              |         | Profile to execute                    | None            |
 | `--tag`                  |         | Filter migrations by tag. Repeat it for several tags | None |

@@ -16,6 +16,9 @@
 //
 #endregion
 
+using System;
+using System.Globalization;
+
 using FluentMigrator.Runner.Generators.Generic;
 
 namespace FluentMigrator.Runner.Generators.SqlServer
@@ -48,6 +51,22 @@ namespace FluentMigrator.Runner.Generators.SqlServer
         {
             return $"N{FormatAnsiString(value)}";
         }
+
+#if NET
+        /// <inheritdoc />
+        /// <remarks>For a DATETIME column, SQL Server reads <c>yyyy-MM-dd</c> according to <c>DATEFORMAT</c>, but not the form with a time.</remarks>
+        public override string FormatDateOnly(DateOnly value)
+        {
+            return FormatDateTime(value.ToDateTime(TimeOnly.MinValue));
+        }
+
+        /// <inheritdoc />
+        /// <remarks>Before SQL Server 2008 a time is stored as DATETIME, which reads at most three digits of a second's fraction; further digits are dropped.</remarks>
+        public override string FormatTimeOnly(TimeOnly value)
+        {
+            return ValueQuote + value.ToString("HH:mm:ss.FFF", CultureInfo.InvariantCulture) + ValueQuote;
+        }
+#endif
 
         /// <inheritdoc />
         public override string FormatSystemMethods(SystemMethods value)

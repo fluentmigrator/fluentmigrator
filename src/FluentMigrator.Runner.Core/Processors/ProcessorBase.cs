@@ -40,7 +40,7 @@ namespace FluentMigrator.Runner.Processors
     /// <summary>
     /// Base class for migration processors.
     /// </summary>
-    public abstract class ProcessorBase : IMigrationProcessor
+    public abstract class ProcessorBase : IMigrationProcessor, ITransactionScriptingProcessor, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected internal readonly IMigrationGenerator Generator;
@@ -329,6 +329,20 @@ namespace FluentMigrator.Runner.Processors
 
         /// <inheritdoc />
         public virtual bool HasTransaction() => false;
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// <c>false</c> here: a processor says it can script transactions only when its transaction methods never
+        /// touch a connection in preview mode. <see cref="GenericProcessorBase"/> does.
+        /// </remarks>
+        public virtual bool ScriptsTransactions => false;
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// The generator's answer. A processor that commits on its own during a live run overrides it.
+        /// </remarks>
+        public virtual TransactionalDdl TransactionalDdl =>
+            (Generator as ITransactionalDdlSupport)?.TransactionalDdl ?? TransactionalDdl.Unknown;
 
         /// <inheritdoc />
         public abstract DataSet ReadTableData(string schemaName, string tableName);

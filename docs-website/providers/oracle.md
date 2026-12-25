@@ -31,6 +31,12 @@ services.AddFluentMigratorCore()
 
 Column types are specified in the [DBMS specific type map class](https://github.com/fluentmigrator/fluentmigrator/blob/main/src/FluentMigrator.Runner.Oracle/Generators/Oracle/OracleTypeMap.cs).
 
+## Failed Migrations
+
+Oracle commits the transaction before and after each schema change. If a migration fails partway, the schema changes it already made stay, along with the data changes before them. Even a schema change that fails can commit the data changes before it.
+
+The migration isn't recorded in the version table, so the next run starts it from the beginning. Undo what stayed before you run it again. One schema change per migration leaves the least to undo. See [What a Failed Migration Leaves Behind](../intro/configuration.md#what-a-failed-migration-leaves-behind).
+
 ## Troubleshooting Oracle Issues
 
 ### Common Oracle Migration Issues

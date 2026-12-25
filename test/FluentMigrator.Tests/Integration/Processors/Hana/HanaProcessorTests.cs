@@ -59,14 +59,31 @@ namespace FluentMigrator.Tests.Integration.Processors.Hana
                     }
                 };
 
-            Processor.Process(expression);
+            bool tableExists;
+            string script;
 
-            var tableExists = Processor.TableExists("", "ProcessTestTable");
+            try
+            {
+                Processor.BeginTransaction();
+                Processor.Process(expression);
+
+                // Taken before the existence check: unlike the other processors, HanaProcessor.Exists writes its query
+                // to the log, so the check would add a SELECT that isn't part of what preview writes for the operation.
+                script = Output.ToString();
+
+                tableExists = Processor.TableExists("", "ProcessTestTable");
+            }
+            finally
+            {
+                Processor.RollbackTransaction();
+            }
 
             tableExists.ShouldBeFalse();
 
-            var fmOutput = Output.ToString();
-            Assert.That(fmOutput, Does.Contain("/* Performing DB Operation */"));
+            // HanaGenerator doesn't implement ITransactionScriptGenerator (#2529), so preview writes no transaction
+            // statements: only the operation's comment.
+            script.ShouldBeScript(@"/* Performing DB Operation */
+");
         }
 
         [SetUp]

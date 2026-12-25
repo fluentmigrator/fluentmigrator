@@ -161,6 +161,10 @@ dotnet fm rollback -p sqlserver -c "..." -a "MyApp.dll" by 3
 dotnet fm rollback -p sqlserver -c "..." -a "MyApp.dll" all
 ```
 
+::: warning
+`dotnet fm migrate ... down` without `--target` reverts **all** migrations. To revert to a specific version, pass it: `down --target 20200701000000`. `rollback ... to` and `rollback ... by` fail when their value is missing.
+:::
+
 ### validate Command
 Checks that the applied migrations are in version order, without executing any.
 

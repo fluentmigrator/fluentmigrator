@@ -52,5 +52,11 @@ namespace FluentMigrator.Runner
         /// Gets the event ID for an informational message
         /// </summary>
         public static readonly EventId Say = new EventId(1004, RunnerCategory);
+
+        /// <summary>
+        /// Gets the event ID for a script header message that a connected run logs: advice for someone who runs its output
+        /// file later. It belongs in a script, not in the messages about the run itself.
+        /// </summary>
+        public static readonly EventId ScriptHeader = new EventId(1005, RunnerCategory);
     }
 }

@@ -14,6 +14,8 @@
 // limitations under the License.
 #endregion
 
+using System;
+
 namespace FluentMigrator.Runner.Generators.SqlServer
 {
     /// <summary>
@@ -21,6 +23,15 @@ namespace FluentMigrator.Runner.Generators.SqlServer
     /// </summary>
     public class SqlServer2008Quoter : SqlServer2005Quoter
     {
+#if NET
+        /// <inheritdoc />
+        /// <remarks>TIME, new in SQL Server 2008, reads all seven digits of a second's fraction.</remarks>
+        public override string FormatTimeOnly(TimeOnly value)
+        {
+            return FromTimeSpan(value.ToTimeSpan());
+        }
+#endif
+
         /// <inheritdoc />
         public override string FormatSystemMethods(SystemMethods value)
         {

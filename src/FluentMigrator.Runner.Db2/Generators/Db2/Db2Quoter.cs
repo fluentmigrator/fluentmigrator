@@ -37,6 +37,15 @@ namespace FluentMigrator.Runner.Generators.DB2
             return ValueQuote + value.ToString("yyyy-MM-dd-HH.mm.ss", CultureInfo.InvariantCulture) + ValueQuote;
         }
 
+#if NET
+        /// <inheritdoc />
+        /// <remarks>No time format of Db2 has fractions of a second, so they are dropped.</remarks>
+        public override string FormatTimeOnly(TimeOnly value)
+        {
+            return ValueQuote + value.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ValueQuote;
+        }
+#endif
+
         /// <inheritdoc />
         /// <remarks>Db2's binary string constant: <c>BX'0102'</c>. It has no <c>0x0102</c>.</remarks>
         protected override string FormatByteArray(byte[] value)

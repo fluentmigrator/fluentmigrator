@@ -71,7 +71,11 @@ namespace FluentMigrator.Console
         public bool AllowBreakingChange;
         public string ProviderSwitches;
         public bool StripComments = true;
+        public bool ScriptTransactions = true;
         public string DefaultSchemaName { get; set; }
+
+        // Tells a missing version from an explicit 0, which rollback:toversion reads as "revert everything".
+        private bool _versionSpecified;
 
         public int Run(params string[] args)
         {
@@ -167,8 +171,12 @@ namespace FluentMigrator.Console
                     },
                     {
                         "version=",
-                        "The specific version to migrate. Default is 0, which will run all migrations.",
-                        v => { Version = long.Parse(v); }
+                        "The specific version to migrate. Default is 0: migrate:up applies all migrations, and migrate:down reverts all of them. Required if the task is 'rollback:toversion'.",
+                        v =>
+                        {
+                            Version = long.Parse(v);
+                            _versionSpecified = true;
+                        }
                     },
                     {
                         "startVersion=",
@@ -177,8 +185,13 @@ namespace FluentMigrator.Console
                     },
                     {
                         "noConnection",
-                        "Indicates that migrations will be generated without consulting a target database. Should only be used when generating an output file.",
+                        "Writes the script without consulting a target database: nothing is executed, and every migration counts as not yet applied, or every migration from the start version on.",
                         v => { NoConnection = v != null; }
+                    },
+                    {
+                        "noScriptTransactions",
+                        "Leaves transaction statements out of preview and noConnection scripts, as before 9.0. By default each migration in a script is wrapped in the database's begin and commit statements, where its DDL is transactional.",
+                        v => { ScriptTransactions = v == null; }
                     },
                     {
                         "verbose=",
@@ -342,6 +355,11 @@ namespace FluentMigrator.Console
                 DisplayHelp(optionSet, "Please enter the kind of database you are migrating against.");
                 return false;
             }
+            if (Task == "rollback:toversion" && !_versionSpecified && Version == 0)
+            {
+                DisplayHelp(optionSet, "Please enter the version to roll back to. To revert all migrations, use the task rollback:all.");
+                return false;
+            }
             return true;
         }
 
@@ -423,6 +441,7 @@ namespace FluentMigrator.Console
                         opt.PreviewOnly = PreviewOnly;
                         opt.ProviderSwitches = ProviderSwitches;
                         opt.StripComments = StripComments;
+                        opt.ScriptTransactions = ScriptTransactions;
                         opt.Timeout = Timeout == null ? null : (TimeSpan?) TimeSpan.FromSeconds(Timeout.Value);
                     });
 

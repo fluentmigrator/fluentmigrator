@@ -113,7 +113,7 @@ namespace FluentMigrator.Tests.IssueTests.GH2220
         }
 
         [Test]
-        public void TwoConcurrentRunnersSafelyCoordinateThroughApplicationLock()
+        public async Task TwoConcurrentRunnersSafelyCoordinateThroughApplicationLock()
         {
             // Start both runners at the same instant so that they race for the sp_getapplock
             // acquired by the BeforeAll maintenance migration, just like two application servers
@@ -139,7 +139,7 @@ namespace FluentMigrator.Tests.IssueTests.GH2220
             // Neither runner should throw: the second one to acquire the lock must recognize that
             // the migration was already applied by the first one, rather than trying to re-run it
             // (which would fail because the table already exists).
-            Assert.DoesNotThrowAsync(() => Task.WhenAll(taskA, taskB));
+            await Assert.DoesNotThrowAsync(() => Task.WhenAll(taskA, taskB));
 
             using var conn = new SqlConnection(_dbOptions.ConnectionString);
             conn.Open();

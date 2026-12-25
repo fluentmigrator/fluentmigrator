@@ -409,31 +409,74 @@ var providerSwitches = fluentMigratorConfig.GetValue<string>("ProviderSwitches")
 
 ## Transaction Configuration
 
-### Global Transaction Behavior
+### Transaction Mode
+
+A run uses one transaction per migration by default. With transaction per session, the whole run is one transaction: if any migration fails, all of them are rolled back. On some databases, changes made before the failure stay: see [What a Failed Migration Leaves Behind](#what-a-failed-migration-leaves-behind).
 
 ```csharp
-.ConfigureGlobalProcessorOptions(opt => {
-    opt.TransactionBehavior = TransactionBehavior.Default; // Use transactions
-    // or
-    opt.TransactionBehavior = TransactionBehavior.None;    // No transactions
-})
+services.Configure<RunnerOptions>(opt => {
+    opt.TransactionPerSession = true; // one transaction for the whole run
+});
 ```
 
-### Per-Migration Transaction Control
+On the command line, use `-m Session` (dotnet-fm), `--transaction-per-session` or `--tps` (Migrate.exe), or `TransactionPerSession="true"` (MSBuild task).
+
+### Per-Migration Transaction Behavior
+
+A migration marked `TransactionBehavior.None` doesn't open a transaction of its own; the run's mode decides the rest. With transaction per migration, it runs without a transaction. With transaction per session, it runs inside the session's transaction, like every other migration, maintenance migrations included.
 
 ```csharp
-[Migration(1)]
-[Maintenance(MigrationStage.BeforeAll, TransactionBehavior.None)]
-public class SetupMigration : Migration
+[Migration(1, TransactionBehavior.None)]
+public class EnableSnapshotIsolation : Migration
 {
     public override void Up()
     {
-        // This migration runs without a transaction
-        Execute.Sql("CREATE DATABASE MyApp");
+        // SQL Server refuses ALTER DATABASE in a transaction, so run this
+        // migration with transaction per migration, not per session.
+        Execute.Sql("ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON");
     }
 
-    public override void Down() { }
+    public override void Down()
+    {
+        Execute.Sql("ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION OFF");
+    }
 }
+```
+
+A statement that a database refuses to run in a transaction (PostgreSQL's `CREATE INDEX CONCURRENTLY`, SQL Server's `ALTER DATABASE`, SQLite's `VACUUM`) needs `TransactionBehavior.None` and a run with transaction per migration. In a session run it fails, and the whole session rolls back. To keep the rest of your migrations per session, run that migration in a separate invocation.
+
+### What a Failed Migration Leaves Behind
+
+When a migration fails, the runner rolls back its transaction or, with transaction per session, the whole session's. What that undoes depends on the database:
+
+| Database | After a failure |
+|---|---|
+| SQL Server, PostgreSQL, Redshift, SQLite, DB2 for Linux, Unix and Windows | Schema and data changes are rolled back. On Redshift, `TRUNCATE` commits the transaction, so it stays, along with the changes before it |
+| MySQL, MariaDB, Oracle, Snowflake, SAP HANA | Each schema change commits the transaction, so it stays, along with the data changes before it |
+| Firebird | By default, FluentMigrator commits after every statement, and after an `Execute.WithConnection` callback that returns without an error. Whatever it committed before the failure stays. See [Firebird](../providers/others.md#firebird) |
+
+On any database, nothing is rolled back for a migration that runs without a transaction, which is `TransactionBehavior.None` with transaction per migration.
+
+A failed migration isn't recorded in the version table, so the next run starts it again from its first statement. If changes stayed, that can fail, for example because a table already exists. Undo those changes before you run the migration again. On databases that keep them, one schema change per migration leaves the least to undo.
+
+### Transactions in Preview Scripts (9.0+)
+
+A preview (`--preview`) or connectionless (`--no-connection`) run executes nothing, so it writes its transactions into the script instead. Each migration and the row it adds to the version table go between the database's begin and commit statements; with transaction per session, the whole script does. A migration with `TransactionBehavior.None` stays outside any transaction with transaction per migration. With transaction per session it is inside the session's transaction, in the script as in a live run. A connected run writes the same statements to its output file, header included. Its console output leaves out the header's comments, which are advice on running the script.
+
+| Database | What the script contains |
+|---|---|
+| SQL Server | `SET XACT_ABORT ON;` once, then `BEGIN TRANSACTION;` … `COMMIT TRANSACTION;` |
+| PostgreSQL, Redshift | `BEGIN;` … `COMMIT;` |
+| SQLite | `BEGIN TRANSACTION;` … `COMMIT;` |
+| MySQL, Oracle, Snowflake | No blocks, because DDL commits on its own there. A comment before the first migration says so |
+| Firebird, SAP HANA, DB2 | No transaction statements yet |
+
+A script has nothing that catches an error and rolls back, so run it with a client that stops at the first error: `sqlcmd -b` for SQL Server (SSMS goes on with the next batch, outside any transaction), `psql -v ON_ERROR_STOP=1` for PostgreSQL, and `sqlite3 -bail` for SQLite, which keeps a transaction open after most errors, so a later `COMMIT` would commit the rest. A comment before the first transaction names the setting.
+
+To get scripts without transaction statements, as before 9.0, use `--no-script-transactions` (dotnet-fm), `--noScriptTransactions` (Migrate.exe), `NoScriptTransactions="true"` (MSBuild task), or in code:
+
+```csharp
+.ConfigureGlobalProcessorOptions(opt => opt.ScriptTransactions = false)
 ```
 
 ## Preview and Output Configuration

@@ -35,7 +35,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
     /// <summary>
     /// The Oracle SQL generator for FluentMigrator.
     /// </summary>
-    public class OracleGenerator : GenericGenerator, IOracleGenerator, ICreateTableIfNotExistsGenerator
+    public class OracleGenerator : GenericGenerator, IOracleGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public OracleGenerator()
@@ -604,5 +604,23 @@ namespace FluentMigrator.Runner.Generators.Oracle
             var indexName = string.IsNullOrEmpty(quotedSchema) ? quotedIndex : $"{quotedSchema}.{quotedIndex}";
             return FormatStatement("DROP INDEX {0}", indexName);
         }
+
+        /// <inheritdoc />
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
+
+        /// <inheritdoc />
+        public virtual string StopOnErrorAdvice => "In SQL*Plus, start the script with WHENEVER SQLERROR EXIT FAILURE ROLLBACK, so that it stops at the first error and returns a failure status.";
+
+        /// <inheritdoc />
+        public virtual string GenerateScriptPrologue() => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateBeginTransaction() => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateCommitTransaction() => "COMMIT;";
+
+        /// <inheritdoc />
+        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

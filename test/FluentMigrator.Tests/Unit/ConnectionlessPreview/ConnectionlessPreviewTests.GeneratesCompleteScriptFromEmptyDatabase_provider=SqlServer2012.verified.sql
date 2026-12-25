@@ -1,11 +1,20 @@
 ﻿-- Processor: SqlServer2012
 -- Generator: SqlServer2012Generator
 
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
 CREATE TABLE [dbo].[VersionInfo] ([Version] BIGINT NOT NULL);
+COMMIT TRANSACTION;
+BEGIN TRANSACTION;
 CREATE UNIQUE CLUSTERED INDEX [UC_Version] ON [dbo].[VersionInfo] ([Version] ASC);
 
 ALTER TABLE [dbo].[VersionInfo] ADD [AppliedOn] DATETIME;
+COMMIT TRANSACTION;
+BEGIN TRANSACTION;
 
 ALTER TABLE [dbo].[VersionInfo] ADD [Description] NVARCHAR(1024);
+COMMIT TRANSACTION;
+BEGIN TRANSACTION;
 CREATE TABLE [dbo].[Users] ([Id] INT NOT NULL, [Name] NVARCHAR(100) NOT NULL, CONSTRAINT [PK_Users] PRIMARY KEY ([Id]));
 INSERT INTO [dbo].[VersionInfo] ([Version], [AppliedOn], [Description]) VALUES (1, GETUTCDATE(), N'CreateTableMigration');
+COMMIT TRANSACTION;

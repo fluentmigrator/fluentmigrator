@@ -148,6 +148,25 @@ namespace FluentMigrator.Runner.Generators.Oracle
             return result;
         }
 
+#if NET
+        /// <inheritdoc />
+        /// <remarks>Oracle reads a plain string according to <c>NLS_DATE_FORMAT</c>, so this uses <c>to_date</c>.</remarks>
+        public override string FormatDateOnly(DateOnly value)
+        {
+            return FormatDateTime(value.ToDateTime(TimeOnly.MinValue));
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// <c>AsTime()</c> creates a <c>DATE</c> column, which always has a day too. Without one, Oracle takes the first day
+        /// of the current month, so this always writes 1900-01-01, the day SQL Server uses for a time in a <c>DATETIME</c> column.
+        /// </remarks>
+        public override string FormatTimeOnly(TimeOnly value)
+        {
+            return FormatDateTime(new DateOnly(1900, 1, 1).ToDateTime(value));
+        }
+#endif
+
         /// <inheritdoc />
         public override string QuoteIndexName(string indexName, string schemaName)
         {

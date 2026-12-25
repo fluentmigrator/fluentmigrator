@@ -415,35 +415,8 @@ public class SchemaEvolution : AutoReversingMigration
 
 ## Error Handling in Auto-Reversible Migrations
 
-FluentMigrator's auto-reversal respects transaction boundaries. If a rollback fails, the entire migration transaction is rolled back:
+If a rollback fails, the runner rolls back its transaction, and the migration stays recorded as applied. On some databases, the operations that were already reversed stay reversed: see [What a Failed Migration Leaves Behind](../intro/configuration.md#what-a-failed-migration-leaves-behind).
 
-```csharp
-public class SafeAutoReversibleMigration : AutoReversingMigration
-{
-    public override void Up()
-    {
-        try
-        {
-            // Auto-reversible operations within transaction
-            Create.Table("TemporaryProcessing")
-                .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-                .WithColumn("Data").AsString(1000).NotNullable();
-
-            Create.Index("IX_Temp_Data").OnTable("TemporaryProcessing")
-                .OnColumn("Data").Ascending();
-
-            // If this fails, auto-reversible operations are rolled back too
-            Execute.Sql("INSERT INTO TemporaryProcessing (Data) VALUES ('Test')");
-        }
-        catch (Exception)
-        {
-            // FluentMigrator will handle rollback of auto-reversible operations
-            throw;
-        }
-    }
-
-    // Even with errors, auto-reversal ensures clean rollback
-}
-```
+A `try`/`catch` in `Up()` can't handle an error from the migration's operations, in an auto-reversing migration or any other. `Up()` only collects them, and the runner executes them after it returns. Only checks such as `Schema.Table("Users").Exists()` query the database during `Up()`.
 
 Auto-reversing migrations in FluentMigrator provide a powerful way to reduce boilerplate code while maintaining clean rollback capabilities. Use them for structural changes while always implementing custom Down() methods for data operations and complex business logic.

@@ -17,6 +17,7 @@
 #endregion
 
 using System.IO;
+using System.Linq;
 
 using FluentMigrator.Expressions;
 using FluentMigrator.Runner;
@@ -37,6 +38,53 @@ namespace FluentMigrator.Tests.Integration.Processors.SqlServer.SqlServer2016
     [Category("SqlServer2016")]
     public class SqlServerProcessorTests : SqlServerIntegrationTests
     {
+        /// <summary>
+        /// The output of a connected run is the script a preview writes (#2529): the same statements, with the header's
+        /// <c>SET XACT_ABORT ON;</c> before the first transaction. Only the comments differ, because a connected run also
+        /// says when it begins and commits its ADO.NET transaction.
+        /// </summary>
+        [Test]
+        public void AConnectedRunWritesTheStatementsAPreviewWrites()
+        {
+            var connected = Statements(RunOneTransaction(preview: false));
+            var preview = Statements(RunOneTransaction(preview: true));
+
+            connected.ShouldBe(preview);
+            connected.ShouldBe(new[] { "SET XACT_ABORT ON;", "BEGIN TRANSACTION;", "SELECT 1;", "COMMIT TRANSACTION;" });
+        }
+
+        private string RunOneTransaction(bool preview)
+        {
+            var output = new StringWriter();
+
+            using (var serviceProvider = CreateProcessorServices(
+                       services =>
+                       {
+                           services.AddSingleton<ILoggerProvider>(new SqlScriptFluentMigratorLoggerProvider(output));
+                           if (preview)
+                           {
+                               services.ConfigureRunner(r => r.AsGlobalPreview());
+                           }
+                       }))
+            using (var scope = serviceProvider.CreateScope())
+            {
+                var processor = scope.ServiceProvider.GetRequiredService<IMigrationProcessor>();
+                processor.BeginTransaction();
+                processor.Execute("SELECT 1;");
+                processor.CommitTransaction();
+            }
+
+            return output.ToString();
+        }
+
+        private static string[] Statements(string script)
+        {
+            return script.Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.Length > 0 && !line.StartsWith("/*"))
+                .ToArray();
+        }
+
         [Test]
         public void CallingColumnExistsReturnsFalseIfColumnExistsInDifferentSchema()
         {
@@ -90,6 +138,7 @@ namespace FluentMigrator.Tests.Integration.Processors.SqlServer.SqlServer2016
                                 }
                             };
 
+                        processor.BeginTransaction();
                         processor.Process(expression);
 
                         tableExists = processor.TableExists("", "ProcessTestTable");
@@ -103,8 +152,12 @@ namespace FluentMigrator.Tests.Integration.Processors.SqlServer.SqlServer2016
 
             tableExists.ShouldBeFalse();
 
-            string fmOutput = output.ToString();
-            Assert.That(fmOutput, Does.Contain("/* Performing DB Operation */"));
+            output.ToString().ShouldBeScript(@"/* Run this script with sqlcmd -b, or with :on error exit in SQLCMD mode, so that it stops at the first error. SET XACT_ABORT ON rolls the open transaction back on an error, but SSMS and sqlcmd without -b go on with the next batch, outside any transaction. */
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+/* Performing DB Operation */
+ROLLBACK TRANSACTION;
+");
         }
     }
 }

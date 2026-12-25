@@ -82,7 +82,7 @@ namespace FluentMigrator.Runner.Generators.Hana
             SetTypeMap(DbType.String, "NVARCHAR($size)", UnicodeStringCapacity);
             SetTypeMap(DbType.String, "NVARCHAR(MAX)", int.MaxValue);
             SetTypeMap(DbType.String, "NTEXT", UnicodeTextCapacity);
-            SetTypeMap(DbType.Time, "DATETIME");
+            SetTypeMap(DbType.Time, "TIME");
             SetTypeMap(DbType.Xml, "XML");
         }
     }

@@ -27,6 +27,7 @@ using FluentMigrator.Model;
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Initialization;
 using FluentMigrator.Runner.Logging;
+using FluentMigrator.Runner.Processors;
 using FluentMigrator.Runner.Processors.SQLite;
 using FluentMigrator.Tests.Helpers;
 
@@ -177,12 +178,41 @@ namespace FluentMigrator.Tests.Integration.Processors.SQLite
         [Test]
         public void CallingProcessWithPerformDBOperationExpressionWhenInPreviewOnlyModeWillNotMakeDbChanges()
         {
+            var output = ProcessPerformDbOperationInPreview(scriptTransactions: true);
+
+            output.ShouldBeScript(@"/* Run this script with sqlite3 -bail, so that it stops at the first error: after most errors SQLite keeps the transaction open, and a later COMMIT would commit the rest. */
+BEGIN TRANSACTION;
+/* Performing DB Operation */
+ROLLBACK;
+");
+        }
+
+        /// <summary>
+        /// With <see cref="ProcessorOptions.ScriptTransactions"/> off, the script has no transaction statements, and the
+        /// comments that preview wrote before 9.0 don't come back either: preview never opens a transaction.
+        /// </summary>
+        [Test]
+        public void CallingProcessWithPerformDBOperationExpressionInPreviewWithoutScriptTransactionsWritesOnlyTheOperation()
+        {
+            var output = ProcessPerformDbOperationInPreview(scriptTransactions: false);
+
+            output.ShouldBeScript(@"/* Performing DB Operation */
+");
+        }
+
+        /// <summary>
+        /// Begins a transaction, processes a <see cref="PerformDBOperationExpression"/> that would create a table, and
+        /// rolls back, all in preview mode. Returns the script; the table must not exist.
+        /// </summary>
+        private string ProcessPerformDbOperationInPreview(bool scriptTransactions)
+        {
             var output = new StringWriter();
 
             var serviceProvider = CreateProcessorServices(
                 services => services
                     .AddSingleton<ILoggerProvider>(new SqlScriptFluentMigratorLoggerProvider(output))
-                    .ConfigureRunner(r => r.AsGlobalPreview()),
+                    .ConfigureRunner(r => r.AsGlobalPreview())
+                    .Configure<ProcessorOptions>(options => options.ScriptTransactions = scriptTransactions),
                 false,
                 false);
             using (serviceProvider)
@@ -208,6 +238,7 @@ namespace FluentMigrator.Tests.Integration.Processors.SQLite
                                 }
                             };
 
+                        processor.BeginTransaction();
                         processor.Process(expression);
 
                         tableExists = processor.TableExists("", "ProcessTestTable");
@@ -221,7 +252,7 @@ namespace FluentMigrator.Tests.Integration.Processors.SQLite
                 }
             }
 
-            Assert.That(output.ToString(), Does.Contain(@"/* Performing DB Operation */"));
+            return output.ToString();
         }
 
         private ServiceProvider CreateProcessorServices([CanBeNull] Action<IServiceCollection> initAction, bool binaryGuid, bool useStrictTables)

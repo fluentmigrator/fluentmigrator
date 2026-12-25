@@ -53,8 +53,11 @@ namespace FluentMigrator.Runner
         /// <inheritdoc />
         public IMigrationScope CreateOrWrapMigrationScope(bool transactional = true)
         {
-            // Prevent connection from being opened when --no-connection is specified in preview mode
-            if (_previewOnly)
+            // In preview mode nothing is executed. A processor that can write the generator's transaction statements
+            // into the script without a connection gets real scopes, so the script has the transactions a connected
+            // run would have (#1047, #2529). Any other processor gets a no-op scope, so that a preview never opens a
+            // connection to begin a transaction (#957).
+            if (_previewOnly && !(_processor is ITransactionScriptingProcessor { ScriptsTransactions: true }))
             {
                 return new NoOpMigrationScope();
             }

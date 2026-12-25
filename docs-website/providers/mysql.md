@@ -129,6 +129,11 @@ public class MySqlStorageEngines : Migration
 
 ## Common Issues and Solutions
 
+### Issue: A Failed Migration Isn't Rolled Back Completely
+MySQL and MariaDB commit the transaction at each schema change. If a migration fails partway, the schema changes it already made stay, along with the data changes before them. The migration isn't recorded in the version table, so the next run starts it from the beginning and can fail because, for example, a table already exists.
+
+Undo what stayed before you run the migration again. One schema change per migration leaves the least to undo. See [What a Failed Migration Leaves Behind](../intro/configuration.md#what-a-failed-migration-leaves-behind).
+
 ### Issue: Character Set and Collation
 Always specify UTF-8 character set for international applications:
 
