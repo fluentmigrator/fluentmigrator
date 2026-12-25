@@ -81,7 +81,7 @@ namespace FluentMigrator.Tests.Unit.Processors.Oracle
             Assert.That(CapturedCommandTexts[0], Is.EqualTo(command));
             var mockedCommand = MockedCommands[0];
             MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-            mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+            Assert.That(CapturedConnections[0], Is.SameAs(MockedConnection.Object));
             mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
         }
 
@@ -107,7 +107,7 @@ namespace FluentMigrator.Tests.Unit.Processors.Oracle
 
             var mockedCommand = MockedCommands[0];
             MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-            mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+            Assert.That(CapturedConnections[0], Is.SameAs(MockedConnection.Object));
             mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
         }
 
@@ -150,7 +150,7 @@ namespace FluentMigrator.Tests.Unit.Processors.Oracle
             Assert.That(CapturedCommandTexts[0], Is.EqualTo(command));
             var mockedCommand = MockedCommands[0];
             MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-            mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+            Assert.That(CapturedConnections[0], Is.SameAs(MockedConnection.Object));
             mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
         }
 
@@ -173,8 +173,8 @@ namespace FluentMigrator.Tests.Unit.Processors.Oracle
             Assert.That(MockedCommands, Has.Count.EqualTo(1));
             var mockedCommand = MockedCommands[0];
             MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-            mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
-            mockedCommand.VerifySet(cmd => cmd.CommandText = command);
+            Assert.That(CapturedConnections[0], Is.SameAs(MockedConnection.Object));
+            Assert.That(CapturedCommandTexts[0], Is.EqualTo(command));
             mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
         }
 
@@ -214,8 +214,8 @@ namespace FluentMigrator.Tests.Unit.Processors.Oracle
             Assert.That(MockedCommands, Has.Count.EqualTo(1));
             var mockedCommand = MockedCommands[0];
             MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-            mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
-            mockedCommand.VerifySet(cmd => cmd.CommandText = command);
+            Assert.That(CapturedConnections[0], Is.SameAs(MockedConnection.Object));
+            Assert.That(CapturedCommandTexts[0], Is.EqualTo(command));
             mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
         }
     }

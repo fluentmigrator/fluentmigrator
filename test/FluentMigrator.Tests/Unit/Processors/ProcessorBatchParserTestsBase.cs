@@ -38,6 +38,7 @@ namespace FluentMigrator.Tests.Unit.Processors
         protected Mock<IMigrationConnectionFactory> MockedMigrationConnectionFactory { get; private set; }
         protected List<Mock<DbCommand>> MockedCommands { get; private set; }
         protected List<string> CapturedCommandTexts { get; private set; }
+        protected List<DbConnection> CapturedConnections { get; private set; }
 
         [SetUp]
         public void SetUp()
@@ -46,6 +47,7 @@ namespace FluentMigrator.Tests.Unit.Processors
 
             MockedCommands = new List<Mock<DbCommand>>();
             CapturedCommandTexts = new List<string>();
+            CapturedConnections = new List<DbConnection>();
             MockedConnection = new Mock<DbConnection>(MockBehavior.Loose);
             MockedDbProviderFactory = new Mock<DbProviderFactory>(MockBehavior.Loose);
             MockedMigrationConnectionFactory = new Mock<IMigrationConnectionFactory>(MockBehavior.Loose);
@@ -82,7 +84,11 @@ namespace FluentMigrator.Tests.Unit.Processors
                             .Callback<string>(value => CapturedCommandTexts.Add(value));
                         commandMock.Setup(cmd => cmd.ExecuteNonQuery()).Returns(1);
                         commandMock.Protected().SetupGet<DbConnection>("DbConnection").Returns(MockedConnection.Object);
-                        commandMock.Protected().SetupSet<DbConnection>("DbConnection", ItExpr.Is<DbConnection>(v => v == MockedConnection.Object));
+                        // Capture Connection to avoid flaky VerifySet behavior with Moq/Castle.DynamicProxy
+                        commandMock
+                            .Protected()
+                            .SetupSet<DbConnection>("DbConnection", ItExpr.Is<DbConnection>(v => v == MockedConnection.Object))
+                            .Callback((DbConnection value) => CapturedConnections.Add(value));
                         commandMock.Protected().Setup("Dispose", ItExpr.IsAny<bool>());
                         MockedCommands.Add(commandMock);
                         return commandMock.Object;
@@ -119,7 +125,7 @@ namespace FluentMigrator.Tests.Unit.Processors
             foreach (var mockedCommand in MockedCommands)
             {
                 MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-                mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+                Assert.That(CapturedConnections[MockedCommands.IndexOf(mockedCommand)], Is.SameAs(MockedConnection.Object));
                 mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
                 mockedCommand.Protected().Verify("Dispose", Times.Exactly(1), ItExpr.IsAny<bool>());
             }
@@ -145,7 +151,7 @@ namespace FluentMigrator.Tests.Unit.Processors
                 var mockedCommand = MockedCommands[index];
                 Assert.That(CapturedCommandTexts[index], Is.EqualTo(command));
                 MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-                mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+                Assert.That(CapturedConnections[index], Is.SameAs(MockedConnection.Object));
                 mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
                 mockedCommand.Protected().Verify("Dispose", Times.Exactly(1), ItExpr.IsAny<bool>());
             }
@@ -171,7 +177,7 @@ namespace FluentMigrator.Tests.Unit.Processors
             foreach (var mockedCommand in MockedCommands)
             {
                 MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-                mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+                Assert.That(CapturedConnections[MockedCommands.IndexOf(mockedCommand)], Is.SameAs(MockedConnection.Object));
                 mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
                 mockedCommand.Protected().Verify("Dispose", Times.Exactly(1), ItExpr.IsAny<bool>());
             }
@@ -197,7 +203,7 @@ namespace FluentMigrator.Tests.Unit.Processors
             foreach (var mockedCommand in MockedCommands)
             {
                 MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-                mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+                Assert.That(CapturedConnections[MockedCommands.IndexOf(mockedCommand)], Is.SameAs(MockedConnection.Object));
                 mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
                 mockedCommand.Protected().Verify("Dispose", Times.Exactly(1), ItExpr.IsAny<bool>());
             }
@@ -223,7 +229,7 @@ namespace FluentMigrator.Tests.Unit.Processors
             foreach (var mockedCommand in MockedCommands)
             {
                 MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-                mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+                Assert.That(CapturedConnections[MockedCommands.IndexOf(mockedCommand)], Is.SameAs(MockedConnection.Object));
                 mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
                 mockedCommand.Protected().Verify("Dispose", Times.Exactly(1), ItExpr.IsAny<bool>());
             }
@@ -249,7 +255,7 @@ namespace FluentMigrator.Tests.Unit.Processors
             foreach (var mockedCommand in MockedCommands)
             {
                 MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-                mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+                Assert.That(CapturedConnections[MockedCommands.IndexOf(mockedCommand)], Is.SameAs(MockedConnection.Object));
                 mockedCommand.Verify(cmd => cmd.ExecuteNonQuery());
                 mockedCommand.Protected().Verify("Dispose", Times.Exactly(1), ItExpr.IsAny<bool>());
             }
@@ -283,7 +289,7 @@ namespace FluentMigrator.Tests.Unit.Processors
                 var mockedCommand = MockedCommands[index];
                 Assert.That(CapturedCommandTexts[index], Is.EqualTo(command));
                 MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-                mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+                Assert.That(CapturedConnections[index], Is.SameAs(MockedConnection.Object));
                 mockedCommand.Verify(cmd => cmd.ExecuteNonQuery(), Times.Exactly(count));
                 mockedCommand.Protected().Verify("Dispose", Times.Exactly(1), ItExpr.IsAny<bool>());
             }

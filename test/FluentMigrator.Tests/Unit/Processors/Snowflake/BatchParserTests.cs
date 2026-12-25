@@ -100,7 +100,7 @@ namespace FluentMigrator.Tests.Unit.Processors.Snowflake
                 var mockedCommand = MockedCommands[index];
                 Assert.That(CapturedCommandTexts[index], Is.EqualTo(command));
                 MockedDbProviderFactory.Verify(factory => factory.CreateCommand());
-                mockedCommand.VerifySet(cmd => cmd.Connection = MockedConnection.Object);
+                Assert.That(CapturedConnections[index], Is.SameAs(MockedConnection.Object));
                 mockedCommand.Verify(cmd => cmd.ExecuteNonQuery(), Times.Exactly(1));
                 mockedCommand.Protected().Verify("Dispose", Times.Exactly(1), ItExpr.IsAny<bool>());
             }
