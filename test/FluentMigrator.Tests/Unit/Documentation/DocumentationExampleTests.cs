@@ -52,11 +52,18 @@ public class DocumentationExampleTests
     {
         foreach (var (line, reference) in References(page))
         {
-            var match = Regex.Match(reference, @"^@/(?<file>examples/[\w/-]+\.cs)#(?<region>\w+)$");
-            match.Success.ShouldBeTrue($"{page}:{line}: '{reference}' must look like @/examples/folder/File.cs#Region");
+            var match = Regex.Match(reference, @"^@/(?<file>examples/[\w/-]+(\.cs#(?<region>\w+)|\.sql))$");
+            match.Success.ShouldBeTrue($"{page}:{line}: '{reference}' must look like @/examples/folder/File.cs#Region or @/examples/folder/File.sql");
 
-            var file = Path.Combine(s_docs, match.Groups["file"].Value);
-            File.Exists(file).ShouldBeTrue($"{page}:{line}: {match.Groups["file"].Value} doesn't exist");
+            var name = match.Groups["file"].Value.Split('#')[0];
+            var file = Path.Combine(s_docs, name);
+            File.Exists(file).ShouldBeTrue($"{page}:{line}: {name} doesn't exist");
+
+            // A page shows a SQL script as a whole.
+            if (!match.Groups["region"].Success)
+            {
+                continue;
+            }
 
             // VitePress needs the name after #endregion too.
             var region = match.Groups["region"].Value;

@@ -6,10 +6,16 @@
   -->
   <PropertyGroup>
     <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <!-- The documentation doesn't show obsolete methods. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS0618</WarningsAsErrors>
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>..\..\FluentMigrator.snk</AssemblyOriginatorKeyFile>
   </PropertyGroup>
   <Import Project="$(MSBuildThisFileDirectory)../../Global.props" />
+  <ItemGroup>
+    <EmbeddedResource Include="execute-sql\Scripts\CreateReportingSchema.sql" />
+    <None Update="execute-sql\Scripts\*.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\FluentMigrator\FluentMigrator.csproj" />
   </ItemGroup>

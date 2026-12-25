@@ -106,6 +106,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Examples corrected on the other pages: they used methods that don't exist, such as `runner.GetExecutedMigrations()`, `runner.MigrateUp("Development")`, `Delete.FromTable(...).Where(...)` and `UsingIndexAlgorithm(...)`, or failed on PostgreSQL because names with capital letters weren't quoted. The pages also say that only `.For.All()` finds maintenance migrations, that a class has only one `[Profile]`, and how to include untagged maintenance migrations in a run with tags (Issue #2572)
 - Rollback examples no longer clear or delete values that were there before the migration, and the SQL Server batch loops run: `WHILE @@ROWCOUNT > 0` stopped before the first batch (Issue #2572)
 - Examples can live in `docs-website/examples`, a project that the build compiles, and tests run their migrations on SQL Server and PostgreSQL. The page about `Execute.WithConnection` is the first to use it, and its examples now show their `using` lines (Issue #2589; PR #2590)
+- The examples in `data.md` and `execute-sql.md` are now compiled and tested too, and show the scripts that they run. Seven of them didn't work as shown: for example, `ALTER DATABASE` and `CREATE DATABASE` ran in a transaction, and a profile migration also ran without its profile (Issue #2589)
 
 ### Changed
 

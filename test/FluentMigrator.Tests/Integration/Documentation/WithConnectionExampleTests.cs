@@ -90,10 +90,7 @@ public class WithConnectionExampleTests : DocumentationExampleTestBase
     [Test]
     public void StoredProcedure()
     {
-        if (!IsSqlServer)
-        {
-            Assert.Ignore("The example is for SQL Server");
-        }
+        RequireSqlServer();
 
         const string procedures = "SELECT COUNT(*) FROM sys.procedures WHERE name = 'ComplexDataMigration'";
 
@@ -144,7 +141,7 @@ public class WithConnectionExampleTests : DocumentationExampleTestBase
         Sql("CREATE TABLE Users (Id int, Email varchar(50), EmailVerified int)");
         Sql("INSERT INTO Users VALUES (1, '', NULL)");
 
-        Should.Throw<Exception>(MigrateUp<ValidatedMigration>).ToString()
+        Should.Throw<Exception>(() => MigrateUp<ValidatedMigration>()).ToString()
             .ShouldContain("1 users have invalid emails");
         Scalar<int>("SELECT COUNT(*) FROM Users WHERE EmailVerified IS NULL").ShouldBe(1);
     }
@@ -166,7 +163,7 @@ public class WithConnectionExampleTests : DocumentationExampleTestBase
         Sql("CREATE TABLE Tags (Name varchar(200))");
         PreparedCommandMigration.Values = ["short", new string('x', 101)];
 
-        Should.Throw<Exception>(MigrateUp<PreparedCommandMigration>).ToString()
+        Should.Throw<Exception>(() => MigrateUp<PreparedCommandMigration>()).ToString()
             .ShouldContain("is longer than 100 characters");
         Scalar<int>("SELECT COUNT(*) FROM Tags").ShouldBe(0);
     }

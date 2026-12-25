@@ -18,8 +18,10 @@ using DotNet.Testcontainers.Containers;
 
 using System;
 using System.Data.Common;
+using System.IO;
 
 using FluentMigrator.Runner;
+using FluentMigrator.Runner.Conventions;
 using FluentMigrator.Runner.Initialization;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -77,10 +79,29 @@ public abstract class DocumentationExampleTestBase
     }
 
     /// <summary>Runs the migrations in the namespace of <typeparamref name="TMigration"/>.</summary>
-    protected void MigrateUp<TMigration>() => Run<TMigration>(runner => runner.MigrateUp());
+    protected void MigrateUp<TMigration>(Action<RunnerOptions> options = null)
+        => Run<TMigration>(runner => runner.MigrateUp(), options);
 
     /// <summary>Rolls back the last migration in the namespace of <typeparamref name="TMigration"/>.</summary>
     protected void Rollback<TMigration>() => Run<TMigration>(runner => runner.Rollback(1));
+
+    /// <summary>Skips the test on other databases than SQL Server.</summary>
+    protected void RequireSqlServer()
+    {
+        if (!IsSqlServer)
+        {
+            Assert.Ignore("The SQL in this example is for SQL Server");
+        }
+    }
+
+    /// <summary>Skips the test on other databases than PostgreSQL.</summary>
+    protected void RequirePostgreSql()
+    {
+        if (IsSqlServer)
+        {
+            Assert.Ignore("The SQL in this example is for PostgreSQL");
+        }
+    }
 
     protected void Sql(string sql) => Execute(_connectionString, sql);
 
@@ -93,14 +114,18 @@ public abstract class DocumentationExampleTestBase
         return value is null or DBNull ? default : (T)Convert.ChangeType(value, Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T));
     }
 
-    private void Run<TMigration>(Action<IMigrationRunner> action)
+    private void Run<TMigration>(Action<IMigrationRunner> action, Action<RunnerOptions> options = null)
     {
         using var services = new ServiceCollection()
             .AddFluentMigratorCore()
             .ConfigureRunner(rb => (IsSqlServer ? rb.AddSqlServer() : rb.AddPostgres())
                 .WithGlobalConnectionString(_connectionString)
-                .ScanIn(typeof(TMigration).Assembly).For.Migrations())
+                .ScanIn(typeof(TMigration).Assembly).For.All())
             .Configure<TypeFilterOptions>(o => o.Namespace = typeof(TMigration).Namespace)
+            .Configure(options ?? (_ => { }))
+
+            // Execute.Script finds the scripts of the examples here.
+            .AddSingleton<IConventionSet>(new DefaultConventionSet(null, Path.Combine(AppContext.BaseDirectory, "execute-sql")))
             .BuildServiceProvider(true);
         using var scope = services.CreateScope();
         action(scope.ServiceProvider.GetRequiredService<IMigrationRunner>());
