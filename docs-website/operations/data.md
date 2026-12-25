@@ -368,10 +368,8 @@ public class BulkDataOperations : Migration
 
     public override void Down()
     {
-        // Delete only the categories that Up() added. The previous CategoryId values of the products are lost
-        Delete.FromTable("Categories")
-            .Row(new { Name = "Electronics" })
-            .Row(new { Name = "Clothing" });
+        // Keep the categories: products use them now, and their previous CategoryId values are lost.
+        // To be able to undo this, copy those values to another table in Up() first
     }
 }
 ```
