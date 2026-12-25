@@ -703,7 +703,7 @@ public class BatchedUpdate : Migration
     {
         // SQL Server batch update
         Execute.Sql(@"
-            WHILE @@ROWCOUNT > 0
+            WHILE EXISTS (SELECT 1 FROM Users WHERE Status IS NULL)
             BEGIN
                 UPDATE TOP (1000) Users
                 SET Status = 'Active'
@@ -713,13 +713,7 @@ public class BatchedUpdate : Migration
 
     public override void Down()
     {
-        Execute.Sql(@"
-            WHILE @@ROWCOUNT > 0
-            BEGIN
-                UPDATE TOP (1000) Users
-                SET Status = NULL
-                WHERE Status = 'Active'
-            END");
+        // Leave Status alone: clearing it would also affect users who were active before the migration
     }
 }
 ```

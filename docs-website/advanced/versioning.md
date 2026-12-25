@@ -153,7 +153,7 @@ public class FixUserPreferencesDefault : Migration
 
     public override void Down()
     {
-        Execute.Sql("UPDATE Users SET Preferences = NULL WHERE Preferences = '{}'");
+        // Leave Preferences alone: clearing it would also affect users who had '{}' before the migration
     }
 }
 ```
