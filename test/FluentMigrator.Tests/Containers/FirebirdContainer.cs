@@ -29,5 +29,12 @@ public class FirebirdContainer : ContainerBase
     protected override int Port => 3050;
 
     /// <inheritdoc />
-    protected override DockerContainer Build() => new FirebirdSqlBuilder().WithReuse(true).Build();
+    /// <remarks>
+    /// The image is named here so that an update of Testcontainers doesn't change the version of Firebird. It matters to
+    /// the tests: Firebird 4 changed the first value of a sequence, for example.
+    /// </remarks>
+    protected override DockerContainer Build() => new FirebirdSqlBuilder()
+        .WithImage("jacobalberty/firebird:v4.0.2")
+        .WithReuse(true)
+        .Build();
 }
