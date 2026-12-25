@@ -75,68 +75,97 @@ public class ExampleMigration : Migration
 
 ### Bulk Data Operations
 
-Use this pattern when C# has to process the rows. It loads them all into memory. To copy rows unchanged, use `Execute.Sql` with one `INSERT INTO ... SELECT` statement, which is faster.
+Use this pattern when C# has to process the rows. It reads and inserts them in batches, so they aren't all in memory at once. To copy rows unchanged, use `Execute.Sql` with one `INSERT INTO ... SELECT` statement, which is faster.
 
 ```csharp
 [Migration(20240101002)]
 public class BulkDataMigration : Migration
 {
+    // SQL Server allows about 2,100 parameters per command, and each row uses three
+    private const int BatchSize = 500;
+
     public override void Up()
     {
         Execute.WithConnection((connection, transaction) =>
         {
-            // Read all rows first: most drivers can't run another command while a reader is open
-            var users = new List<(object Id, object Name, object Email)>();
+            var maxIdCommand = connection.CreateCommand();
+            maxIdCommand.Transaction = transaction;
+            maxIdCommand.CommandText = "SELECT COALESCE(MAX(Id), 0) FROM OldUsers";
+            var maxId = Convert.ToInt64(maxIdCommand.ExecuteScalar());
 
-            var selectCommand = connection.CreateCommand();
-            selectCommand.Transaction = transaction;
-            selectCommand.CommandText = "SELECT Id, Name, Email FROM OldUsers";
-
-            using (var reader = selectCommand.ExecuteReader())
+            // Each batch covers a range of IDs, which start at 1
+            for (long lastId = 0; lastId < maxId; lastId += BatchSize)
             {
-                while (reader.Read())
+                var users = ReadUsers(connection, transaction, lastId);
+
+                if (users.Count > 0)
                 {
-                    users.Add((reader["Id"], reader["Name"], reader["Email"]));
+                    InsertUsers(connection, transaction, users);
                 }
-            }
-
-            var insertCommand = connection.CreateCommand();
-            insertCommand.Transaction = transaction;
-            insertCommand.CommandText = @"
-                INSERT INTO NewUsers (LegacyId, FullName, EmailAddress, CreatedDate) 
-                VALUES (@id, @name, @email, @created)";
-            
-            var idParam = insertCommand.CreateParameter();
-            idParam.ParameterName = "@id";
-            insertCommand.Parameters.Add(idParam);
-            
-            var nameParam = insertCommand.CreateParameter();
-            nameParam.ParameterName = "@name";
-            insertCommand.Parameters.Add(nameParam);
-            
-            var emailParam = insertCommand.CreateParameter();
-            emailParam.ParameterName = "@email";
-            insertCommand.Parameters.Add(emailParam);
-            
-            var createdParam = insertCommand.CreateParameter();
-            createdParam.ParameterName = "@created";
-            insertCommand.Parameters.Add(createdParam);
-            
-            foreach (var user in users)
-            {
-                idParam.Value = user.Id;
-                nameParam.Value = user.Name;
-                emailParam.Value = user.Email;
-                createdParam.Value = DateTime.UtcNow;
-
-                insertCommand.ExecuteNonQuery();
             }
         });
     }
 
+    private static List<(object Id, string Name, object Email)> ReadUsers(
+        IDbConnection connection, IDbTransaction transaction, long lastId)
+    {
+        var users = new List<(object Id, string Name, object Email)>();
+
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT Id, Name, Email FROM OldUsers WHERE Id > @lastId AND Id <= @endId";
+        AddParameter(command, "@lastId", lastId);
+        AddParameter(command, "@endId", lastId + BatchSize);
+
+        // Close the reader before inserting: most drivers can't run another command while it is open
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                // Process the row in C#. This example normalizes its Unicode characters
+                var name = ((string)reader["Name"]).Normalize();
+
+                users.Add((reader["Id"], name, reader["Email"]));
+            }
+        }
+
+        return users;
+    }
+
+    private static void InsertUsers(
+        IDbConnection connection, IDbTransaction transaction, List<(object Id, string Name, object Email)> users)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        AddParameter(command, "@created", DateTime.UtcNow);
+
+        // Insert the whole batch with one command
+        var rows = new List<string>();
+        for (var i = 0; i < users.Count; i++)
+        {
+            rows.Add($"(@id{i}, @name{i}, @email{i}, @created)");
+            AddParameter(command, $"@id{i}", users[i].Id);
+            AddParameter(command, $"@name{i}", users[i].Name);
+            AddParameter(command, $"@email{i}", users[i].Email);
+        }
+
+        command.CommandText =
+            "INSERT INTO NewUsers (LegacyId, FullName, EmailAddress, CreatedDate) VALUES " + string.Join(", ", rows);
+        command.ExecuteNonQuery();
+    }
+
+    private static void AddParameter(IDbCommand command, string name, object value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
     public override void Down()
     {
-        Delete.Table("NewUsers");
+        // Keep the users that were added after the copy
+        Execute.Sql("DELETE FROM NewUsers WHERE LegacyId IS NOT NULL");
     }
 }
 ```
@@ -281,13 +310,7 @@ public class ValidatedMigration : Migration
 
     public override void Down()
     {
-        Execute.WithConnection((connection, transaction) =>
-        {
-            var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = "UPDATE Users SET EmailVerified = NULL";
-            command.ExecuteNonQuery();
-        });
+        // Leave EmailVerified alone: clearing it would also affect users who had a value before the migration
     }
 }
 ```
@@ -321,8 +344,7 @@ Execute.WithConnection((connection, transaction) =>
     
     var parameter = command.CreateParameter();
     parameter.ParameterName = "@value";
-    // Prepare() needs the type, and SQL Server also the size.
-    // Use the column's size: longer values are cut off without an error.
+    // Prepare() needs the type, and SQL Server also the size. Use the column's size
     parameter.DbType = DbType.String;
     parameter.Size = 100;
     command.Parameters.Add(parameter);
@@ -332,6 +354,12 @@ Execute.WithConnection((connection, transaction) =>
     
     foreach (var value in values)
     {
+        // SQL Server would cut the value off without an error
+        if (value.Length > parameter.Size)
+        {
+            throw new InvalidOperationException($"'{value}' is longer than {parameter.Size} characters");
+        }
+
         parameter.Value = value;
         command.ExecuteNonQuery();
     }

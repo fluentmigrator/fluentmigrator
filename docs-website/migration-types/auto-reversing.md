@@ -207,7 +207,7 @@ public class CustomSqlOperations : Migration
     public override void Down()
     {
         Execute.Sql("DROP TRIGGER tr_Users_Audit");
-        Execute.Sql("UPDATE Users SET Status = NULL WHERE Status = 'Active'");
+        // Leave Status alone: clearing it would also affect users who were active before the migration
         Execute.Sql("DROP VIEW UserOrderSummary");
     }
 }
