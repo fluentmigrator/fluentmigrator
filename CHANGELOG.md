@@ -105,6 +105,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Examples corrected in `auto-reversing.md`, `with-connection.md`, `alter-tables.md` and `constraints.md`: they used methods that `AutoReversingMigration` does not have, or failed on SQL Server or PostgreSQL. Examples for PostgreSQL on all pages use `ProcessorIdConstants.PostgreSQL`, which also matches in 8.0.1 (Issue #2572)
 - Examples corrected on the other pages: they used methods that don't exist, such as `runner.GetExecutedMigrations()`, `runner.MigrateUp("Development")`, `Delete.FromTable(...).Where(...)` and `UsingIndexAlgorithm(...)`, or failed on PostgreSQL because names with capital letters weren't quoted. The pages also say that only `.For.All()` finds maintenance migrations, that a class has only one `[Profile]`, and how to include untagged maintenance migrations in a run with tags (Issue #2572)
 - Rollback examples no longer clear or delete values that were there before the migration, and the SQL Server batch loops run: `WHILE @@ROWCOUNT > 0` stopped before the first batch (Issue #2572)
+- Examples can live in `docs-website/examples`, a project that the build compiles, and tests run their migrations on SQL Server and PostgreSQL. The page about `Execute.WithConnection` is the first to use it, and its examples now show their `using` lines (Issue #2589; PR #2590)
 
 ### Changed
 

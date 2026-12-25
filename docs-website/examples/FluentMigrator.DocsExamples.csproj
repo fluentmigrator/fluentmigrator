@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The C# examples that the documentation shows. A page includes a #region of one of these files with
+    <<< @/examples/folder/File.cs#Region
+    FluentMigrator.Tests checks those references and runs the migrations.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>..\..\FluentMigrator.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)../../Global.props" />
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FluentMigrator\FluentMigrator.csproj" />
+  </ItemGroup>
+</Project>
