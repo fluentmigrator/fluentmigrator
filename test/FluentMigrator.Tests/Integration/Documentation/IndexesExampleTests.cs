@@ -55,8 +55,9 @@ public class IndexesExampleTests : DocumentationExampleTestBase
         MigrateUp<UniqueIndexes>();
         Insert("A-1", 1, "X");
         Insert("A-2", 2, "X");
+        Insert("A-3", 1, "Y");
         ShouldFail(() => Insert("A-1", 3, "X"), "UQ_Products_SKU");
-        ShouldFail(() => Insert("A-3", 1, "X"), "UQ_Products_CompanyId_InternalCode");
+        ShouldFail(() => Insert("A-4", 1, "X"), "UQ_Products_CompanyId_InternalCode");
 
         Rollback<UniqueIndexes>();
         Count("TABLES", "TABLE_NAME = 'Products'").ShouldBe(0);
