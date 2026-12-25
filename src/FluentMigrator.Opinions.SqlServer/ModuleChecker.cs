@@ -34,6 +34,17 @@ namespace FluentMigrator.Opinions.SqlServer
     ELSE 0
 END";
 
+        /// <summary>
+        /// The last message when the server has described all errors of a module.
+        /// </summary>
+        private const string ErrorsAreComplete = "FluentMigrator: these are all errors of the module";
+
+        // Error 2020 only says that there are other errors. Its text depends on the language of the session.
+        // With XACT_ABORT ON, it would end the batch. The setting changes back afterwards, because parameters make this sp_executesql.
+        private const string ErrorsSql = "SET XACT_ABORT OFF; "
+            + "SELECT referenced_id FROM sys.dm_sql_referenced_entities(@module, @class); "
+            + "IF @@ERROR = 2020 RAISERROR(N'" + ErrorsAreComplete + "', 16, 1);";
+
         private static readonly Lazy<string> s_sql = new Lazy<string>(ReadSql);
 
         /// <summary>
@@ -146,7 +157,7 @@ END";
         /// Gets SQL Server's own messages, such as <c>Invalid column name 'Total'.</c>
         /// </summary>
         /// <remarks>
-        /// Outside <c>TRY</c>, the function raises these errors. They don't end the transaction, not even with <c>XACT_ABORT ON</c>.
+        /// Outside <c>TRY</c>, the function raises these errors. They don't end the transaction.
         /// </remarks>
         private static IReadOnlyList<string> GetErrors(
             IDbConnection connection,
@@ -157,7 +168,7 @@ END";
         {
             using (var command = CreateCommand(connection, transaction, commandTimeout))
             {
-                command.CommandText = "SELECT referenced_id FROM sys.dm_sql_referenced_entities(@module, @class)";
+                command.CommandText = ErrorsSql;
                 AddParameter(command, "@module", module);
                 AddParameter(command, "@class", moduleClass);
                 try
@@ -165,11 +176,11 @@ END";
                     command.ExecuteNonQuery();
                     return Array.Empty<string>();
                 }
-                catch (DbException exception)
+                catch (DbException exception) when (exception.Message.EndsWith(ErrorsAreComplete, StringComparison.Ordinal))
                 {
-                    // Each error is a line. The last one is error 2020, which only says that there are other errors.
+                    // Each error is a line. The last two are error 2020 and ErrorsAreComplete.
                     var lines = exception.Message.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                    return lines.Take(lines.Length - 1).Distinct().ToList();
+                    return lines.Take(lines.Length - 2).Distinct().ToList();
                 }
             }
         }

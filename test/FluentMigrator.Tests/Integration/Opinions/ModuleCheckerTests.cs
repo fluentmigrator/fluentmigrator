@@ -72,6 +72,7 @@ public class ModuleCheckerTests
     [TestCase("SELECT Id FROM dbo.MyType", "[dbo].[MyType] doesn't exist", TestName = "Broken: table with the name of a type")]
     [TestCase("SELECT Id FROM inserted", "[inserted] doesn't exist", TestName = "Broken: table named inserted, outside a trigger")]
     [TestCase("EXEC dbo.LostSynonymProcedure", "[dbo].[LostSynonymProcedure] is a synonym for [dbo].[NoSuch], which doesn't exist", TestName = "Broken: synonym for a procedure")]
+    [TestCase("EXEC LostSynonymProcedure", "[LostSynonymProcedure] is a synonym for [dbo].[NoSuch], which doesn't exist", TestName = "Broken: synonym for a procedure, without a schema name")]
     [TestCase("SELECT dbo.NoSuch(Id) FROM dbo.Orders", "[dbo].[NoSuch] doesn't exist", TestName = "Broken: function in a query")]
     [TestCase("SELECT Id FROM dbo.Orders WHERE dbo.NoSuch(Id) = 1", "[dbo].[NoSuch] doesn't exist", TestName = "Broken: function in WHERE")]
     [TestCase("SELECT * FROM dbo.LostSynonym", "[dbo].[LostSynonym] is a synonym for [dbo].[NoSuch], which doesn't exist", TestName = "Broken: synonym for a table")]
@@ -84,6 +85,8 @@ public class ModuleCheckerTests
     [TestCase("SELECT 1; IF 1 = 0 BEGIN SELECT Gone FROM Orders END", GoneColumn, TestName = "Broken: column in a branch")]
     [TestCase("SELECT Gone, Id FROM dbo.Orders WHERE Gone = 1; SELECT Gone FROM dbo.Orders", GoneColumn, TestName = "Broken: column that is used more than once")]
     [TestCase("SELECT Id FROM dbo.Items; SELECT Gone FROM dbo.Orders; SELECT dbo.MyFunction(Id) FROM dbo.MySynonym", GoneColumn, TestName = "Broken: column, among valid statements")]
+    [TestCase("EXEC MyProcedure; EXEC MyProcedureSynonym; SELECT Gone FROM dbo.Orders", GoneColumn, TestName = "Broken: column, and valid procedures without a schema name")]
+    [TestCase("EXEC NoSuch; SELECT Gone FROM dbo.Orders", "[NoSuch] doesn't exist", GoneColumn, TestName = "Broken: column, and procedure without a schema name")]
     [TestCase("SELECT Gone FROM dbo.Orders; SELECT Id FROM dbo.NoSuch", "[dbo].[NoSuch] doesn't exist", GoneColumn, TestName = "Broken: column and table")]
     [TestCase("SELECT Gone FROM dbo.Orders; SELECT Id FROM NoSuch", GoneColumn, "[NoSuch] " + MissingOrAlias, TestName = "Broken: column, and table without a schema name")]
     public void ReportsProcedure(string body, params string[] expected)
@@ -272,6 +275,7 @@ public class ModuleCheckerTests
             ModuleChecker.Check(_connection, transaction).Broken.Count.ShouldBe(2);
             Execute("INSERT dbo.Items VALUES (2)", transaction);
             Scalar("SELECT @@TRANCOUNT", transaction).ShouldBe(1);
+            Scalar("SELECT IIF(@@OPTIONS & 16384 = 0, 0, 1)", transaction).ShouldBe(xactAbort == "ON" ? 1 : 0);
             transaction.Commit();
         }
 
@@ -289,6 +293,7 @@ public class ModuleCheckerTests
             Sql($"CREATE PROCEDURE dbo.UsesTable AS SELECT Id FROM {server}.{_database}.dbo.Items");
             Sql($"CREATE SYNONYM dbo.LinkedSynonym FOR {server}.{_database}.dbo.Items");
             Sql("CREATE PROCEDURE dbo.UsesSynonym AS SELECT Id FROM dbo.LinkedSynonym");
+            Sql("CREATE PROCEDURE dbo.UsesSynonymInExec AS EXEC LinkedSynonym");
 
             // 192.0.2.1 is reserved for documentation, so nothing answers.
             Sql($"EXEC sys.sp_dropserver N'{server}'");
@@ -301,6 +306,7 @@ public class ModuleCheckerTests
             result.Broken.ShouldBeEmpty();
             result.NotChecked.Select(p => p.ToString()).ShouldBe([
                 "[dbo].[UsesSynonym] (SQL_STORED_PROCEDURE): [dbo].[LinkedSynonym] is on a linked server",
+                "[dbo].[UsesSynonymInExec] (SQL_STORED_PROCEDURE): [LinkedSynonym] is on a linked server",
                 $"[dbo].[UsesTable] (SQL_STORED_PROCEDURE): [{server}].[{_database}].[dbo].[Items] is on a linked server"]);
         }
         finally

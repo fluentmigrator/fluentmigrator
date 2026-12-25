@@ -54,6 +54,13 @@ SELECT DISTINCT d.referencing_id, d.referencing_class, d.referenced_server_name,
 FROM sys.sql_expression_dependencies AS d
 INNER JOIN @modules AS m ON m.id = d.referencing_id AND m.class = d.referencing_class;
 
+-- SQL Server gives no ID for EXEC with a single name. It looks in the schema of the module, and then in dbo.
+UPDATE r
+SET entity_id = COALESCE(OBJECT_ID(QUOTENAME(m.schema_name) + N'.' + r.name), OBJECT_ID(N'dbo.' + r.name))
+FROM @refs AS r
+INNER JOIN @modules AS m ON m.id = r.id AND m.class = r.class
+WHERE r.is_caller_dependent = 1 AND r.server_name IS NULL AND r.database_name IS NULL AND r.entity_id IS NULL;
+
 DECLARE @synonyms TABLE
 (
     id int NOT NULL PRIMARY KEY,
@@ -144,14 +151,11 @@ WHERE r.is_incomplete = 0 AND r.server_name IS NULL AND r.database_name IS NULL 
     AND r.is_ambiguous = 0 AND r.is_caller_dependent = 0
     AND (r.schema_name IS NOT NULL OR r.entity_class <> 1)
 UNION ALL
--- EXEC looks for a single name in the schema of the module, in dbo, and in master if the name starts with sp_.
+-- EXEC with a single name. If the name starts with sp_, SQL Server looks in master too.
 SELECT r.id, r.class, r.name, 'missing', NULL
 FROM @refs AS r
-INNER JOIN @modules AS m ON m.id = r.id AND m.class = r.class
 WHERE r.is_incomplete = 0 AND r.server_name IS NULL AND r.database_name IS NULL AND r.entity_id IS NULL
     AND r.is_caller_dependent = 1
-    AND OBJECT_ID(QUOTENAME(m.schema_name) + N'.' + r.name) IS NULL
-    AND OBJECT_ID(N'dbo.' + r.name) IS NULL
     AND (r.entity_name NOT LIKE N'sp[_]%' OR OBJECT_ID(N'master.dbo.' + r.name) IS NULL)
 UNION ALL
 SELECT r.id, r.class, r.name, CASE COALESCE(d.result, 'missing') WHEN 'missing' THEN 'missing target' ELSE d.result END, s.target
@@ -172,7 +176,7 @@ WHERE r.is_incomplete = 1 AND r.is_ambiguous = 1 AND r.entity_id IS NULL
 INSERT @results
 SELECT r.id, r.class, r.name, 'single name', NULL
 FROM @refs AS r
-WHERE r.is_incomplete = 1 AND r.is_ambiguous = 0 AND r.entity_id IS NULL AND r.schema_name IS NULL AND r.database_name IS NULL
+WHERE r.is_incomplete = 1 AND r.is_ambiguous = 0 AND r.is_caller_dependent = 0 AND r.entity_id IS NULL AND r.schema_name IS NULL AND r.database_name IS NULL
     AND EXISTS (SELECT * FROM @refs AS x WHERE x.id = r.id AND x.class = r.class AND x.is_incomplete = 0 AND x.entity_id IS NULL AND x.name = r.name);
 
 INSERT @results

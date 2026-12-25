@@ -63,11 +63,21 @@ public class ModuleCheckerTests
     public void CheckReportsTheMessagesOfTheServer()
     {
         var command = CreateCommand(["[dbo].[P]", "VIEW", "OBJECT", null, "incomplete", null]);
-        command.Setup(c => c.ExecuteNonQuery()).Throws(new ServerException("First.\r\nSecond.\r\nFirst.\r\nThe dependencies might not include all columns."));
+        command.Setup(c => c.ExecuteNonQuery()).Throws(new ServerException("First.\r\nSecond.\r\nFirst.\r\nThe dependencies might not include all columns.\r\nFluentMigrator: these are all errors of the module"));
 
         ModuleChecker.Check(CreateConnection(command)).Broken.ShouldBe([
             new ModuleProblem("[dbo].[P]", "VIEW", ModuleProblemKind.UnresolvedStatement, null, "First."),
             new ModuleProblem("[dbo].[P]", "VIEW", ModuleProblemKind.UnresolvedStatement, null, "Second.")]);
+    }
+
+    /// <summary>A timeout says nothing about the module.</summary>
+    [Test]
+    public void CheckFailsIfTheMessagesCannotBeRead()
+    {
+        var command = CreateCommand(["[dbo].[P]", "VIEW", "OBJECT", null, "incomplete", null]);
+        command.Setup(c => c.ExecuteNonQuery()).Throws(new ServerException("Execution Timeout Expired."));
+
+        Should.Throw<ServerException>(() => ModuleChecker.Check(CreateConnection(command))).Message.ShouldBe("Execution Timeout Expired.");
     }
 
     [Test]
