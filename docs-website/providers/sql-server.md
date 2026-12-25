@@ -118,11 +118,13 @@ Create.Index("IX_Orders_Covering").OnTable("Orders")
 
 #### Filtered Indexes
 ```csharp
+using FluentMigrator.SqlServer;
+
 Create.Index("IX_Users_Active").OnTable("Users")
     .OnColumn("LastName").Ascending()
     .WithOptions()
-        .NonClustered()
-        .Filter("[IsActive] = 1");
+        .Filter("[IsActive] = 1")
+        .NonClustered();
 ```
 
 ### Sequences

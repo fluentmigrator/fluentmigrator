@@ -161,21 +161,23 @@ public override void Up()
 
 #### Using RawSql in WHERE clauses for Delete
 
+A delete has no `Where()`. Its conditions go in `Row()`, which deletes every row that matches all of them:
+
 ```csharp
 public override void Up()
 {
     // Delete old log entries using database functions
     IfDatabase(ProcessorIdConstants.SqlServer)
         .Delete.FromTable("AuditLog")
-        .Where(new { CreatedAt = RawSql.Insert("< DATEADD(month, -6, GETDATE())") });
+        .Row(new { CreatedAt = RawSql.Insert("< DATEADD(month, -6, GETDATE())") });
 
     IfDatabase(ProcessorIdConstants.PostgreSQL)
         .Delete.FromTable("AuditLog")
-        .Where(new { CreatedAt = RawSql.Insert("< NOW() - INTERVAL '6 months'") });
+        .Row(new { CreatedAt = RawSql.Insert("< NOW() - INTERVAL '6 months'") });
 
     IfDatabase(ProcessorIdConstants.MySql)
         .Delete.FromTable("AuditLog")
-        .Where(new { CreatedAt = RawSql.Insert("< DATE_SUB(NOW(), INTERVAL 6 MONTH)") });
+        .Row(new { CreatedAt = RawSql.Insert("< DATE_SUB(NOW(), INTERVAL 6 MONTH)") });
 }
 ```
 
@@ -186,7 +188,7 @@ public override void Up()
 {
     // Delete with multiple RawSql conditions
     Delete.FromTable("Sessions")
-        .Where(new {
+        .Row(new {
             IsActive = false,
             LastAccessed = RawSql.Insert("< DATEADD(hour, -2, GETDATE())"),
             LoginAttempts = RawSql.Insert("> 5")
@@ -195,7 +197,7 @@ public override void Up()
     // Delete with subquery conditions
     IfDatabase(ProcessorIdConstants.SqlServer)
         .Delete.FromTable("UserPreferences")
-        .Where(new {
+        .Row(new {
             UserId = RawSql.Insert("IN (SELECT Id FROM Users WHERE IsDeleted = 1)")
         });
 }
@@ -231,7 +233,7 @@ public class AdvancedRawSqlMigration : Migration
                 Username = "admin",
                 Email = "admin@company.com",
                 CreatedAt = RawSql.Insert("NOW()"),
-                PasswordHash = RawSql.Insert("encode(digest('TempPassword123', 'sha256'), 'hex')"),
+                PasswordHash = RawSql.Insert("encode(sha256('TempPassword123'), 'hex')"),
                 IsActive = true
             });
         });
@@ -239,7 +241,7 @@ public class AdvancedRawSqlMigration : Migration
 
     public override void Down()
     {
-        Delete.FromTable("Users").Where(new { Username = "admin" });
+        Delete.FromTable("Users").Row(new { Username = "admin" });
     }
 }
 ```

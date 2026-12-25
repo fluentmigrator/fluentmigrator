@@ -22,7 +22,7 @@ public class AddUserTable : Migration  // Must be public and inherit from Migrat
     public override void Up()
     {
         Create.Table("Users")
-            .WithIdColumn()
+            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
             .WithColumn("Name").AsString(100).NotNullable();
     }
 
@@ -523,13 +523,13 @@ public void TestMigrationRollback()
     runner.MigrateUp(20231201120000);
 
     // Verify up migration
-    Assert.That(Schema.Table("Users").Exists(), Is.True);
+    Assert.That(runner.Processor.TableExists(null, "Users"), Is.True);
 
-    // Migrate down
-    runner.MigrateDown(20231201120000);
+    // Migrate down. The version you give stays applied, so 0 rolls everything back
+    runner.MigrateDown(0);
 
     // Verify down migration
-    Assert.That(Schema.Table("Users").Exists(), Is.False);
+    Assert.That(runner.Processor.TableExists(null, "Users"), Is.False);
 }
 ```
 
@@ -865,17 +865,28 @@ public override void Up()
 }
 ```
 
-**Solution**: Check if your database supports the operation within transactions:
+**Solution**: Put the operation in its own migration, with `TransactionBehavior.None`:
 ```csharp
-public override void Up()
+[Migration(20240115120000, TransactionBehavior.None)]
+public class AddUsersEmailIndex : Migration
 {
-    IfDatabase(ProcessorIdConstants.PostgreSQL)
-        .Execute.Sql("CREATE INDEX CONCURRENTLY IX_Users_Email ON Users (Email)");
+    public override void Up()
+    {
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
+            .Execute.Sql(@"CREATE INDEX CONCURRENTLY ""IX_Users_Email"" ON ""Users"" (""Email"")");
 
-    IfDatabase(ProcessorIdConstants.SqlServer)
-        .Create.Index("IX_Users_Email").OnTable("Users").OnColumn("Email");
+        IfDatabase(ProcessorIdConstants.SqlServer)
+            .Create.Index("IX_Users_Email").OnTable("Users").OnColumn("Email");
+    }
+
+    public override void Down()
+    {
+        Delete.Index("IX_Users_Email").OnTable("Users");
+    }
 }
 ```
+
+This needs a run with one transaction per migration, which is the default. See [Per-Migration Transaction Behavior](./configuration.md#per-migration-transaction-behavior).
 
 ## Getting Help
 
