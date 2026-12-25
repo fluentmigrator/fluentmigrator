@@ -113,7 +113,8 @@ export default defineConfig({
                         {text: 'Migration Versioning', link: '/advanced/versioning'},
                         {text: 'Conditional Logic', link: '/advanced/conditional-logic'},
                         {text: 'Custom Extensions', link: '/advanced/custom-extensions'},
-                        {text: 'Analyzers', link: '/advanced/analyzers'}
+                        {text: 'Analyzers', link: '/advanced/analyzers'},
+                        {text: 'Broken SQL Server Modules', link: '/advanced/broken-modules'}
                     ]
                 },
             ]

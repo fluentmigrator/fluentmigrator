@@ -19,5 +19,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FluentMigrator\FluentMigrator.csproj" />
     <ProjectReference Include="..\..\src\FluentMigrator.Extensions.SqlServer\FluentMigrator.Extensions.SqlServer.csproj" />
+    <ProjectReference Include="..\..\src\FluentMigrator.Opinions.SqlServer\FluentMigrator.Opinions.SqlServer.csproj" />
   </ItemGroup>
 </Project>
