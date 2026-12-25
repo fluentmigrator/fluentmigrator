@@ -17,7 +17,8 @@ namespace DocsExamples.ExecuteSql.ConditionalData;
 #region ConditionalData
 using FluentMigrator;
 
-[Migration(2)]
+// No transaction: each batch releases its locks. If the migration fails, the next run continues with the remaining rows
+[Migration(2, TransactionBehavior.None)]
 public class ConditionalDataMigration : Migration
 {
     public override void Up()

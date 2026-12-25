@@ -17,7 +17,8 @@ namespace DocsExamples.ExecuteSql.BatchUpdate;
 #region BatchUpdate
 using FluentMigrator;
 
-[Migration(3)]
+// No transaction: each batch releases its locks. If the migration fails, the next run continues with the remaining rows
+[Migration(3, TransactionBehavior.None)]
 public class ComplexDataMigration : Migration
 {
     public override void Up()
@@ -32,8 +33,6 @@ public class ComplexDataMigration : Migration
                     UPDATE TOP (@BatchSize) Users
                     SET UpdatedAt = GETDATE()
                     WHERE UpdatedAt IS NULL;
-
-                    WAITFOR DELAY '00:00:01'; -- Small delay to reduce lock pressure
                 END
             ");
         });

@@ -26,7 +26,7 @@ public class DynamicSqlMigration : Migration
         Execute.Sql(@"
             DECLARE @sql NVARCHAR(MAX) = ''
 
-            SELECT @sql = @sql + 'ALTER TABLE [' + TABLE_SCHEMA + '].[' + TABLE_NAME + ']
+            SELECT @sql = @sql + 'ALTER TABLE ' + QUOTENAME(TABLE_SCHEMA) + '.' + QUOTENAME(TABLE_NAME) + '
                                  ADD CreatedBy NVARCHAR(100) NULL;' + CHAR(13)
             FROM INFORMATION_SCHEMA.TABLES t
             WHERE TABLE_TYPE = 'BASE TABLE'

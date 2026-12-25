@@ -12,35 +12,31 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-namespace DocsExamples.ExecuteSql.Performance;
+namespace DocsExamples.ExecuteSql.UpdateInBatches;
 
+#region UpdateInBatches
 using FluentMigrator;
 
-[Migration(1)]
-public class PerformanceMigration : Migration
+// ✅ Good: Batch processing. TransactionBehavior.None lets each batch release its locks;
+// in a transaction, the migration would hold them all until the last batch
+[Migration(1, TransactionBehavior.None)]
+public class ActivateUsers : Migration
 {
     public override void Up()
     {
-        #region UpdateInBatches
-        // ✅ Good: Batch processing
         Execute.Sql(@"
             WHILE EXISTS (SELECT 1 FROM Users WHERE IsActive <> 1 OR IsActive IS NULL)
             BEGIN
                 UPDATE TOP (1000) Users
                 SET IsActive = 1
                 WHERE IsActive <> 1 OR IsActive IS NULL
-
-                WAITFOR DELAY '00:00:01'  -- Give other operations a chance
             END
         ");
-        #endregion UpdateInBatches
     }
 
     public override void Down()
     {
-        #region UpdateAtOnce
-        // ❌ Bad: Can cause locks and timeouts
-        Execute.Sql("UPDATE Users SET IsActive = 1"); // Updates entire table at once
-        #endregion UpdateAtOnce
+        // The previous values are lost, so leave IsActive alone
     }
 }
+#endregion UpdateInBatches

@@ -68,8 +68,8 @@ public class BasicUpdateOperations : Migration
                 Email = RawSql.Insert("LIKE '%@company.com'")
             });
 
-        // Equivalent to :
-        Execute.Sql("UPDATE Users SET LastLoginAt = GETDATE() WHERE Email LIKE '%@company.com'");
+        // Equivalent to:
+        // Execute.Sql("UPDATE Users SET LastLoginAt = GETDATE() WHERE Email LIKE '%@company.com'");
     }
 
     public override void Down()

@@ -26,7 +26,7 @@ public class DataTypeConversions : Migration
         Alter.Table("Products")
             .AddColumn("PriceDecimal").AsDecimal(10, 2).Nullable();
 
-        // Convert string price to decimal, handling invalid values, also possible with Raw SQL helper (Fluent Migrator 7.0+):
+        // Convert string price to decimal, skipping invalid values and values that are too large, also possible with Raw SQL helper (Fluent Migrator 7.0+):
         IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql(@"
             UPDATE Products
             SET PriceDecimal = TRY_CONVERT(DECIMAL(10,2), PriceString)
@@ -35,14 +35,16 @@ public class DataTypeConversions : Migration
         IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql(@"
             UPDATE ""Products""
             SET ""PriceDecimal"" = CASE
-                WHEN ""PriceString"" ~ '^[0-9]+\.?[0-9]*$' THEN ""PriceString""::DECIMAL(10,2)
+                WHEN ""PriceString"" ~ '^[0-9]+[.]?[0-9]*$' THEN
+                    CASE WHEN ROUND(""PriceString""::NUMERIC, 2) < 100000000 THEN ""PriceString""::DECIMAL(10,2) END
                 ELSE NULL
             END");
 
         IfDatabase(ProcessorIdConstants.MySql).Execute.Sql(@"
             UPDATE Products
             SET PriceDecimal = CASE
-                WHEN PriceString REGEXP '^[0-9]+\.?[0-9]*$' THEN CAST(PriceString AS DECIMAL(10,2))
+                WHEN PriceString REGEXP '^[0-9]+[.]?[0-9]*$' THEN
+                    CASE WHEN CAST(PriceString AS DECIMAL(65,2)) < 100000000 THEN CAST(PriceString AS DECIMAL(10,2)) END
                 ELSE NULL
             END");
 

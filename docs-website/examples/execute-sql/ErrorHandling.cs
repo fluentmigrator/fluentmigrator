@@ -38,7 +38,7 @@ public class ErrorHandlingMigration : Migration
 
     public override void Down()
     {
-        Execute.Sql("ALTER TABLE Users DROP CONSTRAINT IF EXISTS CK_Users_Email");
+        IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("ALTER TABLE Users DROP CONSTRAINT IF EXISTS CK_Users_Email");
     }
 }
 #endregion ErrorHandling

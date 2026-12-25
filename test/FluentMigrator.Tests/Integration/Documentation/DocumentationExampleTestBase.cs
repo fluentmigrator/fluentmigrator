@@ -17,14 +17,17 @@
 using DotNet.Testcontainers.Containers;
 
 using System;
+using System.Collections.Generic;
 using System.Data.Common;
 using System.IO;
 
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Conventions;
 using FluentMigrator.Runner.Initialization;
+using FluentMigrator.Tests.SyntaxRoots;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using Npgsql;
 
@@ -51,6 +54,9 @@ public abstract class DocumentationExampleTestBase
     }
 
     protected bool IsSqlServer { get; }
+
+    /// <summary>The SQL that the last call of <see cref="MigrateUp{TMigration}"/> or <see cref="Rollback{TMigration}"/> executed.</summary>
+    protected IReadOnlyList<string> ExecutedSql { get; private set; }
 
     [SetUp]
     public void CreateDatabase()
@@ -116,6 +122,8 @@ public abstract class DocumentationExampleTestBase
 
     private void Run<TMigration>(Action<IMigrationRunner> action, Action<RunnerOptions> options = null)
     {
+        var capture = new SqlCaptureLoggerProvider();
+        ExecutedSql = capture.Sql;
         using var services = new ServiceCollection()
             .AddFluentMigratorCore()
             .ConfigureRunner(rb => (IsSqlServer ? rb.AddSqlServer() : rb.AddPostgres())
@@ -123,6 +131,7 @@ public abstract class DocumentationExampleTestBase
                 .ScanIn(typeof(TMigration).Assembly).For.All())
             .Configure<TypeFilterOptions>(o => o.Namespace = typeof(TMigration).Namespace)
             .Configure(options ?? (_ => { }))
+            .AddSingleton<ILoggerProvider>(capture)
 
             // Execute.Script finds the scripts of the examples here.
             .AddSingleton<IConventionSet>(new DefaultConventionSet(null, Path.Combine(AppContext.BaseDirectory, "execute-sql")))

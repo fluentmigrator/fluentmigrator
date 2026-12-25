@@ -38,7 +38,7 @@ public class BasicDeleteOperations : Migration
             });
 
         // Equivalent to (on PostgreSQL, quote the names):
-        Execute.Sql("DELETE FROM Users WHERE CreatedAt < '2020-01-01'");
+        // Execute.Sql("DELETE FROM Users WHERE CreatedAt < '2020-01-01'");
     }
 
     public override void Down()

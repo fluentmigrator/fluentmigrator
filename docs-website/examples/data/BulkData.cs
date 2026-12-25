@@ -22,9 +22,13 @@ public class BulkDataOperations : Migration
 {
     public override void Up()
     {
-        // Basic bulk insert example - for complex bulk operations, use Execute.Sql
-        Insert.IntoTable("Categories").Row(new { Name = "Electronics", IsActive = true });
-        Insert.IntoTable("Categories").Row(new { Name = "Clothing", IsActive = true });
+        // Add only the categories that are missing: some can be there already, because Down() keeps them
+        Execute.Sql(@"
+            INSERT INTO Categories (Name, IsActive)
+            SELECT Name, 1
+            FROM (VALUES ('Electronics'), ('Clothing')) AS seed (Name)
+            WHERE NOT EXISTS (SELECT 1 FROM Categories c WHERE c.Name = seed.Name)
+        ");
 
         // For complex bulk operations with joins and batch processing, using raw SQL helper (Fluent Migrator 7.0+):
         Update.Table("Products")
@@ -37,8 +41,8 @@ public class BulkDataOperations : Migration
                 CategoryName = "Electronics"
             });
 
-        // Equivalent to :
-        Execute.Sql("UPDATE Products SET CategoryId = (SELECT Id FROM Categories WHERE Name = 'Electronics') WHERE CategoryName = 'Electronics'");
+        // Equivalent to:
+        // Execute.Sql("UPDATE Products SET CategoryId = (SELECT Id FROM Categories WHERE Name = 'Electronics') WHERE CategoryName = 'Electronics'");
     }
 
     public override void Down()

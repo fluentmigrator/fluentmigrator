@@ -38,11 +38,6 @@ public class InjectionPreventionMigration : Migration
 
     public override void Down()
     {
-        #region InjectionRisk
-        // ❌ Bad: Potential SQL injection if value comes from external source
-        var tableName = GetTableNameFromSomewhere();
-        Execute.Sql($"DROP TABLE {tableName}");
-        #endregion InjectionRisk
     }
 
     private static string GetTableNameFromSomewhere() => TableName;

@@ -172,13 +172,13 @@ While FluentMigrator is primarily for schema changes, sometimes you need to quer
 
 ### Performance Considerations
 
-<<< @/examples/execute-sql/Performance.cs#UpdateAtOnce
+<<< @/examples/execute-sql/UpdateAtOnce.cs#UpdateAtOnce
 
-<<< @/examples/execute-sql/Performance.cs#UpdateInBatches
+<<< @/examples/execute-sql/UpdateInBatches.cs#UpdateInBatches
 
 ### SQL Injection Prevention
 
-<<< @/examples/execute-sql/InjectionPrevention.cs#InjectionRisk
+<<< @/examples/execute-sql/InjectionRisk.cs#InjectionRisk
 
 <<< @/examples/execute-sql/InjectionPrevention.cs#InjectionPrevention
 

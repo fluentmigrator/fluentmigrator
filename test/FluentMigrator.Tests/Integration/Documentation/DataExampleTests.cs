@@ -133,6 +133,7 @@ public class DataExampleTests : DocumentationExampleTestBase
         Scalar<string>("SELECT FullName FROM Users WHERE Id = 4").ShouldBe("");
 
         Rollback<DataColumnMigration>();
+        Scalar<int>("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE COLUMN_NAME = 'FullName'").ShouldBe(0);
         Scalar<string>("SELECT FirstName FROM Users WHERE Id = 1").ShouldBe("Ada");
     }
 
@@ -140,19 +141,24 @@ public class DataExampleTests : DocumentationExampleTestBase
     public void TypeConversion()
     {
         Sql("CREATE TABLE \"Products\" (\"Id\" int, \"PriceString\" varchar(50))");
-        Sql("INSERT INTO \"Products\" VALUES (1, '12.50'), (2, '7'), (3, 'unknown'), (4, NULL)");
+        Sql("INSERT INTO \"Products\" VALUES (1, '12.50'), (2, '7'), (3, 'unknown'), (4, NULL), "
+            + "(5, '12x50'), (6, '100000000.00'), (7, '99999999.995'), (8, '99999999.99')");
 
         MigrateUp<DataTypeConversions>();
         CheckPrice(1, 12.50m);
         CheckPrice(2, 7m);
         CheckPrice(3, 0m);
         CheckPrice(4, 0m);
+        CheckPrice(5, 0m);
+        CheckPrice(6, 0m);
+        CheckPrice(7, 0m);
+        CheckPrice(8, 99999999.99m);
 
         Rollback<DataTypeConversions>();
         Scalar<string>("SELECT \"PriceString\" FROM \"Products\" WHERE \"Id\" = 1").ShouldBe("12.50");
 
         void CheckPrice(int id, decimal price)
-            => Scalar<decimal>($"SELECT \"Price\" FROM \"Products\" WHERE \"Id\" = {id}").ShouldBe(price);
+            => Scalar<decimal?>($"SELECT \"Price\" FROM \"Products\" WHERE \"Id\" = {id}").ShouldBe(price);
     }
 
     [Test]
@@ -168,6 +174,10 @@ public class DataExampleTests : DocumentationExampleTestBase
         CheckProducts();
 
         Rollback<BulkDataOperations>();
+        CheckProducts();
+
+        // The rollback keeps the categories, so they are there already.
+        MigrateUp<BulkDataOperations>();
         CheckProducts();
 
         void CheckProducts()

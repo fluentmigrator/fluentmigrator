@@ -27,7 +27,7 @@ public class MaintenanceSql : Migration
         IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql(@"
             -- Rebuild indexes
             DECLARE @sql NVARCHAR(MAX) = ''
-            SELECT @sql = @sql + 'ALTER INDEX ALL ON [' + s.name + '].[' + t.name + '] REBUILD;' + CHAR(13)
+            SELECT @sql = @sql + 'ALTER INDEX ALL ON ' + QUOTENAME(s.name) + '.' + QUOTENAME(t.name) + ' REBUILD;' + CHAR(13)
             FROM sys.tables t
             INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
 

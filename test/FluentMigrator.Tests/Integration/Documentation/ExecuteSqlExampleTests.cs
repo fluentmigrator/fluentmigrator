@@ -15,6 +15,7 @@
 #endregion
 
 using System;
+using System.Linq;
 
 using DocsExamples.ExecuteSql.BasicParameters;
 using DocsExamples.ExecuteSql.BatchUpdate;
@@ -29,10 +30,10 @@ using DocsExamples.ExecuteSql.EnvironmentParameters;
 using DocsExamples.ExecuteSql.ErrorHandling;
 using DocsExamples.ExecuteSql.EscapedParameters;
 using DocsExamples.ExecuteSql.InjectionPrevention;
+using DocsExamples.ExecuteSql.InjectionRisk;
 using DocsExamples.ExecuteSql.MaintenanceMigration;
 using DocsExamples.ExecuteSql.MissingStatus;
 using DocsExamples.ExecuteSql.MultipleStatements;
-using DocsExamples.ExecuteSql.Performance;
 using DocsExamples.ExecuteSql.PostgreSqlFeatures;
 using DocsExamples.ExecuteSql.ProfileMigration;
 using DocsExamples.ExecuteSql.QuotedParameter;
@@ -41,6 +42,8 @@ using DocsExamples.ExecuteSql.SimpleStatements;
 using DocsExamples.ExecuteSql.SqlServerFeatures;
 using DocsExamples.ExecuteSql.TaggedMigration;
 using DocsExamples.ExecuteSql.TenantScripts;
+using DocsExamples.ExecuteSql.UpdateAtOnce;
+using DocsExamples.ExecuteSql.UpdateInBatches;
 using DocsExamples.ExecuteSql.ValidatedParameters;
 
 using NUnit.Framework;
@@ -136,6 +139,8 @@ public class ExecuteSqlExampleTests : DocumentationExampleTestBase
     {
         Sql($"CREATE TABLE Users (Username varchar(50), Email varchar(50), CreatedAt {(IsSqlServer ? "datetime" : "timestamp")})");
         MigrateUp<DatabaseSpecificParametersMigration>();
+        ExecutedSql.Count(sql => sql.Contains("SELECT TOP (100) *") && sql.Contains("DATEADD(day, -30, GETDATE())")).ShouldBe(IsSqlServer ? 1 : 0);
+        ExecutedSql.Count(sql => sql.Contains("LIMIT 100") && sql.Contains("NOW() - INTERVAL '30 days'")).ShouldBe(IsSqlServer ? 0 : 1);
     }
 
     [Test]
@@ -152,16 +157,28 @@ public class ExecuteSqlExampleTests : DocumentationExampleTestBase
             .ShouldBe("This column was created using parameter $(ActualTableName)");
     }
 
-    [Test]
-    public void EnvironmentParameters()
+    [TestCase(null, "Development", "300", "DEBUG", "10")]
+    [TestCase("Production", "Production", "30", "ERROR", "100")]
+    public void EnvironmentParameters(string variable, string environment, string timeout, string logLevel, string connections)
     {
         RequireSqlServer();
         Sql("CREATE TABLE AppSettings (SettingKey varchar(50), SettingValue varchar(50), Environment varchar(50))");
 
-        MigrateUp<EnvironmentParametersMigration>();
-        Scalar<string>("SELECT SettingValue FROM AppSettings WHERE SettingKey = 'ConnectionTimeout'").ShouldBe("300");
-        Scalar<string>("SELECT SettingValue FROM AppSettings WHERE SettingKey = 'LogLevel'").ShouldBe("DEBUG");
-        Scalar<string>("SELECT SettingValue FROM AppSettings WHERE SettingKey = 'MaxConnections'").ShouldBe("10");
+        var previous = Environment.GetEnvironmentVariable("ENVIRONMENT");
+        Environment.SetEnvironmentVariable("ENVIRONMENT", variable);
+        try
+        {
+            MigrateUp<EnvironmentParametersMigration>();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ENVIRONMENT", previous);
+        }
+
+        Scalar<int>($"SELECT COUNT(*) FROM AppSettings WHERE Environment = '{environment}'").ShouldBe(3);
+        Scalar<string>("SELECT SettingValue FROM AppSettings WHERE SettingKey = 'ConnectionTimeout'").ShouldBe(timeout);
+        Scalar<string>("SELECT SettingValue FROM AppSettings WHERE SettingKey = 'LogLevel'").ShouldBe(logLevel);
+        Scalar<string>("SELECT SettingValue FROM AppSettings WHERE SettingKey = 'MaxConnections'").ShouldBe(connections);
     }
 
     [Test]
@@ -243,6 +260,31 @@ public class ExecuteSqlExampleTests : DocumentationExampleTestBase
     [Test]
     public void BatchUpdate() => CheckUpdatedAt<ComplexDataMigration>(IsSqlServer ? 6000 : 10);
 
+    [Test]
+    public void BatchesDontShareATransaction()
+    {
+        RequireSqlServer();
+        Sql("CREATE TABLE Users (IsActive bit, UpdatedAt datetime)");
+        InsertNumbers("Users", 11000, "1, NULL");
+        CheckTransactions<ComplexDataMigration>(3);
+
+        Sql("UPDATE Users SET UpdatedAt = NULL; DELETE FROM VersionInfo");
+        CheckTransactions<ConditionalDataMigration>(11);
+
+        Sql("UPDATE Users SET IsActive = 0; DELETE FROM VersionInfo");
+        CheckTransactions<ActivateUsers>(11);
+
+        void CheckTransactions<TMigration>(int batches)
+        {
+            Sql("CREATE TABLE Batches (TransactionId bigint)");
+            Sql("CREATE TRIGGER UserBatches ON Users AFTER UPDATE AS INSERT INTO Batches VALUES (CURRENT_TRANSACTION_ID())");
+            MigrateUp<TMigration>();
+            Sql("DROP TRIGGER UserBatches");
+            Scalar<int>("SELECT COUNT(DISTINCT TransactionId) FROM Batches").ShouldBe(batches);
+            Sql("DROP TABLE Batches");
+        }
+    }
+
     [TestCase("a@example.com", true)]
     [TestCase("no address", false)]
     public void ErrorHandling(string email, bool valid)
@@ -268,16 +310,26 @@ public class ExecuteSqlExampleTests : DocumentationExampleTestBase
     }
 
     [Test]
+    public void ErrorHandlingLeavesOtherDatabasesAlone()
+    {
+        RequirePostgreSql();
+        MigrateUp<ErrorHandlingMigration>();
+        Rollback<ErrorHandlingMigration>();
+    }
+
+    [Test]
     public void DynamicSqlKeepsTheColumnsThatWereThereBefore()
     {
         RequireSqlServer();
         Sql("CREATE TABLE Users (Id int)");
         Sql("CREATE TABLE Orders (Id int, CreatedBy nvarchar(100))");
         Sql("INSERT INTO Orders VALUES (1, 'someone')");
+        Sql("CREATE TABLE [Odd]]Name] (Id int)");
 
         MigrateUp<DynamicSqlMigration>();
         Scalar<int>(Columns("Users")).ShouldBe(1);
         Scalar<int>(Columns("Orders")).ShouldBe(1);
+        Scalar<int>(Columns("Odd]Name")).ShouldBe(1);
         Scalar<int>(Columns("VersionInfo")).ShouldBe(0);
 
         Rollback<DynamicSqlMigration>();
@@ -312,19 +364,20 @@ public class ExecuteSqlExampleTests : DocumentationExampleTestBase
     }
 
     [Test]
-    public void Performance()
+    public void UpdateAtOnce() => CheckIsActive<UpdateAtOnceMigration>();
+
+    [Test]
+    public void UpdateInBatches() => CheckIsActive<ActivateUsers>();
+
+    [Test]
+    public void InjectionRisk()
     {
-        RequireSqlServer();
-        Sql("CREATE TABLE Users (IsActive bit)");
-        InsertNumbers("Users", 1500, "CASE Number % 3 WHEN 0 THEN 0 WHEN 1 THEN 1 END");
+        Sql("CREATE TABLE TempTable1 (Id int)");
+        Sql("CREATE TABLE Users (Id int)");
+        InjectionRiskMigration.TableName = "TempTable1; DROP TABLE Users";
 
-        MigrateUp<PerformanceMigration>();
-        Scalar<int>("SELECT COUNT(*) FROM Users WHERE IsActive = 1").ShouldBe(1500);
-
-        // Down has the example that updates all rows at once.
-        Sql("UPDATE Users SET IsActive = 0");
-        Rollback<PerformanceMigration>();
-        Scalar<int>("SELECT COUNT(*) FROM Users WHERE IsActive = 1").ShouldBe(1500);
+        MigrateUp<InjectionRiskMigration>();
+        Scalar<int>("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE LOWER(TABLE_NAME) IN ('temptable1', 'users')").ShouldBe(0);
     }
 
     [TestCase("TempTable1", 0)]
@@ -384,6 +437,7 @@ public class ExecuteSqlExampleTests : DocumentationExampleTestBase
     {
         RequireSqlServer();
         Sql("CREATE TABLE Users (Id int PRIMARY KEY)");
+        Sql("CREATE TABLE [Odd]]Name] (Id int PRIMARY KEY)");
         InsertNumbers("Users", 1000, "Number");
         const string rebuilt = "SELECT COUNT(*) FROM sys.partitions p JOIN sys.indexes i ON i.object_id = p.object_id AND i.index_id = p.index_id "
             + "WHERE i.object_id = OBJECT_ID('Users') AND p.partition_id = ";
@@ -391,6 +445,21 @@ public class ExecuteSqlExampleTests : DocumentationExampleTestBase
 
         MigrateUp<MaintenanceSql>();
         Scalar<int>(rebuilt + partition).ShouldBe(0, "The rebuild gives the index a new partition");
+    }
+
+    private void CheckIsActive<TMigration>()
+    {
+        RequireSqlServer();
+        Sql("CREATE TABLE Users (IsActive bit)");
+        InsertNumbers("Users", 1500, "CASE Number % 3 WHEN 0 THEN 0 WHEN 1 THEN 1 END");
+
+        MigrateUp<TMigration>();
+        Scalar<int>("SELECT COUNT(*) FROM Users WHERE IsActive = 1").ShouldBe(1500);
+
+        // Rolling back must not activate a user who was added later.
+        Sql("INSERT INTO Users VALUES (0)");
+        Rollback<TMigration>();
+        Scalar<int>("SELECT COUNT(*) FROM Users WHERE IsActive = 0").ShouldBe(1);
     }
 
     private void CheckUpdatedAt<TMigration>(int users)
