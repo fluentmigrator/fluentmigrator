@@ -126,7 +126,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Roslyn analyzers">
-    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0" />
     <!--
       Compiler floor of FluentMigrator.Analyzers. The analyzer ships in its own package
       (analyzers/dotnet/cs), and the Roslyn version it compiles against is the oldest compiler it
@@ -138,9 +138,9 @@
     -->
     <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="5.0.0"
                     Label="api-compat: #:package Microsoft.CodeAnalysis.Common@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0"
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0"
                     Label="api-compat: #:package Microsoft.CodeAnalysis.CSharp@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0"
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.13.0"
                     Label="api-compat: #:package Microsoft.CodeAnalysis.CSharp.Workspaces@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Workspaces.Common" Version="5.0.0"
                     Label="api-compat: #:package Microsoft.CodeAnalysis.Workspaces.Common@5.0.0; until: review; note: compiler floor of FluentMigrator.Analyzers" />
