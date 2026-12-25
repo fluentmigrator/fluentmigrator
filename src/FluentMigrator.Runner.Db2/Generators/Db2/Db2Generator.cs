@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
+using FluentMigrator.Exceptions;
 using FluentMigrator.Model;
 using FluentMigrator.Runner.Generators.Generic;
 using FluentMigrator.Runner.Helpers;
@@ -32,7 +33,7 @@ namespace FluentMigrator.Runner.Generators.DB2
     /// <summary>
     /// The DB2 SQL generator for FluentMigrator.
     /// </summary>
-    public class Db2Generator : GenericGenerator
+    public class Db2Generator : GenericGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public Db2Generator()
@@ -123,6 +124,18 @@ namespace FluentMigrator.Runner.Generators.DB2
                 "ALTER TABLE {0} ADD COLUMN {1}",
                 Quoter.QuoteTableName(expression.TableName, expression.SchemaName),
                 Column.Generate(expression.Column));
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// As with <c>Create.ForeignKey()</c>, only the DELETE rule is written. Db2 can't cascade or set an UPDATE, so its
+        /// default, <c>NO ACTION</c>, is the only rule it takes that a <see cref="System.Data.Rule"/> can say.
+        /// </remarks>
+        protected override string FormatTableForeignKey(ForeignKeyDefinition foreignKey)
+        {
+            var withoutUpdateRule = (ForeignKeyDefinition)foreignKey.Clone();
+            withoutUpdateRule.OnUpdate = System.Data.Rule.None;
+            return base.FormatTableForeignKey(withoutUpdateRule);
         }
 
         /// <inheritdoc />
@@ -286,6 +299,73 @@ namespace FluentMigrator.Runner.Generators.DB2
                 constraintName);
         }
 
+        /// <summary>
+        /// Gets a value indicating whether the database can change CHECK constraint enforcement.
+        /// </summary>
+        protected virtual bool SupportsCheckConstraintEnforcement => true;
+
+        /// <inheritdoc />
+        public override string Generate(Expressions.CreateCheckConstraintExpression expression)
+        {
+            if (SupportsTableCheckConstraints && SupportsCheckConstraintEnforcement
+                && !expression.Constraint.Enabled && !expression.Constraint.NoCheck)
+            {
+                return GenerateCreateCheckConstraint(expression.Constraint);
+            }
+
+            return base.Generate(expression);
+        }
+
+        /// <inheritdoc />
+        public override string Generate(Expressions.AlterCheckConstraintExpression expression)
+        {
+            if (!SupportsTableCheckConstraints || !SupportsCheckConstraintEnforcement)
+            {
+                return base.Generate(expression);
+            }
+
+            return expression.Action switch
+            {
+                // Throws in loose mode too: skipping it would leave a disabled check unenforced with nothing ever failing.
+                CheckConstraintAction.Enable when expression.Constraint.NoCheck
+                    => throw new DatabaseOperationNotSupportedException("Enabling a CHECK constraint without validating existing rows is not supported"),
+                CheckConstraintAction.Enable => GenerateCheckConstraintEnforcement(expression.Constraint, "ENFORCED ENABLE QUERY OPTIMIZATION"),
+                CheckConstraintAction.Disable => GenerateCheckConstraintEnforcement(expression.Constraint, "NOT ENFORCED DISABLE QUERY OPTIMIZATION"),
+                _ => base.Generate(expression),
+            };
+        }
+
+        /// <inheritdoc />
+        protected override string GenerateCreateCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            // Db2 must not use a disabled constraint to optimise queries.
+            var enforcement = constraint.Enabled ? string.Empty : " NOT ENFORCED DISABLE QUERY OPTIMIZATION";
+            return FormatStatement(
+                "ALTER TABLE {0} ADD CONSTRAINT {1} CHECK ({2}){3}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName, constraint.SchemaName),
+                constraint.Condition,
+                enforcement);
+        }
+
+        /// <inheritdoc />
+        protected override string GenerateDeleteCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            return FormatStatement(
+                "ALTER TABLE {0} DROP CHECK {1}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName, constraint.SchemaName));
+        }
+
+        private string GenerateCheckConstraintEnforcement(CheckConstraintDefinition constraint, string enforcement)
+        {
+            return FormatStatement(
+                "ALTER TABLE {0} ALTER CHECK {1} {2}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName, constraint.SchemaName),
+                enforcement);
+        }
+
         /// <inheritdoc />
         public override string Generate(Expressions.DeleteForeignKeyExpression expression)
         {
@@ -360,5 +440,8 @@ namespace FluentMigrator.Runner.Generators.DB2
         {
             return CompatibilityMode.HandleCompatibility("This feature not directly supported by most versions of DB2.");
         }
+
+        /// <inheritdoc />
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
     }
 }

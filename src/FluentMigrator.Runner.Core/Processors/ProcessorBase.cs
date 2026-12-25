@@ -24,8 +24,10 @@ using System.IO;
 
 using FluentMigrator.Expressions;
 using FluentMigrator.Generation;
+using FluentMigrator.Model;
 using FluentMigrator.Runner.Announcers;
 using FluentMigrator.Runner.Generators;
+using FluentMigrator.Runner.Generators.Generic;
 using FluentMigrator.Runner.Logging;
 
 using JetBrains.Annotations;
@@ -38,7 +40,7 @@ namespace FluentMigrator.Runner.Processors
     /// <summary>
     /// Base class for migration processors.
     /// </summary>
-    public abstract class ProcessorBase : IMigrationProcessor
+    public abstract class ProcessorBase : IMigrationProcessor, ITransactionScriptingProcessor, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected internal readonly IMigrationGenerator Generator;
@@ -266,6 +268,42 @@ namespace FluentMigrator.Runner.Processors
         }
 
         /// <inheritdoc />
+        public virtual void Process(CreateCheckConstraintExpression expression)
+        {
+            Process(Generator.Generate(expression));
+        }
+
+        /// <inheritdoc />
+        public virtual void Process(AlterCheckConstraintExpression expression)
+        {
+            Process(Generator.Generate(expression));
+        }
+
+        /// <summary>
+        /// Processes a CHECK constraint alteration for a database that accepts one statement per command.
+        /// </summary>
+        /// <param name="expression">The CHECK constraint expression</param>
+        protected void ProcessCheckConstraintAlterationInSeparateCommands(AlterCheckConstraintExpression expression)
+        {
+            if (expression.Action != CheckConstraintAction.ChangeCondition || Generator is not GenericGenerator generator)
+            {
+                Process(Generator.Generate(expression));
+                return;
+            }
+
+            foreach (var command in generator.GenerateCheckConstraintReplacement(expression))
+            {
+                Process(command);
+            }
+        }
+
+        /// <inheritdoc />
+        public virtual void Process(DeleteCheckConstraintExpression expression)
+        {
+            Process(Generator.Generate(expression));
+        }
+
+        /// <inheritdoc />
         public virtual void Process(DeleteDefaultConstraintExpression expression)
         {
             Process(Generator.Generate(expression));
@@ -291,6 +329,20 @@ namespace FluentMigrator.Runner.Processors
 
         /// <inheritdoc />
         public virtual bool HasTransaction() => false;
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// <c>false</c> here: a processor says it can script transactions only when its transaction methods never
+        /// touch a connection in preview mode. <see cref="GenericProcessorBase"/> does.
+        /// </remarks>
+        public virtual bool ScriptsTransactions => false;
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// The generator's answer. A processor that commits on its own during a live run overrides it.
+        /// </remarks>
+        public virtual TransactionalDdl TransactionalDdl =>
+            (Generator as ITransactionalDdlSupport)?.TransactionalDdl ?? TransactionalDdl.Unknown;
 
         /// <inheritdoc />
         public abstract DataSet ReadTableData(string schemaName, string tableName);

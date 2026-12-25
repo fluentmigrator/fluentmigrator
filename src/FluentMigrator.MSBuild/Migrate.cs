@@ -63,6 +63,7 @@ namespace FluentMigrator.MSBuild
         private string _databaseType;
 
         private int? _timeout;
+        private long? _version;
 
         [Required]
         public string Connection { get; set; }
@@ -100,7 +101,11 @@ namespace FluentMigrator.MSBuild
 
         public string Task { get; set; }
 
-        public long Version { get; set; }
+        public long Version
+        {
+            get => _version ?? 0;
+            set => _version = value;
+        }
 
         public int Steps { get; set; }
 
@@ -143,6 +148,12 @@ namespace FluentMigrator.MSBuild
 
         public bool StripComments { get; set; } = true;
 
+        /// <summary>
+        /// Gets or sets a value indicating whether transaction statements are left out of preview and connectionless
+        /// scripts, as before 9.0. See <see cref="ProcessorOptions.ScriptTransactions"/>.
+        /// </summary>
+        public bool NoScriptTransactions { get; set; }
+
         public bool IncludeUntaggedMaintenances { get; set; }
 
         public bool IncludeUntaggedMigrations { get; set; } = true;
@@ -167,6 +178,13 @@ namespace FluentMigrator.MSBuild
             if (Targets == null || Targets.Length == 0)
             {
                 Log.LogError("You must specify a migration assemblies ");
+                return false;
+            }
+
+            // Without this, the missing version would be read as 0, which reverts everything.
+            if (Task == "rollback:toversion" && _version == null)
+            {
+                Log.LogError("You must specify the version to roll back to. To revert all migrations, use the task rollback:all.");
                 return false;
             }
 
@@ -238,6 +256,7 @@ namespace FluentMigrator.MSBuild
                         opt.PreviewOnly = PreviewOnly;
                         opt.ProviderSwitches = ProviderSwitches;
                         opt.StripComments = StripComments;
+                        opt.ScriptTransactions = !NoScriptTransactions;
                         opt.Timeout = _timeout == null ? null : (TimeSpan?)TimeSpan.FromSeconds(_timeout.Value);
                     });
 

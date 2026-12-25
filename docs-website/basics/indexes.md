@@ -6,81 +6,11 @@ Indexes are crucial for database performance optimization. FluentMigrator provid
 
 ### Creating Simple Indexes
 
-```csharp
-public class BasicIndexes : Migration
-{
-    public override void Up()
-    {
-        Create.Table("Users")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("FirstName").AsString(50).NotNullable()
-            .WithColumn("LastName").AsString(50).NotNullable()
-            .WithColumn("Email").AsString(255).NotNullable()
-            .WithColumn("CreatedAt").AsDateTime().NotNullable();
-
-        // Single column index
-        Create.Index("IX_Users_LastName")
-            .OnTable("Users")
-            .OnColumn("LastName");
-
-        // Multi-column index
-        Create.Index("IX_Users_FirstName_LastName")
-            .OnTable("Users")
-            .OnColumn("FirstName").Ascending()
-            .OnColumn("LastName");
-
-        // Index with sort order
-        Create.Index("IX_Users_CreatedAt_Desc")
-            .OnTable("Users")
-            .OnColumn("CreatedAt").Descending();
-    }
-
-    public override void Down()
-    {
-        Delete.Index("IX_Users_LastName").OnTable("Users");
-        Delete.Index("IX_Users_FirstName_LastName").OnTable("Users");
-        Delete.Index("IX_Users_CreatedAt_Desc").OnTable("Users");
-        Delete.Table("Users");
-    }
-}
-```
+<<< @/examples/indexes/BasicIndexes.cs#BasicIndexes
 
 ### Unique Indexes
 
-```csharp
-public class UniqueIndexes : Migration
-{
-    public override void Up()
-    {
-        Create.Table("Products")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("Name").AsString(100).NotNullable()
-            .WithColumn("SKU").AsString(50).NotNullable()
-            .WithColumn("CompanyId").AsInt32().NotNullable()
-            .WithColumn("InternalCode").AsString(20).NotNullable();
-
-        // Simple unique index
-        Create.Index("UQ_Products_SKU")
-            .OnTable("Products")
-            .OnColumn("SKU")
-            .Unique();
-
-        // Composite unique index
-        Create.Index("UQ_Products_CompanyId_InternalCode")
-            .OnTable("Products")
-            .OnColumn("CompanyId").Ascending()
-            .OnColumn("InternalCode")
-            .Unique();
-    }
-
-    public override void Down()
-    {
-        Delete.Index("UQ_Products_SKU").OnTable("Products");
-        Delete.Index("UQ_Products_CompanyId_InternalCode").OnTable("Products");
-        Delete.Table("Products");
-    }
-}
-```
+<<< @/examples/indexes/UniqueIndexes.cs#UniqueIndexes
 
 ### NULL handling in unique indexes
 
@@ -88,12 +18,7 @@ Database engines disagree on whether two NULLs conflict in a unique index. SQL S
 
 To state the intent in a provider-agnostic way, call `NullsDistinct()` or `NullsNotDistinct()` right after `Unique()`. The names follow the SQL:2023 `NULLS [NOT] DISTINCT` clause. Each provider maps the intent to the native syntax that expresses it, or reports that it can't.
 
-```csharp
-Create.Index("UX_Prices_Product_Tier")
-    .OnTable("Prices")
-    .OnColumn("ProductId").Ascending()
-    .OnColumn("TierPriceId").Unique().NullsNotDistinct();
-```
+<<< @/examples/indexes/NullsNotDistinct.cs#NullsNotDistinct
 
 | Method | Meaning |
 |---|---|
@@ -130,6 +55,7 @@ In the table:
 
 To make unsupported requests fail instead of silently falling back to the engine default, set the compatibility mode to `STRICT`:
 
+<!-- no-compile: runner configuration, not a migration -->
 ```csharp
 services.Configure<GeneratorOptions>(opt => opt.CompatibilityMode = CompatibilityMode.STRICT);
 ```
@@ -152,13 +78,7 @@ Indices not supported. To read the rows that a filtered unique index would cover
 
 If you need the rows that a filtered unique index would cover for reads, create a materialized view in an `IfDatabase` block:
 
-```csharp
-IfDatabase(ProcessorIdConstants.Snowflake).Execute.Sql(@"
-    CREATE OR REPLACE MATERIALIZED VIEW mv_active_records AS
-    SELECT unique_column
-    FROM my_table
-    WHERE is_active = true;");
-```
+<<< @/examples/indexes/SnowflakeView.cs#SnowflakeView
 
 A materialized view covers read scenarios only. It doesn't enforce uniqueness when rows are inserted or updated, so it doesn't replace a filtered unique index for read-write scenarios. Materialized views require Snowflake Enterprise Edition or higher.
 
@@ -172,47 +92,11 @@ The legacy `NullsNotDistinct()` emits a `WHERE column IS NOT NULL` filter on SQL
 
 ### Filtered Indexes
 
-```csharp
-public class FilteredIndexes : Migration
-{
-    public override void Up()
-    {
-        Create.Table("Orders")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("CustomerId").AsInt32().NotNullable()
-            .WithColumn("Status").AsString(20).NotNullable()
-            .WithColumn("OrderDate").AsDateTime().NotNullable()
-            .WithColumn("CompletedDate").AsDateTime().Nullable();
+SQL Server and PostgreSQL each have their own `Filter()` method. Import `FluentMigrator.SqlServer` or `FluentMigrator.Postgres`, not both: the call would be ambiguous. Each method only works on its own database. On the other one, the index is created without the filter.
 
-        // Filtered index for SQL Server, or PostgreSQL
-        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.Postgres).Delegate(() =>
-        {
-            Create.Index("IX_Orders_CustomerId_Active")
-                .OnTable("Orders")
-                .OnColumn("CustomerId").Ascending()
-                .WithOptions()
-                .Filter("Status = 'Active'");
+<<< @/examples/indexes/FilteredIndexes.cs#FilteredIndexes
 
-            // Filtered index excluding NULL values
-            Create.Index("IX_Orders_CompletedDate")
-                .OnTable("Orders")
-                .OnColumn("CompletedDate").Ascending()
-                .WithOptions()
-                .Filter("CompletedDate IS NOT NULL");
-        });
-    }
-
-    public override void Down()
-    {
-        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.Postgres).Delegate(() =>
-        {
-            Delete.Index("IX_Orders_CustomerId_Active").OnTable("Orders");
-            Delete.Index("IX_Orders_CompletedDate").OnTable("Orders");
-        });
-        Delete.Table("Orders");
-    }
-}
-```
+In a PostgreSQL filter, quote names with capital letters: `.Filter("\"Status\" = 'Active'")`. See [PostgreSQL partial indexes](../providers/postgresql.md#partial-indexes).
 
 ## Database-Specific Index Features
 

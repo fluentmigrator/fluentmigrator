@@ -53,6 +53,15 @@ namespace FluentMigrator.Runner
         public static T Apply<T>(this T expression, IConventionSet conventionSet)
             where T : IMigrationExpression
         {
+            if (expression is DeleteCheckConstraintExpression { NamingSource: { } create } delete)
+            {
+                var constraint = create.Apply(conventionSet).Constraint;
+                delete.Constraint.ConstraintName = constraint.ConstraintName;
+                delete.Constraint.TableName = constraint.TableName;
+                delete.Constraint.SchemaName = constraint.SchemaName;
+                return expression;
+            }
+
             if (conventionSet.SchemaConvention != null && expression is ISchemaExpression schemaExpression)
             {
                 expression = (T) conventionSet.SchemaConvention.Apply(schemaExpression);
@@ -81,6 +90,16 @@ namespace FluentMigrator.Runner
                 }
 
                 expression = (T) constraintExpression;
+            }
+
+            if (expression is ICheckConstraintExpression checkConstraintExpression)
+            {
+                foreach (var convention in conventionSet.CheckConstraintConventions)
+                {
+                    checkConstraintExpression = convention.Apply(checkConstraintExpression);
+                }
+
+                expression = (T)checkConstraintExpression;
             }
 
             if (expression is IForeignKeyExpression foreignKeyExpression)
@@ -121,6 +140,18 @@ namespace FluentMigrator.Runner
                 }
 
                 expression = (T) autoNameExpression;
+            }
+
+            // The table-level foreign keys of Create.Table(...).WithForeignKey() are part of the CREATE TABLE statement,
+            // and get the conventions of a separate Create.ForeignKey(): a name, and the default schema. A convention
+            // that returns a new expression replaces the key.
+            if (expression is CreateTableExpression tableWithForeignKeys && tableWithForeignKeys.ForeignKeys != null)
+            {
+                var foreignKeys = tableWithForeignKeys.ForeignKeys;
+                for (var i = 0; i < foreignKeys.Count; i++)
+                {
+                    foreignKeys[i] = new CreateForeignKeyExpression { ForeignKey = foreignKeys[i] }.Apply(conventionSet).ForeignKey;
+                }
             }
 
             // The indexes and foreign keys of Create.Table(...).IfNotExists() are inside the table's expression, not in

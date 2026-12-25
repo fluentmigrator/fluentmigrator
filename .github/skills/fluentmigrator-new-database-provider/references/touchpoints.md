@@ -27,7 +27,7 @@ grep -rln "Snowflake" --include=*.cs --include=*.csproj --include=*.props \
 | `src/FluentMigrator.Console/MigratorConsole.cs` + `.csproj` | Same for the classic `Migrate.exe` console (net48 — check the driver supports it; Hana was removed from here for that reason). |
 | `src/FluentMigrator.MSBuild/Migrate.cs` | Same for the MSBuild task, subject to the same net48 caveat. |
 | `src/FluentMigrator.Analyzers/Analysis/SqlDialect.cs`, `SqlDialectResolver.cs`, `SqlLiteralSyntax.cs` | Add the dialect if the Roslyn analyzers should understand its literal/quoting rules. |
-| `FluentMigrator.sln` | Add the new project(s) under the `src` solution folder. |
+| `FluentMigrator.slnx` | Add the new project(s) under the `src` solution folder. |
 | `Directory.Packages.props` | `PackageVersion` entries for the driver (test project only — the runner never references it) and `Testcontainers.<Db>`. |
 | `TrimAot.props` | Never edit for a provider. If the driver is not trim-safe, document it in the ADR and on the docs page; the runner project still builds AOT-compatible because it does not reference the driver. |
 
@@ -59,8 +59,9 @@ grep -rln "Snowflake" --include=*.cs --include=*.csproj --include=*.props \
 | `.github/workflows/pull-requests.yaml` | The `appsettings.json` key in the `Choose database containers` step: in `all`, and in `default` to run on every pull request. |
 | `azure-pipelines*.yml` | Same, if those pipelines still run integration tests. |
 | `adr/proposed/<Db>.md` | The ADR (written first). |
+| `adr/proposed/TransactionalDataDefinitionLanguage.md` | Add the engine's row: does DDL commit on its own, statements refused in a transaction, script begin/commit/rollback, stop-on-error client setting, `TransactionalDdl` answer, `ITransactionScriptGenerator` status, references. |
 | `docs-website/providers/<db>.md` or `others.md` | Provider docs: install, `Add<Db>()`, connection string, options, unsupported-operations table, container notes for contributors. |
-| `docs-website/intro/installation.md`, `configuration.md` | Add the package/`Add<Db>()` to the lists that enumerate providers. |
+| `docs-website/intro/installation.md`, `configuration.md` | Add the package/`Add<Db>()` to the lists that enumerate providers, and the engine's row to the "Transactions in Preview Scripts" table in `configuration.md`. |
 | `CHANGELOG.md` | `### New` bullet + `### Contributors`. |
 | `README.md` | Supported-databases list, if one is maintained there. |
 | `docs/README-nuget.md` | Supported-databases list in the NuGet readme. |

@@ -177,6 +177,39 @@ namespace FluentMigrator.Tests.Unit
                 });
         }
 
+        private static IEnumerable<TestCaseData> GeneratorsOfCreateTableIfNotExists()
+        {
+            yield return new TestCaseData(new SqlServer2000Generator()).SetArgDisplayNames("SqlServer2000");
+            yield return new TestCaseData(new SqlServer2016Generator()).SetArgDisplayNames("SqlServer2016");
+            yield return new TestCaseData(new OracleGenerator()).SetArgDisplayNames("Oracle");
+            yield return new TestCaseData(new FirebirdGenerator(FirebirdOptions.StandardBehaviour())).SetArgDisplayNames("Firebird");
+            yield return new TestCaseData(new PostgresGenerator(new PostgresQuoter(new PostgresOptions()))).SetArgDisplayNames("Postgres");
+            yield return new TestCaseData(new MySql5Generator()).SetArgDisplayNames("MySql5");
+            yield return new TestCaseData(new SQLiteGenerator()).SetArgDisplayNames("SQLite");
+            yield return new TestCaseData(new RedshiftGenerator()).SetArgDisplayNames("Redshift");
+        }
+
+        [TestCaseSource(nameof(GeneratorsOfCreateTableIfNotExists))]
+        public void ATableLevelForeignKeyIsInTheGuardedCreateTable(IMigrationGenerator generator)
+        {
+            // Generators that guard the CREATE TABLE copy the expression to write it, and the copy must keep the
+            // table-level keys of WithForeignKey().
+            var expression = GeneratorTestHelper.GetCreateTableIfNotExistsWithIndexAndForeignKey();
+            expression.ForeignKeys.Add(new ForeignKeyDefinition
+            {
+                Name = "FK_TestTable1_TestTable3",
+                ForeignTable = expression.TableName,
+                ForeignColumns = { "TestColumn1", "TestColumn2" },
+                PrimaryTable = "TestTable3",
+                PrimaryColumns = { "Id1", "Id2" },
+            });
+
+            var sql = generator.Generate(expression);
+
+            Assert.That(sql, Does.Contain("FK_TestTable1_TestTable3"));
+            Assert.That(sql, Does.Match(@"(?i)CREATE\s+TABLE[^;]*FOREIGN KEY \([^)]*TestColumn1[^)]*TestColumn2[^)]*\) REFERENCES [^;]*TestTable3"));
+        }
+
         [Test]
         public void WithoutIfNotExistsTheProcessorRunsThemAll()
         {

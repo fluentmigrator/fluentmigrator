@@ -46,6 +46,8 @@ namespace FluentMigrator.Tests.Unit.Generators
         public abstract void CanCreateTableWithNullableFieldWithDefaultSchema();
         public abstract void CanCreateTableWithPrimaryKeyWithCustomSchema();
         public abstract void CanCreateTableWithPrimaryKeyWithDefaultSchema();
+        public abstract void CanCreateTableWithTableLevelForeignKeyWithDefaultSchema();
+        public abstract void CanCreateTableWithUnnamedTableLevelForeignKeyWithCustomSchema();
         public abstract void CanDropTableWithCustomSchema();
         public abstract void CanDropTableWithDefaultSchema();
         public abstract void CanDropTableIfExistsWithDefaultSchema();

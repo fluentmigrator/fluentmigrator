@@ -45,46 +45,76 @@ The console runner provides extensive command-line options for configuration. Fo
 
 ### Migrate Up (Latest)
 ```bash
-Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll"
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll"
 ```
 
 ### Migrate to Specific Version
 ```bash
-Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --version 20200801120000
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --version 20200801120000
 ```
 
 ### Rollback Migrations
 ```bash
-Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --version 0
+# Roll back the last migration
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --task rollback
+
+# Roll back to a specific version
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --task rollback:toversion --version 20200701000000
+
+# Roll back all migrations
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --task rollback:all
 ```
+
+::: warning
+`--task migrate:down` without `--version` reverts **all** migrations.
+:::
 
 ## Command Line Parameters
 
+Option names are not case-sensitive, and each can start with `--`, `-` or `/`. Options that require a value accept it after a space, `=` or `:`. `--include-untagged`, whose value is optional, takes it only after `=` or `:`: in `--include-untagged mi-` the `mi-` is ignored, and both kinds of untagged items run. Unknown options are ignored without an error, so check the spelling when an option seems to have no effect.
+
+::: warning `-p` and `-t`
+`-p` is short for `--preview`, not for the provider, and `-t` is short for `--task`, not for `--tag`. `Migrate.exe -p sqlserver ...` runs a preview with no provider and fails with "Please enter the kind of database you are migrating against".
+:::
+
 ### Required Parameters
 
-| Parameter            | Short | Description                | Example                          |
-|----------------------|-------|----------------------------|----------------------------------|
-| `--provider`         | `-p`  | Database provider          | `sqlserver`, `postgres`, `mysql` |
-| `--connectionString` | `-c`  | Database connection string | `"Server=.;Database=MyDb;..."`   |
-| `--assembly`         | `-a`  | Path to migration assembly | `"MyApp.dll"`                    |
+| Parameter            | Aliases                  | Description                | Example                          |
+|----------------------|--------------------------|----------------------------|----------------------------------|
+| `--provider`         | `--dbType`, `--db`       | Database provider          | `sqlserver`, `postgresql`, `mysql` |
+| `--connectionString` | `--connection`, `--conn`, `-c` | Database connection string, or the name of one | `"Server=.;Database=MyDb;..."`   |
+| `--assembly`         | `--target`, `-a`         | Path to migration assembly | `"MyApp.dll"`                    |
 
 ### Optional Parameters
 
-| Parameter                | Short | Description                           | Default         |
-|--------------------------|-------|---------------------------------------|-----------------|
-| `--version`              | `-v`  | Target version (0 for rollback)       | Latest          |
-| `--profile`              |       | Profile to execute                    | None            |
-| `--tag`                  | `-t`  | Filter migrations by tag              | None            |
-| `--output`               | `-o`  | Output generated SQL to file          | None            |
-| `--outputFileName`       |       | Name of output file                   | `migration.sql` |
-| `--preview`              |       | Preview SQL without execution         | `false`         |
-| `--noConnection`         |       | Generate SQL without connecting       | `false`         |
-| `--previewFromNothing`   |       | With `--noConnection --preview`, also emit the version table SQL, as for an empty database | `false` |
-| `--steps`                | `-s`  | Number of versions to migrate         | All             |
-| `--workingDirectory`     | `-w`  | Working directory                     | Current         |
-| `--timeout`              |       | Command timeout in seconds            | `60`            |
-| `--transaction-mode`     |       | Transaction behavior                  | `true`          |
-| `--allowDirtyAssemblies` |       | Allow loading different .NET versions | `false`         |
+| Parameter                | Aliases | Description                           | Default         |
+|--------------------------|---------|---------------------------------------|-----------------|
+| `--task`                 | `-t`    | `migrate` (same as `migrate:up`), `migrate:up`, `migrate:down`, `rollback`, `rollback:toversion`, `rollback:all`, `validateversionorder` or `listmigrations` | `migrate` |
+| `--version`              |         | Target version for `migrate`, `migrate:up`, `migrate:down` and `rollback:toversion`, which requires it. With `migrate`, `0` means all migrations | `0` |
+| `--steps`                |         | Number of migrations to roll back with `--task rollback` | `1` |
+| `--profile`              |         | Profile to execute                    | None            |
+| `--tag`                  |         | Filter migrations by tag. Repeat it for several tags | None |
+| `--include-untagged`     |         | With `--tag`, which untagged items also run. `--include-untagged` turns on both kinds, `--include-untagged:ma` turns on maintenance migrations, and `--include-untagged:mi-` turns off migrations | Untagged migrations only |
+| `--namespace`            | `--ns`  | Only run migrations in this namespace | All             |
+| `--nested`               |         | With `--namespace`, also run migrations in nested namespaces | `false` |
+| `--output`               | `--out`, `-o` | Output generated SQL to file    | None            |
+| `--outputFilename`       | `--outfile`, `--of` | Name of output file       | `<assembly name>.sql` |
+| `--outputSemicolonDelimiter` | `--osd` | End each command in the output file with a semicolon | `false` |
+| `--preview`              | `-p`    | Preview SQL without execution         | `false`         |
+| `--verbose`              |         | Show the SQL statements and execution times. Needs a value: `--verbose true` | `false` |
+| `--noConnection`         |         | Don't read the version table: treat every migration as not yet applied, or every migration from `--startVersion` on. Nothing is executed, so it writes a script without a database. Before 9.0, use it only with `--preview`: without that, the runner still connects and runs the migrations | `false` |
+| `--previewFromNothing`   |         | With `--noConnection --preview`, also emit the version table SQL, as for an empty database | `false` |
+| `--noScriptTransactions` |         | Leave the transaction statements out of preview and `--noConnection` scripts (9.0+). See [Transactions in Preview Scripts](../intro/configuration.md#transactions-in-preview-scripts-9-0) | `false` |
+| `--startVersion`         |         | Start from version (connectionless only) | `0`          |
+| `--workingdirectory`     | `--wd`  | Directory to load the SQL script files that migrations reference from | Current |
+| `--timeout`              |         | Command timeout in seconds            | The driver's default (30 for SQL Server) |
+| `--transaction-per-session` | `--tps` | Run all migrations in one transaction | `false`      |
+| `--providerswitches`     |         | Provider-specific switches            | None            |
+| `--default-schema-name`  |         | Default schema for the version table and the migrations | None |
+| `--strip`                | `--strip-comments` | Strip comments from SQL scripts. `--strip-` turns it off | `true` |
+| `--allow-breaking-changes` | `--abc` | Allow migrations marked as breaking changes | `false` |
+| `--connectionStringConfigPath` | `--configPath` | Path of the `machine.config` that holds the named connection string | The running CLR's |
+| `--help`                 | `-h`, `-?` | Show help                          |                 |
 
 ## Configuration Options
 
@@ -97,66 +127,68 @@ The console runner supports all FluentMigrator database providers through comman
 ### SQL Server
 ```bash
 # SQL Server 2016+
-Migrate.exe -p sqlserver2016 -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll"
+Migrate.exe --provider sqlserver2016 -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll"
 
 # Older SQL Server versions
-Migrate.exe -p sqlserver2008 -c "..." -a "MyApp.dll"
+Migrate.exe --provider sqlserver2008 -c "..." -a "MyApp.dll"
 ```
 
 ### PostgreSQL
 ```bash
-Migrate.exe -p postgres -c "Host=localhost;Database=mydb;Username=user;Password=pass" -a "MyApp.dll"
+Migrate.exe --provider postgresql -c "Host=localhost;Database=mydb;Username=user;Password=pass" -a "MyApp.dll"
 ```
 
 ### MySQL
 ```bash
-Migrate.exe -p mysql5 -c "Server=localhost;Database=mydb;Uid=user;Pwd=password;" -a "MyApp.dll"
+Migrate.exe --provider mysql5 -c "Server=localhost;Database=mydb;Uid=user;Pwd=password;" -a "MyApp.dll"
 ```
 
 ### SQLite
 ```bash
-Migrate.exe -p sqlite -c "Data Source=mydb.db" -a "MyApp.dll"
+Migrate.exe --provider sqlite -c "Data Source=mydb.db" -a "MyApp.dll"
 ```
 
 ### Oracle
 ```bash
-Migrate.exe -p oracle -c "Data Source=localhost:1521/xe;User Id=user;Password=pass;" -a "MyApp.dll"
+Migrate.exe --provider oracle -c "Data Source=localhost:1521/xe;User Id=user;Password=pass;" -a "MyApp.dll"
 ```
+
+`oraclemanaged`, `oracle12cmanaged`, `dotconnectoracle` and `dotconnectoracle12c` need Migrate.exe 9.0 or later.
 
 ## Advanced Usage Examples
 
 ### Output SQL Without Execution
 ```bash
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --output --outputFileName "migration-script.sql"
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --preview --output --outputFilename "migration-script.sql"
 ```
 
 ### Execute Specific Profile
 ```bash
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --profile Development
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --profile Development
 ```
 
 ### Filter by Tags
 ```bash
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --tag Production
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --tag Production
 ```
 
 ### Preview Changes
 ```bash
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --preview
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --preview
 ```
 
-### Migrate Specific Number of Steps
+### Roll Back a Number of Migrations
 ```bash
-# Migrate up 3 versions
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --steps 3
-
-# Rollback 2 versions
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --steps -2
+# Roll back the last 2 migrations
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --task rollback --steps 2
 ```
+
+`--steps` applies only to `--task rollback`. To migrate up part of the way, give a target version with `--version`.
 
 ### Custom Working Directory
 ```bash
-Migrate.exe -p sqlserver -c "..." -a "bin\Debug\MyApp.dll" --workingDirectory "C:\MyProject"
+# Load the SQL script files that migrations reference from C:\MyProject
+Migrate.exe --provider sqlserver -c "..." -a "bin\Debug\MyApp.dll" --workingDirectory "C:\MyProject"
 ```
 
 ## Batch Scripts
@@ -169,7 +201,7 @@ set CONNECTION_STRING=Server=.;Database=MyDb;Integrated Security=true
 set ASSEMBLY=MyApp.dll
 
 echo Running FluentMigrator migrations...
-Migrate.exe -p %PROVIDER% -c "%CONNECTION_STRING%" -a "%ASSEMBLY%"
+Migrate.exe --provider %PROVIDER% -c "%CONNECTION_STRING%" -a "%ASSEMBLY%"
 
 if %ERRORLEVEL% neq 0 (
     echo Migration failed with error code %ERRORLEVEL%
@@ -187,7 +219,7 @@ $assembly = "MyApp.dll"
 
 Write-Host "Running FluentMigrator migrations..." -ForegroundColor Green
 
-& .\tools\net48\Migrate.exe -p $provider -c $connectionString -a $assembly
+& .\tools\net48\Migrate.exe --provider $provider -c $connectionString -a $assembly
 
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Migration failed with exit code $LASTEXITCODE" -ForegroundColor Red
@@ -210,7 +242,7 @@ Write-Host "Migrations completed successfully!" -ForegroundColor Green
       $connectionString = "$(DatabaseConnectionString)"
       $assembly = "$(Build.ArtifactStagingDirectory)\MyApp.dll"
 
-      & $migratePath -p sqlserver -c $connectionString -a $assembly
+      & $migratePath --provider sqlserver -c $connectionString -a $assembly
 
       if ($LASTEXITCODE -ne 0) {
         throw "Migration failed with exit code $LASTEXITCODE"
@@ -223,7 +255,7 @@ stage('Database Migration') {
     steps {
         bat """
             tools\\net48\\Migrate.exe ^
-            -p sqlserver ^
+            --provider sqlserver ^
             -c "${DATABASE_CONNECTION_STRING}" ^
             -a "bin\\Release\\MyApp.dll"
         """
@@ -262,13 +294,13 @@ No migrations found
 ### Verbose Logging
 ```bash
 # Enable verbose output for debugging
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --verbose
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --verbose true
 ```
 
 ### Dry Run Testing
 ```bash
 # Test without making changes
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --preview
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --preview
 ```
 
 ## Best Practices

@@ -39,7 +39,7 @@ namespace FluentMigrator.Runner.Generators.Postgres
     /// <summary>
     /// The PostgreSQL SQL generator for FluentMigrator.
     /// </summary>
-    public class PostgresGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator
+    public class PostgresGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         private static readonly HashSet<string> _supportedAdditionalFeatures = new HashSet<string>
         {
@@ -155,6 +155,7 @@ namespace FluentMigrator.Runner.Generators.Postgres
                 SchemaName = expression.SchemaName,
                 TableName = expression.TableName,
                 Columns = expression.Columns,
+                ForeignKeys = expression.ForeignKeys,
                 TableDescription = expression.TableDescription,
             });
 
@@ -820,6 +821,43 @@ namespace FluentMigrator.Runner.Generators.Postgres
         }
 
         /// <inheritdoc />
+        public override string Generate(CreateCheckConstraintExpression expression)
+        {
+            var constraint = expression.Constraint;
+            if (!SupportsTableCheckConstraints || !constraint.NoCheck || !constraint.Enabled)
+            {
+                return base.Generate(expression);
+            }
+
+            return FormatStatement(
+                "ALTER TABLE {0} ADD CONSTRAINT {1} CHECK ({2}) NOT VALID",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName),
+                constraint.Condition);
+        }
+
+        /// <inheritdoc />
+        public override string Generate(AlterCheckConstraintExpression expression)
+        {
+            if (!SupportsTableCheckConstraints || expression.Action != CheckConstraintAction.Enable)
+            {
+                return base.Generate(expression);
+            }
+
+            var constraint = expression.Constraint;
+            if (constraint.NoCheck)
+            {
+                // PostgreSQL enforces NOT VALID constraints on new and updated rows.
+                return string.Empty;
+            }
+
+            return FormatStatement(
+                "ALTER TABLE {0} VALIDATE CONSTRAINT {1}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName));
+        }
+
+        /// <inheritdoc />
         public override string Generate(DeleteConstraintExpression expression)
         {
             return FormatStatement("ALTER TABLE {0} DROP CONSTRAINT {1}", Quoter.QuoteTableName(expression.Constraint.TableName, expression.Constraint.SchemaName), Quoter.Quote(expression.Constraint.ConstraintName));
@@ -951,5 +989,23 @@ namespace FluentMigrator.Runner.Generators.Postgres
 
             throw new NotSupportedException("The current version doesn't support OVERRIDING {SYSTEM|USER} VALUE. Please use Postgres 10+.");
         }
+
+        /// <inheritdoc />
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
+
+        /// <inheritdoc />
+        public virtual string StopOnErrorAdvice => "Run this script with psql -v ON_ERROR_STOP=1, so that it stops at the first error.";
+
+        /// <inheritdoc />
+        public virtual string GenerateScriptPrologue() => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateBeginTransaction() => "BEGIN;";
+
+        /// <inheritdoc />
+        public virtual string GenerateCommitTransaction() => "COMMIT;";
+
+        /// <inheritdoc />
+        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

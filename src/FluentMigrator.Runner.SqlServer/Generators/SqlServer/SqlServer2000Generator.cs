@@ -23,6 +23,7 @@ using System.Text;
 
 using FluentMigrator.Expressions;
 using FluentMigrator.Generation;
+using FluentMigrator.Model;
 using FluentMigrator.Runner.Generators;
 using FluentMigrator.Runner.Generators.Generic;
 using FluentMigrator.Runner.Helpers;
@@ -37,7 +38,7 @@ namespace FluentMigrator.Runner.Generators.SqlServer
     /// <summary>
     /// The SQL Server 2000 SQL generator for FluentMigrator.
     /// </summary>
-    public class SqlServer2000Generator : GenericGenerator, ICreateTableIfNotExistsGenerator
+    public class SqlServer2000Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public SqlServer2000Generator()
@@ -175,6 +176,7 @@ namespace FluentMigrator.Runner.Generators.SqlServer
                 SchemaName = expression.SchemaName,
                 TableName = expression.TableName,
                 Columns = expression.Columns,
+                ForeignKeys = expression.ForeignKeys,
                 TableDescription = expression.TableDescription,
             };
 
@@ -235,6 +237,42 @@ namespace FluentMigrator.Runner.Generators.SqlServer
             var statement = GenerateCreateConstraintPart(expression);
 
             return AppendSqlStatementEndToken(statement).ToString();
+        }
+
+        /// <inheritdoc />
+        public override string Generate(CreateCheckConstraintExpression expression)
+        {
+            var constraint = expression.Constraint;
+            if (constraint.Enabled && !constraint.NoCheck)
+            {
+                return base.Generate(expression);
+            }
+
+            var table = Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName);
+            var name = Quoter.QuoteConstraintName(constraint.ConstraintName);
+            var add = FormatStatement("ALTER TABLE {0} WITH NOCHECK ADD CONSTRAINT {1} CHECK ({2})", table, name, constraint.Condition);
+            return constraint.Enabled ? add : add + Environment.NewLine + FormatStatement("ALTER TABLE {0} NOCHECK CONSTRAINT {1}", table, name);
+        }
+
+        /// <inheritdoc />
+        public override string Generate(AlterCheckConstraintExpression expression)
+        {
+            var constraint = expression.Constraint;
+            string operation;
+            switch (expression.Action)
+            {
+                case CheckConstraintAction.Enable:
+                    operation = constraint.NoCheck ? "CHECK" : "WITH CHECK CHECK";
+                    break;
+                case CheckConstraintAction.Disable:
+                    operation = "NOCHECK";
+                    break;
+                default:
+                    return base.Generate(expression);
+            }
+
+            return FormatStatement("ALTER TABLE {0} {1} CONSTRAINT {2}", Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                operation, Quoter.QuoteConstraintName(constraint.ConstraintName));
         }
 
         /// <inheritdoc />
@@ -404,5 +442,23 @@ namespace FluentMigrator.Runner.Generators.SqlServer
             SqlServerExtensions.IdentityIncrement,
             SqlServerExtensions.ConstraintType
         };
+
+        /// <inheritdoc />
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
+
+        /// <inheritdoc />
+        public virtual string StopOnErrorAdvice => "Run this script with sqlcmd -b, or with :on error exit in SQLCMD mode, so that it stops at the first error. SET XACT_ABORT ON rolls the open transaction back on an error, but SSMS and sqlcmd without -b go on with the next batch, outside any transaction.";
+
+        /// <inheritdoc />
+        public virtual string GenerateScriptPrologue() => "SET XACT_ABORT ON;";
+
+        /// <inheritdoc />
+        public virtual string GenerateBeginTransaction() => "BEGIN TRANSACTION;";
+
+        /// <inheritdoc />
+        public virtual string GenerateCommitTransaction() => "COMMIT TRANSACTION;";
+
+        /// <inheritdoc />
+        public virtual string GenerateRollbackTransaction() => "ROLLBACK TRANSACTION;";
     }
 }

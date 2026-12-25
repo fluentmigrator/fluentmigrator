@@ -195,7 +195,7 @@ public class SqlServerMigrationTests
 
 ## Building and Testing
 
-- Build using `dotnet build FluentMigrator.sln`
+- Build using `dotnet build FluentMigrator.slnx`
 - Run tests using `dotnet test`
 - Integration tests require database connections (configure via environment)
 - Follow Azure Pipelines configuration for CI/CD patterns
@@ -238,10 +238,17 @@ public class SqlServerMigrationTests
   `.github/skills/code-review/SKILL.md`, which lists the FluentMigrator-specific invariants
   and compatibility rules to check
 
+## Dependency Updates
+
+- Before changing any NuGet package version (`Directory.Packages.props`, a `VersionOverride`,
+  a Dependabot PR or a NuGet MCP server plan), apply the `fluentmigrator-dependency-updates`
+  agent skill in `.github/skills/fluentmigrator-dependency-updates/SKILL.md`: it explains the
+  shipped dependency floors, the Redecker pin hints, and how to inspect and build an upgrade
+
 ## Documentation
 
-- Update documentation in `docs-website/` for user-facing changes
-- Document breaking changes in CHANGELOG.md
+- Update documentation in `docs-website/` for user-facing changes; its README explains how C# examples are compiled and tested
+- Add a CHANGELOG.md entry, under the prerelease heading at the top, for every breaking change, new feature and user-visible behavior change, ending with the issue and PR numbers
 - Provide migration examples for new features
 - Reference the documentation website: https://fluentmigrator.github.io
 - Keep README.md up to date with major changes

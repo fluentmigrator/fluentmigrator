@@ -26,6 +26,7 @@ using FluentMigrator.Infrastructure;
 using FluentMigrator.Runner.Initialization;
 using FluentMigrator.Infrastructure.Extensions;
 using FluentMigrator.Exceptions;
+using FluentMigrator.Runner.Conventions;
 using FluentMigrator.Runner.Exceptions;
 using FluentMigrator.Runner.Processors;
 using FluentMigrator.Runner.Versioning;
@@ -288,6 +289,14 @@ namespace FluentMigrator.Runner
         /// Whether this run only logs SQL: preview mode, or the connectionless processor, which has no database to
         /// run it against.
         /// </summary>
+        /// <remarks>
+        /// The connectionless processor is selected when <see cref="RunnerOptions.NoConnection"/> is set (#2527) or no
+        /// connection string is configured, so in effect this covers <c>--preview</c>, <c>--no-connection</c> and a run
+        /// without a connection string. The exception is a custom <see cref="IMigrationProcessor"/> that doesn't derive
+        /// from <see cref="Processors.ProcessorBase"/>: it is never swapped for the connectionless processor, so with
+        /// <c>NoConnection</c> it still executes, and this is <c>false</c>. The type check is deliberate: it tests what
+        /// will happen, not what was asked for. #2532 proposes resolving the run mode once instead.
+        /// </remarks>
         private bool ExecutesNothing => _processorOptions.PreviewOnly || Processor is ConnectionlessProcessor;
 
         private bool AllowBreakingChanges =>
@@ -819,7 +828,13 @@ namespace FluentMigrator.Runner
 
             getExpressions(migration, context);
 
-            _migrationValidator.ApplyConventionsToAndValidateExpressions(migration, context.Expressions);
+            // Conventions fill in what validation checks, such as default index and key names, so
+            // they run first. A convention may return a new expression instead of changing the one
+            // it gets, so the runner validates and executes the expressions the conventions return.
+            var conventions = _serviceProvider.GetRequiredService<IConventionSet>();
+            context.Expressions = context.Expressions.Apply(conventions).ToList();
+
+            _migrationValidator.ValidateExpressions(migration, context.Expressions);
             ExecuteExpressions(context.Expressions);
         }
 
@@ -845,7 +860,13 @@ namespace FluentMigrator.Runner
                 {
                     if (expression is InsertDataExpression)
                     {
-                        insertTicks += _stopWatch.Time(() => expression.ExecuteWith(Processor)).Ticks;
+                        var elapsedTime = TimeSpan.Zero;
+                        using (new PerformanceLogger(time => elapsedTime = time))
+                        {
+                            expression.ExecuteWith(Processor);
+                        }
+
+                        insertTicks += elapsedTime.Ticks;
                         insertCount++;
                     }
                     else
@@ -878,7 +899,10 @@ namespace FluentMigrator.Runner
         private void AnnounceTime(string message, Action action)
         {
             _logger.LogSay(message);
-            _logger.LogElapsedTime(_stopWatch.Time(action));
+            using (new PerformanceLogger(_logger.LogElapsedTime))
+            {
+                action();
+            }
         }
 
         /// <inheritdoc />
@@ -987,8 +1011,10 @@ namespace FluentMigrator.Runner
         /// <exception cref="UndeterminableConnectionException">Thrown when the connection string is invalid or the database is unreachable</exception>
         private void ValidateConnection()
         {
-            // Skip connection validation in preview mode as no actual database connection is needed
-            if (_processorOptions.PreviewOnly)
+            // Skip connection validation when nothing is executed (preview mode, or the connectionless processor), as no
+            // actual database connection is needed. The connectionless processor would also write the probe's
+            // transaction statements into the script.
+            if (ExecutesNothing)
             {
                 return;
             }
@@ -999,8 +1025,17 @@ namespace FluentMigrator.Runner
                 return;
             }
 
+            // Beginning and rolling back a transaction only tests the connection. It isn't part of any migration, so
+            // turn off transaction logging while it runs: otherwise the output would start with a BEGIN/ROLLBACK pair.
+            var genericProcessor = Processor as GenericProcessorBase;
+
             try
             {
+                if (genericProcessor != null)
+                {
+                    genericProcessor.SuppressTransactionLogging = true;
+                }
+
                 // Attempt to begin and immediately rollback a transaction to test the connection
                 // This will force the processor to open the connection and validate it
                 Processor.BeginTransaction();
@@ -1010,6 +1045,13 @@ namespace FluentMigrator.Runner
             {
                 // Wrap the exception in UndeterminableConnectionException to provide consistent error handling
                 throw new UndeterminableConnectionException($"Failed to establish database connection. Please verify your connection string and ensure the database server is accessible. Error: {ex.Message}", ex);
+            }
+            finally
+            {
+                if (genericProcessor != null)
+                {
+                    genericProcessor.SuppressTransactionLogging = false;
+                }
             }
         }
 
@@ -1098,7 +1140,9 @@ namespace FluentMigrator.Runner
         {
             var metaData = VersionLoader.VersionTableMetaData;
 
-            if (metaData.OwnsSchema)
+            // Without a schema name there is nothing to create, and a live run skips the schema migration
+            // (VersionLoader.AlreadyCreatedVersionSchema), so the script mustn't have an empty transaction for it.
+            if (metaData.OwnsSchema && !string.IsNullOrEmpty(metaData.SchemaName))
             {
                 switch (GetSchemaInANewDatabase(metaData.SchemaName))
                 {

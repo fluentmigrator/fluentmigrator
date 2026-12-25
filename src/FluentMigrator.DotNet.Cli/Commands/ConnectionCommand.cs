@@ -31,8 +31,11 @@ namespace FluentMigrator.DotNet.Cli.Commands
         [Option("-m|--transaction-mode <MODE>", Description = "Overrides the transaction behavior of migrations, so that all migrations to be executed will run in one transaction.")]
         public TransactionMode TransactionMode { get; set; }
 
-        [Option("--no-connection", Description = "Indicates that migrations will be generated without consulting a target database. Should only be used when generating an output file.")]
+        [Option("--no-connection", Description = "Writes the script without consulting a target database: nothing is executed, and every migration counts as not yet applied, or every migration from the start version on.")]
         public bool NoConnection { get; }
+
+        [Option("--no-script-transactions", Description = "Leaves transaction statements out of preview and --no-connection scripts, as before 9.0. By default each migration in a script is wrapped in the database's begin and commit statements, where its DDL is transactional.")]
+        public bool NoScriptTransactions { get; }
 
         [Option("-p|--processor <PROCESSOR_NAME>", Description = "The kind of database you are migrating against. Available choices can be shown with \"list processors\".")]
         [Required]

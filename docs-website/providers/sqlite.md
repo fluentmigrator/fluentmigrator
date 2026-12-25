@@ -173,16 +173,21 @@ public class SQLiteAddDropColumns : Migration
 
 ### Working with SQLite Pragmas
 
+SQLite stores WAL mode in the database file. The other pragmas below last until the connection closes: a migration sets them for the rest of the run, and your application must set them on its own connections.
+
+In a transaction, SQLite refuses to change `synchronous` or to switch to or from WAL, and ignores `foreign_keys` without an error. After the transaction has written something, it also ignores a change of `journal_mode` without an error. So put these pragmas in a migration of their own with `TransactionBehavior.None`, and run with transaction per migration, the default. With transaction per session, the migration runs inside the session's transaction.
+
 ```csharp
+[Migration(1, TransactionBehavior.None)]
 public class SQLitePragmas : Migration
 {
     public override void Up()
     {
+        // Set journal mode for better concurrency (stored in the database file)
+        Execute.Sql("PRAGMA journal_mode = WAL");
+
         // Enable foreign key constraints
         Execute.Sql("PRAGMA foreign_keys = ON");
-
-        // Set journal mode for better concurrency
-        Execute.Sql("PRAGMA journal_mode = WAL");
 
         // Set synchronous mode for better performance
         Execute.Sql("PRAGMA synchronous = NORMAL");
@@ -195,8 +200,19 @@ public class SQLitePragmas : Migration
 
         // Set temp store to memory for better performance
         Execute.Sql("PRAGMA temp_store = MEMORY");
+    }
 
-        // Create tables after setting pragmas
+    public override void Down()
+    {
+        Execute.Sql("PRAGMA journal_mode = DELETE");
+    }
+}
+
+[Migration(2)]
+public class CreateOrders : Migration
+{
+    public override void Up()
+    {
         Create.Table("Orders")
             .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
             .WithColumn("CustomerId").AsInt32().NotNullable()
@@ -208,18 +224,17 @@ public class SQLitePragmas : Migration
             .WithColumn("OrderId").AsInt32().NotNullable()
             .WithColumn("ProductName").AsString(100).NotNullable()
             .WithColumn("Quantity").AsInt32().NotNullable()
-            .WithColumn("UnitPrice").AsDecimal(10, 2).NotNullable();
-
-        // Foreign key will be enforced because we enabled foreign_keys pragma
-        Create.ForeignKey("FK_OrderItems_Orders")
-            .FromTable("OrderItems").ForeignColumn("OrderId")
-            .ToTable("Orders").PrimaryColumn("Id")
-            .OnDelete(Rule.Cascade);
+            .WithColumn("UnitPrice").AsDecimal(10, 2).NotNullable()
+            // SQLite can't add a foreign key to an existing table, so Create.ForeignKey() fails:
+            // declare the key with the table. It is enforced when foreign_keys is on.
+            .WithForeignKey("FK_OrderItems_Orders")
+                .ForeignColumn("OrderId")
+                .ToTable("Orders").PrimaryColumn("Id")
+                .OnDelete(Rule.Cascade);
     }
 
     public override void Down()
     {
-        Delete.ForeignKey("FK_OrderItems_Orders").OnTable("OrderItems");
         Delete.Table("OrderItems");
         Delete.Table("Orders");
     }
@@ -236,11 +251,12 @@ public class SQLiteTroubleshooting : Migration
     public override void Up()
     {
         // Problem 1: Database locked errors
-        Execute.Sql("PRAGMA busy_timeout = 30000"); // 30 seconds timeout
-        Execute.Sql("PRAGMA journal_mode = WAL");   // Reduces locking issues
+        Execute.Sql("PRAGMA busy_timeout = 30000"); // 30 seconds timeout, for this run's connection
+        // WAL mode also reduces locking issues: see "Consider WAL Mode for Better Concurrency"
 
         // Problem 2: Foreign key constraint violations
-        Execute.Sql("PRAGMA foreign_keys = ON");    // Enable FK checking
+        // SQLite checks foreign keys only while foreign_keys is on, and it can't be
+        // turned on in a transaction: see "Working with SQLite Pragmas"
 
         Create.Table("TroubleshootingParent")
             .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
@@ -249,7 +265,12 @@ public class SQLiteTroubleshooting : Migration
         Create.Table("TroubleshootingChild")
             .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
             .WithColumn("ParentId").AsInt32().NotNullable()
-            .WithColumn("ChildName").AsString(100).NotNullable();
+            .WithColumn("ChildName").AsString(100).NotNullable()
+            // Declared with the table: SQLite can't add a foreign key afterwards
+            .WithForeignKey("FK_TroubleshootingChild_Parent")
+                .ForeignColumn("ParentId")
+                .ToTable("TroubleshootingParent").PrimaryColumn("Id")
+                .OnDelete(Rule.Cascade);
 
         // Insert parent record first to avoid FK violations
         Insert.IntoTable("TroubleshootingParent")
@@ -259,12 +280,6 @@ public class SQLiteTroubleshooting : Migration
         // SQLite is flexible but can cause issues - use proper types
         Insert.IntoTable("TroubleshootingChild")
             .Row(new { ParentId = 1, ChildName = "Child 1" }); // Correct: integer
-
-        // Create FK after data exists
-        Create.ForeignKey("FK_TroubleshootingChild_Parent")
-            .FromTable("TroubleshootingChild").ForeignColumn("ParentId")
-            .ToTable("TroubleshootingParent").PrimaryColumn("Id")
-            .OnDelete(Rule.Cascade);
 
         // Problem 4: Performance issues with large datasets
         // Solution: Proper indexing and query optimization
@@ -296,7 +311,6 @@ public class SQLiteTroubleshooting : Migration
 
     public override void Down()
     {
-        Delete.ForeignKey("FK_TroubleshootingChild_Parent").OnTable("TroubleshootingChild");
         Delete.Table("TroubleshootingChild");
         Delete.Table("TroubleshootingParent");
     }
@@ -317,20 +331,22 @@ Create.Table("OptimalUsers")
 ```
 
 ### Consider WAL Mode for Better Concurrency
+SQLite can't switch to or from WAL in a transaction, so the migration needs `TransactionBehavior.None` and a run with transaction per migration, the default:
+
 ```csharp
-[Migration(1)]
+[Migration(1, TransactionBehavior.None)]
 public class EnableWalMode : Migration
 {
     public override void Up()
     {
         Execute.Sql("PRAGMA journal_mode = WAL;");
-        Execute.Sql("PRAGMA synchronous = NORMAL;");
     }
 
     public override void Down()
     {
         Execute.Sql("PRAGMA journal_mode = DELETE;");
-        Execute.Sql("PRAGMA synchronous = FULL;");
     }
 }
 ```
+
+`synchronous = NORMAL` is often used with WAL. It isn't stored in the database file, so set it in your application each time it opens a connection.

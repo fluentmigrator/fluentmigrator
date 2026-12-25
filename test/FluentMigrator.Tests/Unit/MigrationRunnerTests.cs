@@ -27,7 +27,9 @@ using System.Text.RegularExpressions;
 using FluentMigrator.Exceptions;
 using FluentMigrator.Expressions;
 using FluentMigrator.Infrastructure;
+using FluentMigrator.Model;
 using FluentMigrator.Runner;
+using FluentMigrator.Runner.Conventions;
 using FluentMigrator.Runner.Exceptions;
 using FluentMigrator.Runner.Generators;
 using FluentMigrator.Runner.Generators.Generic;
@@ -194,6 +196,145 @@ namespace FluentMigrator.Tests.Unit
         }
 
         [Test]
+        public void UpExecutesTheIndexReturnedByTheConvention()
+        {
+            var convention = new Mock<IIndexConvention>();
+            convention.Setup(c => c.Apply(It.IsAny<IIndexExpression>()))
+                .Returns((IIndexExpression expression) =>
+                {
+                    if (expression is not CreateIndexExpression || expression.Index.TableName != "items")
+                    {
+                        return expression;
+                    }
+
+                    var index = (IndexDefinition)expression.Index.Clone();
+                    index.Name = "ix_from_convention";
+                    return new CreateIndexExpression { Index = index };
+                });
+
+            var conventions = new ConventionSet { IndexConventions = { convention.Object } };
+            var runner = CreateRunner(services => services.AddSingleton<IConventionSet>(conventions));
+            var names = new List<string>();
+            _processorMock.Setup(p => p.Process(It.Is<CreateIndexExpression>(e => e.Index.TableName == "items")))
+                .Callback((CreateIndexExpression e) => names.Add(e.Index.Name));
+
+            runner.Up(new IndexCopyMigration());
+
+            Assert.That(names, Is.EqualTo(new[] { "ix_from_convention" }));
+        }
+
+        [Test]
+        public void DownExecutesTheIndexReturnedByTheConvention()
+        {
+            var convention = new Mock<IIndexConvention>();
+            convention.Setup(c => c.Apply(It.IsAny<IIndexExpression>()))
+                .Returns((IIndexExpression expression) =>
+                {
+                    if (expression is not DeleteIndexExpression || expression.Index.TableName != "items")
+                    {
+                        return expression;
+                    }
+
+                    var index = (IndexDefinition)expression.Index.Clone();
+                    index.Name = "ix_from_convention";
+                    return new DeleteIndexExpression { Index = index };
+                });
+
+            var conventions = new ConventionSet { IndexConventions = { convention.Object } };
+            var runner = CreateRunner(services => services.AddSingleton<IConventionSet>(conventions));
+            var names = new List<string>();
+            _processorMock.Setup(p => p.Process(It.Is<DeleteIndexExpression>(e => e.Index.TableName == "items")))
+                .Callback((DeleteIndexExpression e) => names.Add(e.Index.Name));
+
+            runner.Down(new IndexCopyMigration());
+
+            Assert.That(names, Is.EqualTo(new[] { "ix_from_convention" }));
+        }
+
+        [Test]
+        public void UpAppliesChainedReplacementConventionsOnce()
+        {
+            var firstApplyCount = 0;
+            var secondApplyCount = 0;
+
+            var firstConvention = new Mock<IIndexConvention>();
+            firstConvention.Setup(c => c.Apply(It.IsAny<IIndexExpression>()))
+                .Returns((IIndexExpression expression) =>
+                {
+                    if (expression is not CreateIndexExpression || expression.Index.TableName != "items")
+                    {
+                        return expression;
+                    }
+
+                    firstApplyCount++;
+                    var index = (IndexDefinition)expression.Index.Clone();
+                    index.SchemaName = "custom_schema";
+                    return new CreateIndexExpression { Index = index };
+                });
+
+            var secondConvention = new Mock<IIndexConvention>();
+            secondConvention.Setup(c => c.Apply(It.IsAny<IIndexExpression>()))
+                .Returns((IIndexExpression expression) =>
+                {
+                    if (expression is not CreateIndexExpression || expression.Index.TableName != "items")
+                    {
+                        return expression;
+                    }
+
+                    secondApplyCount++;
+                    var index = (IndexDefinition)expression.Index.Clone();
+                    index.Name = "ix_from_convention";
+                    return new CreateIndexExpression { Index = index };
+                });
+
+            var conventions = new ConventionSet
+            {
+                IndexConventions = { firstConvention.Object, secondConvention.Object },
+            };
+            var runner = CreateRunner(services => services.AddSingleton<IConventionSet>(conventions));
+            var processed = new List<(string Schema, string Name)>();
+            _processorMock.Setup(p => p.Process(It.Is<CreateIndexExpression>(e => e.Index.TableName == "items")))
+                .Callback((CreateIndexExpression e) => processed.Add((e.Index.SchemaName, e.Index.Name)));
+
+            runner.Up(new IndexCopyMigration());
+
+            Assert.That(processed, Is.EqualTo(new[] { ("custom_schema", "ix_from_convention") }));
+            Assert.That(firstApplyCount, Is.EqualTo(1));
+            Assert.That(secondApplyCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void UpValidatesReplacementExpressionReturnedByConvention()
+        {
+            var convention = new Mock<IIndexConvention>();
+            convention.Setup(c => c.Apply(It.IsAny<IIndexExpression>()))
+                .Returns((IIndexExpression expression) =>
+                {
+                    if (expression is not CreateIndexExpression || expression.Index.TableName != "items")
+                    {
+                        return expression;
+                    }
+
+                    // Replacement omits required index name so validation must reject it.
+                    return new CreateIndexExpression
+                    {
+                        Index = new IndexDefinition { TableName = "items" },
+                    };
+                });
+
+            var conventions = new ConventionSet { IndexConventions = { convention.Object } };
+            var runner = CreateRunner(services => services.AddSingleton<IConventionSet>(conventions));
+
+            Assert.Throws<InvalidMigrationException>(() => runner.Up(new IndexCopyMigration()));
+            _processorMock.Verify(p => p.Process(It.Is<CreateIndexExpression>(e => e.Index.TableName == "items")), Times.Never());
+        }
+
+        private sealed class IndexCopyMigration : AutoReversingMigration
+        {
+            public override void Up() => Create.Index("ix_original").OnTable("items").OnColumn("qty").Ascending();
+        }
+
+        [Test]
         public void CanAnnounceUp()
         {
             var runner = CreateRunner();
@@ -249,6 +390,187 @@ namespace FluentMigrator.Tests.Unit
             runner.Down(new TestMigration());
 
             _logMessages.ShouldContain(l => l.Equals($"=> {ts.TotalSeconds}s"));
+        }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void ReportsTotalMigrationDuration(bool down, bool insert)
+        {
+            var originalTimeNow = StopWatch.TimeNow;
+            var now = new DateTime(2026, 1, 1);
+            var executions = 0;
+            StopWatch.TimeNow = () => now;
+            try
+            {
+                Action advance = () => now = now.AddSeconds(++executions == 1 ? 2 : 3);
+                _processorMock.Setup(p => p.Execute(It.IsAny<string>())).Callback(advance);
+                _processorMock.Setup(p => p.Process(It.IsAny<InsertDataExpression>())).Callback(advance);
+                var runner = CreateRunner(services => services.AddSingleton<IStopWatch>(new StopWatch()));
+                _logMessages.Clear();
+                var migration = new TimingMigration(insert);
+
+                if (down)
+                {
+                    runner.Down(migration);
+                }
+                else
+                {
+                    runner.Up(migration);
+                }
+
+                TestContext.Out.WriteLine(string.Join(Environment.NewLine, _logMessages));
+                executions.ShouldBe(2);
+                _logMessages.Where(l => l.StartsWith("=> ", StringComparison.Ordinal)).ShouldBe(
+                    insert ? new[] { "=> 5s" } : new[] { "=> 2s", "=> 3s", "=> 5s" });
+                if (insert)
+                {
+                    _logMessages.ShouldContain("[+] -> 2 Insert operations completed in 00:00:05 taking an average of 00:00:02.5000000");
+                }
+            }
+            finally
+            {
+                StopWatch.TimeNow = originalTimeNow;
+            }
+        }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void ReportsDurationAfterExpressionFailure(bool down, bool insert)
+        {
+            var originalTimeNow = StopWatch.TimeNow;
+            var now = new DateTime(2026, 1, 1);
+            var executions = 0;
+            var failure = new InvalidOperationException("expression failed");
+            StopWatch.TimeNow = () => now;
+            try
+            {
+                Action execute = () =>
+                {
+                    now = now.AddSeconds(3);
+                    if (++executions == 1)
+                    {
+                        throw failure;
+                    }
+                };
+                _processorMock.Setup(p => p.Execute(It.IsAny<string>())).Callback(execute);
+                _processorMock.Setup(p => p.Process(It.IsAny<InsertDataExpression>())).Callback(execute);
+                var runner = CreateRunner(services => services.AddSingleton<IStopWatch>(new StopWatch()));
+                Action migrate = () =>
+                {
+                    if (down)
+                    {
+                        runner.Down(new TimingMigration(insert));
+                    }
+                    else
+                    {
+                        runner.Up(new TimingMigration(insert));
+                    }
+                };
+                _logMessages.Clear();
+
+                Should.Throw<InvalidOperationException>(migrate).ShouldBeSameAs(failure);
+                _logMessages.ShouldNotContain(l => l.Contains(" migrated") || l.Contains(" reverted"));
+                _logMessages.ShouldNotContain(l => l.Contains("Insert operations completed"));
+
+                var messages = _logMessages.ToList();
+                TestContext.Out.WriteLine(string.Join(Environment.NewLine, messages));
+                var errorIndex = messages.FindIndex(l => l.Contains(failure.Message));
+                errorIndex.ShouldBeGreaterThanOrEqualTo(0);
+                messages.Where(l => l.StartsWith("=> ", StringComparison.Ordinal)).ShouldBe(
+                    insert ? Array.Empty<string>() : new[] { "=> 3s" });
+                if (!insert)
+                {
+                    messages.IndexOf("=> 3s").ShouldBeLessThan(errorIndex);
+                }
+
+                _logMessages.Clear();
+
+                migrate();
+
+                _logMessages.Last().ShouldBe("=> 6s");
+                if (insert)
+                {
+                    _logMessages.ShouldContain("[+] -> 2 Insert operations completed in 00:00:06 taking an average of 00:00:03");
+                }
+            }
+            finally
+            {
+                StopWatch.TimeNow = originalTimeNow;
+            }
+        }
+
+        [Test]
+        public void ReportsDurationForColumnWithExistingRows()
+        {
+            var originalTimeNow = StopWatch.TimeNow;
+            var now = new DateTime(2026, 1, 1);
+            StopWatch.TimeNow = () => now;
+            try
+            {
+                _processorMock.Setup(p => p.Process(It.IsAny<UpdateDataExpression>()))
+                    .Callback(() => now = now.AddSeconds(1150));
+                _processorMock.Setup(p => p.Process(It.IsAny<AlterColumnExpression>()))
+                    .Callback(() => now = now.AddSeconds(230));
+                var runner = CreateRunner(services => services.AddSingleton<IStopWatch>(new StopWatch()));
+                _logMessages.Clear();
+
+                runner.Up(new ExistingRowsMigration());
+
+                TestContext.Out.WriteLine(string.Join(Environment.NewLine, _logMessages));
+                _processorMock.Verify(p => p.Process(It.IsAny<UpdateDataExpression>()), Times.Once());
+                _processorMock.Verify(p => p.Process(It.IsAny<AlterColumnExpression>()), Times.Once());
+                _logMessages.Last().ShouldBe("=> 1380s");
+                _logMessages.ShouldContain("=> 1150s");
+                _logMessages.ShouldContain("=> 230s");
+            }
+            finally
+            {
+                StopWatch.TimeNow = originalTimeNow;
+            }
+        }
+
+        private class ExistingRowsMigration : ForwardOnlyMigration
+        {
+            public override void Up()
+            {
+                Alter.Table("PASSPORT")
+                    .AddColumn("APPLIED_COUNT")
+                    .AsInt32()
+                    .SetExistingRowsTo(0)
+                    .WithDefaultValue(0)
+                    .NotNullable();
+            }
+        }
+
+        private class TimingMigration : Migration
+        {
+            private readonly bool _insert;
+
+            public TimingMigration(bool insert)
+            {
+                _insert = insert;
+            }
+
+            public override void Up()
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    if (_insert)
+                    {
+                        Insert.IntoTable("Timed").Row(new { Value = i });
+                    }
+                    else
+                    {
+                        Execute.Sql("SELECT 1");
+                    }
+                }
+            }
+
+            public override void Down() => Up();
         }
 
         [Test]

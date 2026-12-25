@@ -32,11 +32,11 @@ FluentMigrator.Mcp                <- thin: hosts an MCP server exposing Discover
 FluentMigrator.GitHubAction       <- thin: maps workflow with: inputs to a structured invocation; previews rather than applies
 FluentMigrator.EFCoreMigrationGenerator <- thin: contributes a command that writes migrations from an EF Core model snapshot
 
-FluentMigrator.Net.Sdk            <- MSBuild project SDK: a migrations project's source-controlled database model
-FluentMigrator.Net.Sdk.Host       <- MSBuild project SDK: the composition root; selects hosting contexts and runners
+FluentMigrator.NET.Sdk            <- MSBuild project SDK: a migrations project's source-controlled database model
+FluentMigrator.NET.Sdk.Host       <- MSBuild project SDK: the composition root; selects hosting contexts and runners
 ```
 
-## Build-time composition: `FluentMigrator.Net.Sdk.Host`
+## Build-time composition: `FluentMigrator.NET.Sdk.Host`
 
 Everything above is about *runtime* dispatch — one command set, eight front
 doors. There is a symmetric question at build time that the eight consumers
@@ -45,14 +45,14 @@ which ones apply to which database, in what order, against which runner, and
 where are their artifacts? Aspire's AppHost, the MSBuild task, and `dotnet fm`
 all need that answer, and none of them can derive it from a connection string.
 
-`FluentMigrator.Net.Sdk.Host` answers it once, at build time, and serializes the
+`FluentMigrator.NET.Sdk.Host` answers it once, at build time, and serializes the
 result to `$(MSBuildProjectName).host.json`. It is the build-time counterpart of
 `MigrationHost`, not a competitor to it: the SDK decides *what is to be hosted*,
 `MigrationHost` decides *what is invoked*. Design rationale for the underlying
 source model is in [`SourceControlledDatabaseModel.md`](SourceControlledDatabaseModel.md).
 
 ```xml
-<Project Sdk="FluentMigrator.Net.Sdk.Host">
+<Project Sdk="FluentMigrator.NET.Sdk.Host">
   <PropertyGroup>
     <HostContexts>dotnet-cli;aspire</HostContexts>
   </PropertyGroup>

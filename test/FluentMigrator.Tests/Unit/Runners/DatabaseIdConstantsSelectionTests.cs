@@ -119,6 +119,61 @@ namespace FluentMigrator.Tests.Unit.Runners
                 $"Generator {accessor.Generator.GetType().Name} was selected for ID \"{generatorId}\" but neither its GeneratorId (\"{accessor.Generator.GeneratorId}\") nor its aliases match.");
         }
 
+        /// <summary>
+        /// The command-line runners select only a processor, so its ID alone must also lead to a generator (#2576).
+        /// </summary>
+        [Test]
+        public void EveryProcessorIdAndAliasSelectsAGenerator()
+        {
+            var processorIds = GetServiceProvider(processorId: null, generatorId: null)
+                .GetServices<IMigrationProcessor>()
+                .SelectMany(p => new[] { p.DatabaseType }.Concat(p.DatabaseTypeAliases))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            Assert.That(processorIds, Does.Contain("Oracle12cManaged").And.Contain("DotConnectOracle").And.Contain("IBM DB2"));
+
+            Assert.Multiple(() =>
+            {
+                foreach (var processorId in processorIds)
+                {
+                    var serviceProvider = GetServiceProvider(processorId, generatorId: null);
+                    Assert.That(
+                        () => serviceProvider.GetRequiredService<IGeneratorAccessor>().Generator,
+                        Is.Not.Null,
+                        processorId);
+                }
+            });
+        }
+
+        [TestCase("Oracle12cManaged", GeneratorIdConstants.Oracle12c)]
+        [TestCase("DotConnectOracle12c", GeneratorIdConstants.Oracle12c)]
+        [TestCase("DotConnectOracle", GeneratorIdConstants.Oracle)]
+        [TestCase("Oracle 12c Managed", GeneratorIdConstants.Oracle12c)]
+        [TestCase("IBM DB2", GeneratorIdConstants.DB2)]
+        [TestCase("IBM DB2 iSeries", GeneratorIdConstants.Db2ISeries)]
+        [TestCase("MySQL 5", GeneratorIdConstants.MySql5)]
+        [TestCase("PostgreSQL92", GeneratorIdConstants.Postgres92)]
+        public void ProcessorIdThatNoGeneratorHasSelectsTheGeneratorOfTheProcessor(string processorId, string expectedGeneratorId)
+        {
+            var accessor = GetServiceProvider(processorId, generatorId: null).GetRequiredService<IGeneratorAccessor>();
+
+            Assert.That(accessor.Generator.GeneratorId, Is.EqualTo(expectedGeneratorId));
+        }
+
+        [TestCase(null, "Unknown")]
+        [TestCase("Oracle12cManaged", "Unknown")]
+        // An explicit generator ID must name a generator, not a processor.
+        [TestCase("Oracle12cManaged", "Oracle12cManaged")]
+        [TestCase("Unknown", null)]
+        public void UnknownGeneratorIdIsRejected(string processorId, string generatorId)
+        {
+            var serviceProvider = GetServiceProvider(processorId, generatorId);
+
+            Assert.That(
+                () => serviceProvider.GetRequiredService<IGeneratorAccessor>(),
+                Throws.InvalidOperationException.With.Message.Contains($"with the ID {generatorId ?? processorId} couldn't be found"));
+        }
+
         private static IServiceProvider GetServiceProvider(string processorId, string generatorId)
         {
             // Keep the provider list in sync with DatabaseIdentifierTests.GetServiceProvider.

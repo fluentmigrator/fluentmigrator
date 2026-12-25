@@ -23,6 +23,7 @@ using System.Linq;
 using System.Text;
 
 using FluentMigrator.Expressions;
+using FluentMigrator.Model;
 using FluentMigrator.Runner.Generators.Generic;
 
 using JetBrains.Annotations;
@@ -34,7 +35,7 @@ namespace FluentMigrator.Runner.Generators.Hana
     /// <summary>
     /// The SAP Hana SQL generator for FluentMigrator.
     /// </summary>
-    public class HanaGenerator : GenericGenerator
+    public class HanaGenerator : GenericGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public HanaGenerator()
@@ -132,7 +133,7 @@ namespace FluentMigrator.Runner.Generators.Hana
         {
             var tableName = Quoter.QuoteTableName(expression.TableName);
             var createTable = expression.IfNotExists ? "CREATE COLUMN TABLE IF NOT EXISTS {0} ({1})" : "CREATE COLUMN TABLE {0} ({1})";
-            return FormatStatement(createTable, tableName, Column.Generate(expression.Columns, tableName));
+            return FormatStatement(createTable, tableName, GenerateTableDefinitions(expression, tableName));
         }
 
         /// <inheritdoc />
@@ -185,6 +186,33 @@ namespace FluentMigrator.Runner.Generators.Hana
         }
 
         /// <inheritdoc />
+        /// <remarks>
+        /// Replacing the condition writes the drop and the add as separate commands (see <see cref="JoinStatements"/>).
+        /// Running them in one anonymous block would need DDL in dynamic SQL (<c>EXECUTE IMMEDIATE</c>), which SAP HANA
+        /// reports as a "not recommended feature" and can be configured to reject.
+        /// </remarks>
+        public override string Generate(AlterCheckConstraintExpression expression)
+        {
+            if (expression.Action != CheckConstraintAction.ChangeCondition)
+            {
+                return base.Generate(expression);
+            }
+
+            return JoinStatements(GenerateCheckConstraintReplacement(expression));
+        }
+
+        /// <summary>
+        /// The drop and the add that replace a CHECK constraint's condition, one statement each, for
+        /// <c>HanaProcessor</c> to run as separate commands.
+        /// </summary>
+        /// <param name="expression">The expression that changes the condition</param>
+        /// <returns>The drop, then the add</returns>
+        internal IReadOnlyList<string> GenerateCheckConstraintReplacementCommands(AlterCheckConstraintExpression expression)
+        {
+            return GenerateCheckConstraintReplacement(expression);
+        }
+
+        /// <inheritdoc />
         public override string Generate(AlterDefaultConstraintExpression expression)
         {
             return CompatibilityMode.HandleCompatibility("Default constraints are not supported");
@@ -196,11 +224,19 @@ namespace FluentMigrator.Runner.Generators.Hana
             return CompatibilityMode.HandleCompatibility("Default constraints are not supported");
         }
 
+        /// <inheritdoc />
+        /// <remarks>
+        /// HANA commits after each DDL statement unless the session sets <c>AUTOCOMMIT DDL OFF</c>, which FluentMigrator
+        /// doesn't do.
+        /// </remarks>
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
+
         /// <summary>
         /// Puts a line that holds only <c>;</c> between statements, where <c>HanaProcessor</c> splits them into separate
         /// commands, since HANA runs one statement per command. They can't share an anonymous block
         /// (<c>DO BEGIN … END</c>) either: HANA allows no DDL in one other than <c>CREATE TABLE</c> and <c>DROP TABLE</c>,
-        /// so it rejects <c>COMMENT ON</c> and <c>ALTER TABLE</c> there. HANA commits each DDL statement anyway.
+        /// so it rejects <c>COMMENT ON</c> and <c>ALTER TABLE</c> there, and running them through <c>EXECUTE IMMEDIATE</c>
+        /// is DDL in dynamic SQL, which HANA reports as not recommended. HANA commits each DDL statement anyway.
         /// </summary>
         private static string JoinStatements(IEnumerable<string> statements)
         {

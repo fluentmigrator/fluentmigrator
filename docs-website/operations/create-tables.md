@@ -5,258 +5,108 @@ Creating tables is one of the most common operations in FluentMigrator. This gui
 ## Basic Table Creation
 
 ### Simple Table
-```csharp
-[Migration(1)]
-public class CreateSimpleTable : Migration
-{
-    public override void Up()
-    {
-        Create.Table("Users")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("Name").AsString(100).NotNullable()
-            .WithColumn("Email").AsString(255).NotNullable();
-    }
 
-    public override void Down()
-    {
-        Delete.Table("Users");
-    }
-}
-```
+<<< @/examples/create-tables/SimpleTable.cs#SimpleTable
 
 ## Table Deletion
 
-```csharp
-[Migration(1)]
-public class DropTables : Migration
-{
-    public override void Up()
-    {
-        Delete.Table("Users");
-
-        Delete.Table("Orders").IfExists(); // Safely delete if it exists
-    }
-
-    public override void Down()
-    {
-        // Recreate tables if needed
-    }
-}
-```
+<<< @/examples/create-tables/DropTables.cs#DropTables
 
 ## Column Types
 
-FluentMigrator supports all common column types:
+FluentMigrator supports all common column types. The type that a column gets depends on the database, so some examples show the types for SQL Server 2008 and later, and PostgreSQL.
 
 ### Numeric Types
-```csharp
-Create.Table("Products")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Price").AsDecimal(10, 2).NotNullable()
-    .WithColumn("Weight").AsDouble().Nullable()
-    .WithColumn("Quantity").AsInt16().NotNullable()
-    .WithColumn("LongId").AsInt64().Nullable()
-    .WithColumn("Rating").AsFloat().Nullable()
-    .WithColumn("IsActive").AsBoolean().NotNullable();
-```
+
+<<< @/examples/create-tables/NumericTypes.cs#NumericTypes
 
 ### String Types
-```csharp
-Create.Table("Articles")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Title").AsString(255).NotNullable()          // VARCHAR(255)
-    .WithColumn("Slug").AsAnsiString(255).NotNullable()      // VARCHAR(255) - ANSI
-    .WithColumn("Content").AsString().Nullable()              // VARCHAR(MAX) or TEXT
-    .WithColumn("Summary").AsString(500).Nullable()          // VARCHAR(500)
-    .WithColumn("Tags").AsString(int.MaxValue).Nullable();   // TEXT/CLOB
-```
+
+<<< @/examples/create-tables/StringTypes.cs#StringTypes
+
+Give each string column a length, or `int.MaxValue` for long text. `AsString()` without a length doesn't mean "unlimited": on SQL Server, it is `NVARCHAR(255)`.
 
 ### Date and Time Types
-```csharp
-Create.Table("Events")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("CreatedAt").AsDateTime().NotNullable()
-    .WithColumn("UpdatedAt").AsDateTime().Nullable()
-    .WithColumn("EventDate").AsDate().NotNullable()
-    .WithColumn("EventTime").AsTime().NotNullable()
-    .WithColumn("Timestamp").AsDateTime2().NotNullable()
-    .WithColumn("UtcOffset").AsDateTimeOffset().Nullable();
-```
+
+<<< @/examples/create-tables/DateTypes.cs#DateTypes
 
 ### Binary Types
-```csharp
-Create.Table("Files")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Data").AsBinary().Nullable()                // VARBINARY(MAX)
-    .WithColumn("Thumbnail").AsBinary(1000).Nullable()       // VARBINARY(1000)
-    .WithColumn("Hash").AsFixedLengthString(32).NotNullable(); // CHAR(32)
-```
+
+<<< @/examples/create-tables/BinaryTypes.cs#BinaryTypes
+
+`AsBinary()` without a length is `VARBINARY(8000)` on SQL Server.
 
 ### Special Types
-```csharp
-Create.Table("Metadata")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("UniqueId").AsGuid().NotNullable()
-    .WithColumn("XmlData").AsXml().Nullable()                // XML (SQL Server)
-    .WithColumn("JsonData").AsString().Nullable()            // Store JSON as string
-    .WithColumn("Currency").AsCurrency().NotNullable();      // MONEY
-```
+
+<<< @/examples/create-tables/SpecialTypes.cs#SpecialTypes
 
 ## Column Constraints
 
 ### Nullable and Not Nullable
-```csharp
-Create.Table("Users")
-    .WithColumn("Id").AsInt32().NotNullable()
-    .WithColumn("Name").AsString(100).NotNullable()
-    .WithColumn("MiddleName").AsString(50).Nullable()    // Explicitly nullable
-    .WithColumn("Email").AsString(255);                  // Nullable by default
-```
+
+<<< @/examples/create-tables/Nullability.cs#Nullability
+
+If you call neither `Nullable()` nor `NotNullable()`, the column is `NOT NULL` on most databases. Always say which one you want.
 
 ### Primary Keys
-```csharp
-// Single column primary key with identity
-Create.Table("Users")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity();
 
-// Single column primary key without identity
-Create.Table("Countries")
-    .WithColumn("Code").AsString(2).NotNullable().PrimaryKey()
-    .WithColumn("Name").AsString(100).NotNullable();
-
-// Composite primary key (defined separately)
-Create.Table("OrderItems")
-    .WithColumn("OrderId").AsInt32().NotNullable()
-    .WithColumn("ProductId").AsInt32().NotNullable()
-    .WithColumn("Quantity").AsInt32().NotNullable();
-
-Create.PrimaryKey("PK_OrderItems")
-    .OnTable("OrderItems")
-    .Columns("OrderId", "ProductId");
-```
+<<< @/examples/create-tables/PrimaryKeys.cs#PrimaryKeys
 
 ### Unique Constraints
-```csharp
-Create.Table("Users")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Username").AsString(50).NotNullable().Unique()
-    .WithColumn("Email").AsString(255).NotNullable().Unique("UQ_Users_Email");
-```
+
+On a column, `Unique()` creates a unique index. For a unique constraint, see [Separate Constraint Definitions](#separate-constraint-definitions).
+
+<<< @/examples/create-tables/UniqueColumns.cs#UniqueColumns
 
 ### Default Values
-```csharp
-Create.Table("Users")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Name").AsString(100).NotNullable()
-    .WithColumn("IsActive").AsBoolean().NotNullable().WithDefaultValue(true)
-    .WithColumn("CreatedAt").AsDateTime().NotNullable().WithDefault(SystemMethods.CurrentDateTime)
-    .WithColumn("Status").AsString(20).NotNullable().WithDefaultValue("Pending")
-    .WithColumn("Priority").AsInt32().NotNullable().WithDefaultValue(1);
-```
+
+<<< @/examples/create-tables/DefaultValues.cs#DefaultValues
 
 ### System Methods for Defaults
-```csharp
-Create.Table("AuditLog")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Timestamp").AsDateTime().NotNullable().WithDefault(SystemMethods.CurrentDateTime)
-    .WithColumn("UserId").AsGuid().NotNullable().WithDefault(SystemMethods.NewGuid)
-    .WithColumn("Action").AsString(100).NotNullable();
-```
+
+<<< @/examples/create-tables/SystemMethodDefaults.cs#SystemMethodDefaults
 
 ## Identity Columns
 
 ### Auto-increment Identity
-```csharp
-// Standard identity (starts at 1, increments by 1)
-Create.Table("Users")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity();
 
-// Custom identity seed and increment
-Create.Table("Orders")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity(1000, 1);
-```
+<<< @/examples/create-tables/IdentityColumns.cs#IdentityColumns
+
+The seed and the increment are in the package `FluentMigrator.Extensions.SqlServer`. PostgreSQL ignores them, and starts at 1.
 
 ## Foreign Keys
 
 ### Basic Foreign Key
-```csharp
-Create.Table("Orders")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("UserId").AsInt32().NotNullable()
-        .ForeignKey("FK_Orders_Users", "Users", "Id")
-    .WithColumn("Total").AsDecimal(10, 2).NotNullable();
-```
+
+<<< @/examples/create-tables/ForeignKeyColumn.cs#ForeignKeyColumn
 
 For comprehensive foreign key management, including cascading actions, self-referencing relationships, and complex constraint scenarios, see [Foreign Keys](/basics/foreign-keys.md).
 
 ## Table-Level Constraints
 
 ### Separate Constraint Definitions
-```csharp
-Create.Table("Users")
-    .WithColumn("Id").AsInt32().NotNullable()
-    .WithColumn("Username").AsString(50).NotNullable()
-    .WithColumn("Email").AsString(255).NotNullable();
 
-// Add primary key
-Create.PrimaryKey("PK_Users").OnTable("Users").Column("Id");
-
-// Add unique constraints
-Create.UniqueConstraint("UQ_Users_Username").OnTable("Users").Column("Username");
-Create.UniqueConstraint("UQ_Users_Email").OnTable("Users").Column("Email");
-
-// Add foreign key
-Alter.Table("Users")
-    .AddColumn("DepartmentId").AsInt32().Nullable()
-    .ForeignKey("FK_Users_Departments", "Departments", "Id");
-```
+<<< @/examples/create-tables/SeparateConstraints.cs#SeparateConstraints
 
 ## Indexes
 
 ### Basic Indexes
-```csharp
-Create.Table("Users")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Username").AsString(50).NotNullable()
-    .WithColumn("Email").AsString(255).NotNullable();
 
-// Basic index example
-Create.Index("IX_Users_Email").OnTable("Users").OnColumn("Email");
-```
+<<< @/examples/create-tables/BasicIndex.cs#BasicIndex
 
 For comprehensive index management, including composite indexes, unique indexes, performance optimization, and database-specific features, see [Indexes](/basics/indexes.md).
 
 ## Schema Support
 
 ### Tables in Different Schemas
-```csharp
-Create.Schema("hr");
 
-Create.Table("Employees").InSchema("hr")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Name").AsString(100).NotNullable()
-    .WithColumn("DepartmentId").AsInt32().NotNullable()
-        .ForeignKey("FK_Employees_Departments", "hr", "Departments", "Id");
-```
+<<< @/examples/create-tables/SchemaTables.cs#SchemaTables
 
 ## Conditional Table Creation
 
 ### Create Table If Not Exists
-```csharp
-[Migration(1)]
-public class CreateProjectsTable : ForwardOnlyMigration
-{
-    public override void Up()
-    {
-        Create.Table("Projects")
-            .IfNotExists()
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("Name").AsString(100).NotNullable()
-            .WithColumn("Position").AsInt32().NotNullable()
-            .WithColumn("Done").AsBoolean().NotNullable();
-    }
-}
-```
+
+<<< @/examples/create-tables/IfNotExists.cs#IfNotExists
 
 `IfNotExists()` avoids errors when the table might already exist, removing the need for a manual `Schema.Table(...).Exists()` check before creating the table. It works in connectionless and `--preview` scripts too, because the check runs in the database when the script does.
 
@@ -283,54 +133,14 @@ The exceptions:
 Conditional table creation cannot be automatically reversed safely. If the table already existed, dropping it during rollback would delete an object the migration did not create. Use a `ForwardOnlyMigration`, or avoid `IfNotExists()` when the migration must support automatic reversal.
 
 ### Database-Specific Tables
-```csharp
-[Migration(1)]
-public class CreateConditionalTables : Migration
-{
-    public override void Up()
-    {
-        // Common table for all databases
-        Create.Table("Users")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("Name").AsString(100).NotNullable();
 
-        // SQL Server specific table
-        IfDatabase(ProcessorIdConstants.SqlServer)
-            .Create.Table("SqlServerSpecific")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("XmlData").AsXml().Nullable();
-
-        // PostgreSQL specific table
-        IfDatabase(ProcessorIdConstants.Postgres)
-            .Create.Table("PostgresSpecific")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("JsonData").AsString().Nullable();
-    }
-
-    public override void Down()
-    {
-        Delete.Table("Users");
-
-        IfDatabase(ProcessorIdConstants.SqlServer)
-            .Delete.Table("SqlServerSpecific");
-
-        IfDatabase(ProcessorIdConstants.Postgres)
-            .Delete.Table("PostgresSpecific");
-    }
-}
-```
+<<< @/examples/create-tables/DatabaseSpecific.cs#DatabaseSpecific
 
 ## Table Documentation
 
 Use `WithDescription` to add documentation metadata to tables. This helps document the purpose, usage, and business context of your database tables.
 
-```csharp
-Create.Table("Users")
-    .WithDescription("System users with authentication and profile information")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Username").AsString(50).NotNullable().Unique()
-    .WithColumn("Email").AsString(255).NotNullable();
-```
+<<< @/examples/create-tables/TableDescription.cs#TableDescription
 
 ### Database Provider Support
 
@@ -363,7 +173,7 @@ FROM fn_listextendedproperty('MS_Description', 'SCHEMA', 'dbo', 'TABLE', 'Users'
 SELECT description
 FROM pg_description
 JOIN pg_class ON pg_description.objoid = pg_class.oid
-WHERE relname = 'Users';
+WHERE relname = 'Users' AND objsubid = 0;
 
 -- MySQL
 SELECT table_comment as description
@@ -379,83 +189,30 @@ WHERE table_name = 'USERS';
 ## Best Practices
 
 ### 1. Always Implement Down Method
-```csharp
-public override void Down()
-{
-    Delete.Table("Users");
-}
-```
+
+A migration that creates a table should delete it in `Down()`, as in [Simple Table](#simple-table).
 
 ### 2. Use Meaningful Names
-```csharp
-// Good
-Create.Table("UserProfiles")
-    .WithColumn("UserId").AsInt32().NotNullable().PrimaryKey()
-    .WithColumn("DisplayName").AsString(100).NotNullable();
 
-// Avoid
-Create.Table("tbl_usr_prof")
-    .WithColumn("id").AsInt32().NotNullable().PrimaryKey()
-    .WithColumn("nm").AsString(100).NotNullable();
-```
+<<< @/examples/create-tables/MeaningfulNames.cs#MeaningfulNames
 
 ### 3. Specify String Lengths
-```csharp
-// Good - explicit length
-.WithColumn("Email").AsString(255).NotNullable()
 
-// Avoid - unlimited length can cause issues
-.WithColumn("Email").AsString().NotNullable()
-```
+<<< @/examples/create-tables/StringLengths.cs#StringLengths
 
 ### 4. Consider Performance
-```csharp
-// Add indexes for frequently queried columns
-Create.Table("Orders")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("UserId").AsInt32().NotNullable()
-    .WithColumn("CreatedAt").AsDateTime().NotNullable()
-    .WithColumn("Status").AsString(20).NotNullable();
 
-// Index for user's orders
-Create.Index("IX_Orders_UserId").OnTable("Orders").OnColumn("UserId");
-
-// Index for date range queries
-Create.Index("IX_Orders_CreatedAt").OnTable("Orders").OnColumn("CreatedAt");
-```
+<<< @/examples/create-tables/QueryIndexes.cs#QueryIndexes
 
 ## Common Patterns
 
 ### Audit Columns Pattern
-```csharp
-Create.Table("Products")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("Name").AsString(255).NotNullable()
-    .WithColumn("Price").AsDecimal(10, 2).NotNullable()
-    // Audit columns
-    .WithColumn("CreatedAt").AsDateTime().NotNullable().WithDefault(SystemMethods.CurrentDateTime)
-    .WithColumn("CreatedBy").AsInt32().NotNullable()
-    .WithColumn("UpdatedAt").AsDateTime().Nullable()
-    .WithColumn("UpdatedBy").AsInt32().Nullable()
-    .WithColumn("IsDeleted").AsBoolean().NotNullable().WithDefaultValue(false);
-```
+
+<<< @/examples/create-tables/AuditColumns.cs#AuditColumns
 
 ### Lookup Table Pattern
-```csharp
-Create.Table("OrderStatuses")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey()
-    .WithColumn("Name").AsString(50).NotNullable().Unique()
-    .WithColumn("Description").AsString(255).Nullable()
-    .WithColumn("IsActive").AsBoolean().NotNullable().WithDefaultValue(true);
 
-// Insert lookup values
-Insert.IntoTable("OrderStatuses")
-    .Row(new { Id = 1, Name = "Pending", Description = "Order is pending processing" })
-    .Row(new { Id = 2, Name = "Processing", Description = "Order is being processed" })
-    .Row(new { Id = 3, Name = "Shipped", Description = "Order has been shipped" })
-    .Row(new { Id = 4, Name = "Delivered", Description = "Order has been delivered" })
-    .Row(new { Id = 5, Name = "Cancelled", Description = "Order has been cancelled" });
-```
+<<< @/examples/create-tables/LookupTable.cs#LookupTable
 
 ## Database-Specific Table Features
 

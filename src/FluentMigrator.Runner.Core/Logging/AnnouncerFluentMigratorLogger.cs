@@ -85,5 +85,12 @@ namespace FluentMigrator.Runner.Logging
         {
             _announcer.Say(message);
         }
+
+        /// <inheritdoc />
+        /// <remarks>An announcer may write a script, and can't tell this message from others.</remarks>
+        protected override void WriteScriptHeader(string message)
+        {
+            _announcer.Say(message);
+        }
     }
 }

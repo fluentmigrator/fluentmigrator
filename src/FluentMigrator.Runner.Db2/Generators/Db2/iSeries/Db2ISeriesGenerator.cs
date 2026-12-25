@@ -82,6 +82,16 @@ namespace FluentMigrator.Runner.Generators.DB2.iSeries
         public override string GeneratorId => GeneratorIdConstants.Db2ISeries;
 
         /// <inheritdoc />
+        protected override bool SupportsCheckConstraintEnforcement => false;
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// Db2 for i rolls DDL back only under commitment control, and whether every migration runs under it isn't
+        /// confirmed.
+        /// </remarks>
+        public override TransactionalDdl TransactionalDdl => TransactionalDdl.Unknown;
+
+        /// <inheritdoc />
         public override List<string> GeneratorIdAliases => new List<string> { GeneratorIdConstants.Db2ISeries, GeneratorIdConstants.DB2 };
     }
 }

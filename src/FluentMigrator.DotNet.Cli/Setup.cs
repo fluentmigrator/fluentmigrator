@@ -111,7 +111,7 @@ namespace FluentMigrator.DotNet.Cli
             services
                 .AddSingleton<IConventionSet>(conventionSet)
                 .Configure<SelectingProcessorAccessorOptions>(opt => opt.ProcessorId = options.ProcessorType)
-                .Configure<SelectingGeneratorAccessorOptions>(opt => opt.GeneratorId = GeneratorSelection.Resolve(options.GeneratorType, options.ProcessorType))
+                .Configure<SelectingGeneratorAccessorOptions>(opt => opt.GeneratorId = options.GeneratorType)
                 .Configure<AssemblySourceOptions>(opt => opt.AssemblyNames = options.TargetAssemblies.ToArray())
                 .Configure<TypeFilterOptions>(
                     opt =>
@@ -142,6 +142,7 @@ namespace FluentMigrator.DotNet.Cli
                         opt.PreviewOnly = options.Preview;
                         opt.ProviderSwitches = options.ProcessorSwitches;
                         opt.StripComments = options.StripComments;
+                        opt.ScriptTransactions = options.ScriptTransactions;
                         opt.Timeout = options.Timeout == null ? null : TimeSpan.FromSeconds(options.Timeout.Value);
                     });
 

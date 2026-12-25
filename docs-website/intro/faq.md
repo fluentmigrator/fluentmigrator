@@ -22,7 +22,7 @@ public class AddUserTable : Migration  // Must be public and inherit from Migrat
     public override void Up()
     {
         Create.Table("Users")
-            .WithIdColumn()
+            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
             .WithColumn("Name").AsString(100).NotNullable();
     }
 
@@ -112,7 +112,7 @@ This allows loading migration assemblies (e.g., .NET 6.0) in a different runtime
 | **MySQL 4**             | `MySql4`           | `MySql`                 |
 | **Oracle**              | `Oracle`           |                         |
 | **Oracle (managed)**    | `OracleManaged`    | `Oracle`                |
-| **Oracle (DotConnect)** | `OracleDotConnect` | `Oracle`                |
+| **Oracle (DotConnect)** | `DotConnectOracle` | `Oracle`                |
 | **SQLite**              | `Sqlite`           |                         |
 | **Firebird**            | `Firebird`         |                         |
 | **Amazon Redshift**     | `Redshift`         |                         |
@@ -477,7 +477,7 @@ public override void Up()
         .Execute.Sql("CREATE INDEX IX_Users_Email ON Users(Email) WITH (ONLINE=ON)");
 
     // Fallback for other databases
-    IfDatabase(ProcessorIdConstants.Postgres, ProcessorIdConstants.MySql)
+    IfDatabase(ProcessorIdConstants.PostgreSQL, ProcessorIdConstants.MySql)
         .Create.Index("IX_Users_Email").OnTable("Users").OnColumn("Email");
 }
 ```
@@ -523,13 +523,13 @@ public void TestMigrationRollback()
     runner.MigrateUp(20231201120000);
 
     // Verify up migration
-    Assert.That(Schema.Table("Users").Exists(), Is.True);
+    Assert.That(runner.Processor.TableExists(null, "Users"), Is.True);
 
-    // Migrate down
-    runner.MigrateDown(20231201120000);
+    // Migrate down. The version you give stays applied, so 0 rolls everything back
+    runner.MigrateDown(0);
 
     // Verify down migration
-    Assert.That(Schema.Table("Users").Exists(), Is.False);
+    Assert.That(runner.Processor.TableExists(null, "Users"), Is.False);
 }
 ```
 
@@ -547,7 +547,7 @@ public void TestMigrationRollback()
 
 ```bash
 # Console runner
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --preview
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --preview
 
 # dotnet-fm
 dotnet fm migrate -p sqlserver -c "..." -a "MyApp.dll" --preview
@@ -585,8 +585,8 @@ In code, set `RunnerOptions.PreviewFromNothing` together with `NoConnection` and
 ### Validate Migrations
 
 ```bash
-# Validate without connecting to database
-dotnet fm validate -p sqlserver -c "..." -a "MyApp.dll" --no-connection
+# Connect and check the order of the applied migrations
+dotnet fm validate versions -p sqlserver -c "..." -a "MyApp.dll"
 ```
 
 ## Common Error Messages
@@ -703,7 +703,7 @@ public class BatchedUpdate : Migration
     {
         // SQL Server batch update
         Execute.Sql(@"
-            WHILE @@ROWCOUNT > 0
+            WHILE EXISTS (SELECT 1 FROM Users WHERE Status IS NULL)
             BEGIN
                 UPDATE TOP (1000) Users
                 SET Status = 'Active'
@@ -713,13 +713,7 @@ public class BatchedUpdate : Migration
 
     public override void Down()
     {
-        Execute.Sql(@"
-            WHILE @@ROWCOUNT > 0
-            BEGIN
-                UPDATE TOP (1000) Users
-                SET Status = NULL
-                WHERE Status = 'Active'
-            END");
+        // Leave Status alone: clearing it would also affect users who were active before the migration
     }
 }
 ```
@@ -770,7 +764,7 @@ public override void Up()
     IfDatabase(ProcessorIdConstants.SqlServer)
         .Execute.Sql("SELECT TOP 10 * FROM Users");
 
-    IfDatabase(ProcessorIdConstants.Postgres, ProcessorIdConstants.MySql)
+    IfDatabase(ProcessorIdConstants.PostgreSQL, ProcessorIdConstants.MySql)
         .Execute.Sql("SELECT * FROM Users LIMIT 10");
 }
 ```
@@ -865,17 +859,28 @@ public override void Up()
 }
 ```
 
-**Solution**: Check if your database supports the operation within transactions:
+**Solution**: Put the operation in its own migration, with `TransactionBehavior.None`:
 ```csharp
-public override void Up()
+[Migration(20240115120000, TransactionBehavior.None)]
+public class AddUsersEmailIndex : Migration
 {
-    IfDatabase(ProcessorIdConstants.Postgres)
-        .Execute.Sql("CREATE INDEX CONCURRENTLY IX_Users_Email ON Users (Email)");
+    public override void Up()
+    {
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
+            .Execute.Sql(@"CREATE INDEX CONCURRENTLY ""IX_Users_Email"" ON ""Users"" (""Email"")");
 
-    IfDatabase(ProcessorIdConstants.SqlServer)
-        .Create.Index("IX_Users_Email").OnTable("Users").OnColumn("Email");
+        IfDatabase(ProcessorIdConstants.SqlServer)
+            .Create.Index("IX_Users_Email").OnTable("Users").OnColumn("Email");
+    }
+
+    public override void Down()
+    {
+        Delete.Index("IX_Users_Email").OnTable("Users");
+    }
 }
 ```
+
+This needs a run with one transaction per migration, which is the default. See [Per-Migration Transaction Behavior](./configuration.md#per-migration-transaction-behavior).
 
 ## Getting Help
 

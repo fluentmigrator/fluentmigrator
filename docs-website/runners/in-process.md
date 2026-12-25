@@ -404,10 +404,14 @@ runner.Rollback(3); // Rollback last 3 migrations
 
 ### List Applied Migrations
 ```csharp
-var appliedMigrations = runner.GetExecutedMigrations();
-foreach (var migration in appliedMigrations)
+// Log every migration, and whether it is applied
+runner.ListMigrations();
+
+// Or get the versions of the applied migrations
+var versionLoader = scope.ServiceProvider.GetRequiredService<IVersionLoader>();
+foreach (var version in versionLoader.VersionInfo.AppliedMigrations())
 {
-    Console.WriteLine($"Applied: {migration}");
+    Console.WriteLine($"Applied: {version}");
 }
 ```
 
@@ -448,6 +452,8 @@ For advanced processor configuration options, see the [Configuration Guide](/int
 ## Logging
 
 The in-process runner supports various logging configurations. See the [Configuration Guide](/intro/configuration.md#logging-configuration) for comprehensive logging setup options.
+
+When elapsed-time logging is enabled, the final `=>` line after a successful migration reports the whole migration duration. Expression durations and batched-insert totals are measured in independent disposable performance-logging scopes, for both forward migrations and rollbacks. A failed non-insert expression also reports its elapsed time before the error is logged; failed inserts are excluded from the insert totals.
 
 ### Basic Console Logging
 ```csharp

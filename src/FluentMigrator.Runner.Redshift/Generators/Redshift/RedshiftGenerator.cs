@@ -33,8 +33,11 @@ namespace FluentMigrator.Runner.Generators.Redshift
     /// <summary>
     /// The Amazon Redshift SQL generator for FluentMigrator.
     /// </summary>
-    public class RedshiftGenerator : GenericGenerator
+    public class RedshiftGenerator : GenericGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
+        /// <inheritdoc />
+        protected override bool SupportsTableCheckConstraints => false;
+
         /// <inheritdoc />
         public override string RenameTable => "ALTER TABLE {0} RENAME TO {1}";
         /// <inheritdoc />
@@ -102,7 +105,7 @@ namespace FluentMigrator.Runner.Generators.Redshift
             var createStatement = new StringBuilder();
             var tableName = Quoter.Quote(expression.TableName);
             var createTableFormat = expression.IfNotExists ? CreateTableIfNotExists : CreateTable;
-            createStatement.AppendFormat(createTableFormat, Quoter.QuoteTableName(expression.TableName, expression.SchemaName), Column.Generate(expression.Columns, tableName));
+            createStatement.AppendFormat(createTableFormat, Quoter.QuoteTableName(expression.TableName, expression.SchemaName), GenerateTableDefinitions(expression, tableName));
             AppendSqlStatementEndToken(createStatement);
 
             return AppendStatements(createStatement.ToString(), DescriptionGenerator.GenerateDescriptionStatements(expression));
@@ -310,5 +313,23 @@ namespace FluentMigrator.Runner.Generators.Redshift
         {
             return CompatibilityMode.HandleCompatibility("Sequences not supported");
         }
+
+        /// <inheritdoc />
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
+
+        /// <inheritdoc />
+        public virtual string StopOnErrorAdvice => "Run this script with a client that stops at the first error, such as psql -v ON_ERROR_STOP=1.";
+
+        /// <inheritdoc />
+        public virtual string GenerateScriptPrologue() => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateBeginTransaction() => "BEGIN;";
+
+        /// <inheritdoc />
+        public virtual string GenerateCommitTransaction() => "COMMIT;";
+
+        /// <inheritdoc />
+        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

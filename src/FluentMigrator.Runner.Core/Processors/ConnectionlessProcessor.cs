@@ -37,9 +37,15 @@ namespace FluentMigrator.Runner.Processors
     /// <summary>
     /// A migration processor that does not require a database connection.
     /// </summary>
-    public class ConnectionlessProcessor: IMigrationProcessor
+    /// <remarks>
+    /// It executes nothing: every statement, transaction statements included, is only written to the log, which is
+    /// how a script is produced. The runner selects it when <see cref="Initialization.RunnerOptions.NoConnection"/> is
+    /// set or when no connection string is configured.
+    /// </remarks>
+    public class ConnectionlessProcessor: IMigrationProcessor, ITransactionScriptingProcessor
     {
         [NotNull] private readonly ILogger _logger;
+        [NotNull] private readonly TransactionScriptWriter _transactionScript;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FluentMigrator.Runner.Processors.ConnectionlessProcessor"/> class.
@@ -69,6 +75,7 @@ namespace FluentMigrator.Runner.Processors
             var generator = generatorAccessor.Generator;
             DatabaseType = string.IsNullOrEmpty(accessorOptions.Value.ProcessorId) ? generator.GeneratorId : accessorOptions.Value.ProcessorId;
             Generator = generator;
+            _transactionScript = new TransactionScriptWriter(generator, logger, options?.Value, () => DatabaseType);
         }
 
         /// <summary>
@@ -102,6 +109,7 @@ namespace FluentMigrator.Runner.Processors
             DatabaseType = processorIds.FirstOrDefault() ?? generator.GeneratorId;
             DatabaseTypeAliases = processorIds.Count == 0 ? Array.Empty<string>() : processorIds.Skip(1).ToArray();
             Generator = generator;
+            _transactionScript = new TransactionScriptWriter(generator, logger, options?.Value, () => DatabaseType);
         }
 
         /// <summary>
@@ -148,21 +156,32 @@ namespace FluentMigrator.Runner.Processors
         }
 
         /// <inheritdoc />
+        /// <remarks>
+        /// <c>true</c> when the generator implements <see cref="ITransactionScriptGenerator"/>, knows whether DDL is
+        /// rolled back (<see cref="ITransactionalDdlSupport"/>), and <see cref="ProcessorOptions.ScriptTransactions"/> is
+        /// set.
+        /// </remarks>
+        public bool ScriptsTransactions => _transactionScript.Enabled;
+
+        /// <inheritdoc />
+        /// <remarks>Writes the generator's begin statement, if any, into the script.</remarks>
         public void BeginTransaction()
         {
-
+            _transactionScript.Begin();
         }
 
         /// <inheritdoc />
+        /// <remarks>Writes the generator's commit statement into the script when a scripted transaction is open.</remarks>
         public void CommitTransaction()
         {
-
+            _transactionScript.Commit();
         }
 
         /// <inheritdoc />
+        /// <remarks>Writes the generator's rollback statement into the script when a scripted transaction is open.</remarks>
         public void RollbackTransaction()
         {
-
+            _transactionScript.Rollback();
         }
 
         /// <inheritdoc />
@@ -328,6 +347,24 @@ namespace FluentMigrator.Runner.Processors
 
         /// <inheritdoc />
         public void Process(DeleteConstraintExpression expression)
+        {
+            Process(Generator.Generate(expression));
+        }
+
+        /// <inheritdoc />
+        public void Process(CreateCheckConstraintExpression expression)
+        {
+            Process(Generator.Generate(expression));
+        }
+
+        /// <inheritdoc />
+        public void Process(AlterCheckConstraintExpression expression)
+        {
+            Process(Generator.Generate(expression));
+        }
+
+        /// <inheritdoc />
+        public void Process(DeleteCheckConstraintExpression expression)
         {
             Process(Generator.Generate(expression));
         }

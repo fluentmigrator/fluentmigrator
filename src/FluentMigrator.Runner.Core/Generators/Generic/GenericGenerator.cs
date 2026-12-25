@@ -22,6 +22,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
+using FluentMigrator.Exceptions;
 using FluentMigrator.Expressions;
 using FluentMigrator.Generation;
 using FluentMigrator.Infrastructure;
@@ -112,6 +113,11 @@ namespace FluentMigrator.Runner.Generators.Generic
         protected virtual bool SupportsAlterTableIfExistsForColumns => false;
 
         /// <summary>
+        /// Gets a value indicating whether the database supports adding and dropping CHECK constraints on existing tables.
+        /// </summary>
+        protected virtual bool SupportsTableCheckConstraints => true;
+
+        /// <summary>
         /// The SQL for each of the <see cref="CreateTableExpression.ExpressionsForNewTable"/> that
         /// <paramref name="generatesWithTable"/> selects, for a generator that writes them inside the table's existence
         /// check. Empty statements are left out.
@@ -195,12 +201,48 @@ namespace FluentMigrator.Runner.Generators.Generic
                 return errors;
             }
 
+            var definitions = GenerateTableDefinitions(expression, quotedTableName);
+
             if (expression.IfNotExists)
             {
-                return FormatStatement(CreateTableIfNotExists, quotedTableName, Column.Generate(expression.Columns, quotedTableName));
+                return FormatStatement(CreateTableIfNotExists, quotedTableName, definitions);
             }
 
-            return FormatStatement(CreateTable, quotedTableName, Column.Generate(expression.Columns, quotedTableName));
+            return FormatStatement(CreateTable, quotedTableName, definitions);
+        }
+
+        /// <summary>
+        /// The body of the table's <c>CREATE TABLE</c> statement: its columns and primary key, then its table-level
+        /// foreign keys (see <see cref="CreateTableExpression.ForeignKeys"/>).
+        /// </summary>
+        /// <param name="expression">The table to create</param>
+        /// <param name="tableName">The table name, as the generator's <see cref="IColumn.Generate(IEnumerable{ColumnDefinition}, string)"/> takes it</param>
+        /// <returns>The definitions, separated by commas, without the enclosing parentheses</returns>
+        protected virtual string GenerateTableDefinitions(CreateTableExpression expression, string tableName)
+        {
+            var definitions = new StringBuilder(Column.Generate(expression.Columns, tableName));
+
+            foreach (var foreignKey in expression.ForeignKeys ?? Enumerable.Empty<ForeignKeyDefinition>())
+            {
+                definitions.Append(", ").Append(FormatTableForeignKey(foreignKey));
+            }
+
+            return definitions.ToString();
+        }
+
+        /// <summary>
+        /// A table-level foreign key of a <c>CREATE TABLE</c> statement, <c>CONSTRAINT name FOREIGN KEY (...) REFERENCES ...</c>,
+        /// in the form of the generator's <c>Create.ForeignKey()</c>.
+        /// </summary>
+        /// <remarks>
+        /// A key without a name, which the foreign key naming convention gives every key the runner executes, has no
+        /// <c>CONSTRAINT</c> clause, so the database names it.
+        /// </remarks>
+        /// <param name="foreignKey">The foreign key</param>
+        /// <returns>The foreign key's clause</returns>
+        protected virtual string FormatTableForeignKey(ForeignKeyDefinition foreignKey)
+        {
+            return Column.FormatForeignKey(foreignKey, _ => null);
         }
 
         /// <inheritdoc />
@@ -385,6 +427,96 @@ namespace FluentMigrator.Runner.Generators.Generic
         public override string Generate(DeleteConstraintExpression expression)
         {
             return FormatStatement(DeleteConstraint, Quoter.QuoteTableName(expression.Constraint.TableName, expression.Constraint.SchemaName), Quoter.QuoteConstraintName(expression.Constraint.ConstraintName));
+        }
+
+        /// <inheritdoc />
+        public override string Generate(CreateCheckConstraintExpression expression)
+        {
+            if (!SupportsTableCheckConstraints)
+            {
+                return CompatibilityMode.HandleCompatibility("Adding CHECK constraints is not supported");
+            }
+
+            if (!expression.Constraint.Enabled || expression.Constraint.NoCheck)
+            {
+                throw new DatabaseOperationNotSupportedException("Adding a CHECK constraint with the requested validation or enforcement options is not supported");
+            }
+
+            return GenerateCreateCheckConstraint(expression.Constraint);
+        }
+
+        /// <inheritdoc />
+        public override string Generate(AlterCheckConstraintExpression expression)
+        {
+            if (!SupportsTableCheckConstraints || expression.Action != CheckConstraintAction.ChangeCondition)
+            {
+                return CompatibilityMode.HandleCompatibility($"The {expression.Action} operation for CHECK constraints is not supported");
+            }
+
+            return string.Join(Environment.NewLine, GenerateCheckConstraintReplacement(expression));
+        }
+
+        /// <summary>
+        /// Generates the commands to replace a CHECK constraint, in execution order.
+        /// Override this method to customise replacement for both script generation and live execution.
+        /// Some drivers execute each command separately, so generate all commands before returning.
+        /// </summary>
+        protected internal virtual IReadOnlyList<string> GenerateCheckConstraintReplacement(AlterCheckConstraintExpression expression)
+        {
+            var createSql = Generate(new CreateCheckConstraintExpression { Constraint = expression.Constraint });
+            if (string.IsNullOrEmpty(createSql))
+            {
+                return Array.Empty<string>();
+            }
+
+            var deleteSql = Generate(new DeleteCheckConstraintExpression { Constraint = expression.Constraint.Clone() });
+            return string.IsNullOrEmpty(deleteSql) ? Array.Empty<string>() : FormatCheckConstraintReplacement(deleteSql, createSql);
+        }
+
+        /// <summary>
+        /// Formats the drop and add as separate commands or a provider-specific block.
+        /// </summary>
+        protected virtual IReadOnlyList<string> FormatCheckConstraintReplacement(string deleteSql, string createSql)
+        {
+            return new[] { deleteSql, createSql };
+        }
+
+        /// <inheritdoc />
+        public override string Generate(DeleteCheckConstraintExpression expression)
+        {
+            if (!SupportsTableCheckConstraints)
+            {
+                return CompatibilityMode.HandleCompatibility("Dropping CHECK constraints is not supported");
+            }
+
+            return GenerateDeleteCheckConstraint(expression.Constraint);
+        }
+
+        /// <summary>
+        /// Generates the standard ADD CONSTRAINT statement for a CHECK constraint.
+        /// </summary>
+        /// <param name="constraint">The constraint to add</param>
+        /// <returns>The generated SQL</returns>
+        protected virtual string GenerateCreateCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            return FormatStatement(
+                "ALTER TABLE {0} ADD CONSTRAINT {1} CHECK ({2})",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName),
+                constraint.Condition);
+        }
+
+        /// <summary>
+        /// Generates the standard DROP CONSTRAINT statement for a CHECK constraint.
+        /// </summary>
+        /// <param name="constraint">The constraint to drop</param>
+        /// <returns>The generated SQL</returns>
+        protected virtual string GenerateDeleteCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            return FormatStatement(
+                "ALTER TABLE {0} DROP CONSTRAINT {1}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName));
         }
 
         /// <inheritdoc />

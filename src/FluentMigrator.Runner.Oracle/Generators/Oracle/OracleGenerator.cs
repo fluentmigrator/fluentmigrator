@@ -35,7 +35,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
     /// <summary>
     /// The Oracle SQL generator for FluentMigrator.
     /// </summary>
-    public class OracleGenerator : GenericGenerator, IOracleGenerator, ICreateTableIfNotExistsGenerator
+    public class OracleGenerator : GenericGenerator, IOracleGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public OracleGenerator()
@@ -232,7 +232,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
             var tableName = Quoter.QuoteTableName(expression.TableName);
             var schemaName = Quoter.QuoteSchemaName(expression.SchemaName);
 
-            return FormatStatement("CREATE TABLE {0} ({1})", ExpandTableName(schemaName, tableName), Column.Generate(expression.Columns, tableName));
+            return FormatStatement("CREATE TABLE {0} ({1})", ExpandTableName(schemaName, tableName), GenerateTableDefinitions(expression, tableName));
         }
 
         /// <inheritdoc />
@@ -528,6 +528,52 @@ namespace FluentMigrator.Runner.Generators.Oracle
         }
 
         /// <inheritdoc />
+        public override string Generate(CreateCheckConstraintExpression expression)
+        {
+            var constraint = expression.Constraint;
+            var state = (constraint.Enabled, constraint.NoCheck) switch
+            {
+                (false, _) => " DISABLE",
+                (true, true) => " ENABLE NOVALIDATE",
+                _ => string.Empty,
+            };
+
+            return FormatStatement(
+                "ALTER TABLE {0} ADD CONSTRAINT {1} CHECK ({2}){3}",
+                Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                Quoter.QuoteConstraintName(constraint.ConstraintName),
+                constraint.Condition,
+                state);
+        }
+
+        /// <inheritdoc />
+        public override string Generate(AlterCheckConstraintExpression expression)
+        {
+            var constraint = expression.Constraint;
+            var state = expression.Action switch
+            {
+                CheckConstraintAction.Enable => constraint.NoCheck ? "ENABLE NOVALIDATE" : "ENABLE VALIDATE",
+                CheckConstraintAction.Disable => "DISABLE",
+                _ => null,
+            };
+
+            return state == null
+                ? base.Generate(expression)
+                : FormatStatement(
+                    "ALTER TABLE {0} MODIFY CONSTRAINT {1} {2}",
+                    Quoter.QuoteTableName(constraint.TableName, constraint.SchemaName),
+                    Quoter.QuoteConstraintName(constraint.ConstraintName),
+                    state);
+        }
+
+        /// <inheritdoc />
+        protected override IReadOnlyList<string> FormatCheckConstraintReplacement(string deleteSql, string createSql)
+        {
+            var block = WrapInBlock($"{WrapStatementInExecuteImmediateBlock(deleteSql)} {WrapStatementInExecuteImmediateBlock(createSql)}");
+            return new[] { block };
+        }
+
+        /// <inheritdoc />
         public override string Generate(AlterDefaultConstraintExpression expression)
         {
             return FormatStatement(AlterColumn, Quoter.QuoteTableName(expression.TableName, expression.SchemaName), Column.Generate(new ColumnDefinition
@@ -558,5 +604,23 @@ namespace FluentMigrator.Runner.Generators.Oracle
             var indexName = string.IsNullOrEmpty(quotedSchema) ? quotedIndex : $"{quotedSchema}.{quotedIndex}";
             return FormatStatement("DROP INDEX {0}", indexName);
         }
+
+        /// <inheritdoc />
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
+
+        /// <inheritdoc />
+        public virtual string StopOnErrorAdvice => "In SQL*Plus, start the script with WHENEVER SQLERROR EXIT FAILURE ROLLBACK, so that it stops at the first error and returns a failure status.";
+
+        /// <inheritdoc />
+        public virtual string GenerateScriptPrologue() => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateBeginTransaction() => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateCommitTransaction() => "COMMIT;";
+
+        /// <inheritdoc />
+        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

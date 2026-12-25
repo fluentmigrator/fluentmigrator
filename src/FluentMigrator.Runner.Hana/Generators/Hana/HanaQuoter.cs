@@ -14,6 +14,7 @@
 // limitations under the License.
 #endregion
 
+using System;
 using System.Globalization;
 
 using FluentMigrator.Runner.Generators.Generic;
@@ -30,6 +31,15 @@ namespace FluentMigrator.Runner.Generators.Hana
         {
             return $"N{FormatAnsiString(value)}";
         }
+
+#if NET
+        /// <inheritdoc />
+        /// <remarks>SAP HANA's TIME format has whole seconds only, so fractions of a second are dropped.</remarks>
+        public override string FormatTimeOnly(TimeOnly value)
+        {
+            return ValueQuote + value.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ValueQuote;
+        }
+#endif
 
         /// <inheritdoc />
         public override string FormatSystemMethods(SystemMethods value)

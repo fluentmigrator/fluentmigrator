@@ -75,6 +75,7 @@
     <PackageReference Include="Testcontainers.Db2" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\docs-website\examples\FluentMigrator.DocsExamples.csproj" />
     <ProjectReference Include="..\..\src\FluentMigrator.Console\FluentMigrator.Console.csproj" />
     <!-- FluentMigrator.DotNet.Cli only targets .NET (net8.0 and newer), so it cannot be referenced from the net48 test run. -->
     <ProjectReference Include="..\..\src\FluentMigrator.DotNet.Cli\FluentMigrator.DotNet.Cli.csproj" Condition=" '$(TargetFramework)' != 'net48' " />

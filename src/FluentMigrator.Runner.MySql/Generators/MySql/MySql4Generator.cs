@@ -34,8 +34,11 @@ namespace FluentMigrator.Runner.Generators.MySql
     /// <summary>
     /// The MySQL 4 SQL generator for FluentMigrator.
     /// </summary>
-    public class MySql4Generator : GenericGenerator, ICreateTableIfNotExistsGenerator
+    public class MySql4Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
+        /// <inheritdoc />
+        protected override bool SupportsTableCheckConstraints => false;
+
 
         /// <inheritdoc />
         /// <remarks>
@@ -105,7 +108,7 @@ namespace FluentMigrator.Runner.Generators.MySql
                 ? string.Empty
                 : string.Format(" COMMENT {0}", Quoter.QuoteValue(expression.TableDescription));
 
-            var definitions = Column.Generate(expression.Columns, quotedTableName);
+            var definitions = GenerateTableDefinitions(expression, quotedTableName);
             if (expression.IfNotExists)
             {
                 // MySQL has no conditional DDL outside stored programs. Declared in the CREATE TABLE IF NOT EXISTS, the
@@ -239,5 +242,23 @@ namespace FluentMigrator.Runner.Generators.MySql
                 Quoter.QuoteTableName(expression.TableName),
                 Quoter.QuoteColumnName(expression.ColumnName));
         }
+
+        /// <inheritdoc />
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
+
+        /// <inheritdoc />
+        public virtual string StopOnErrorAdvice => "The mysql client stops at the first error unless it is run with --force.";
+
+        /// <inheritdoc />
+        public virtual string GenerateScriptPrologue() => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateBeginTransaction() => "START TRANSACTION;";
+
+        /// <inheritdoc />
+        public virtual string GenerateCommitTransaction() => "COMMIT;";
+
+        /// <inheritdoc />
+        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

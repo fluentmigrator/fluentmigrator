@@ -37,7 +37,7 @@ namespace FluentMigrator.Runner.Generators.Firebird
     /// <summary>
     /// The Firebird SQL generator for FluentMigrator.
     /// </summary>
-    public class FirebirdGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator
+    public class FirebirdGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionalDdlSupport
     {
         private readonly FirebirdQuoter _quoter;
 
@@ -330,6 +330,7 @@ namespace FluentMigrator.Runner.Generators.Firebird
                 SchemaName = expression.SchemaName,
                 TableName = expression.TableName,
                 Columns = expression.Columns,
+                ForeignKeys = expression.ForeignKeys,
                 TableDescription = expression.TableDescription,
             };
 
@@ -399,6 +400,38 @@ namespace FluentMigrator.Runner.Generators.Firebird
         {
             Truncator.Truncate(expression);
             return base.Generate(expression);
+        }
+
+        /// <inheritdoc />
+        public override string Generate(CreateCheckConstraintExpression expression)
+        {
+            if (SupportsTableCheckConstraints && expression.Constraint.NoCheck && expression.Constraint.Enabled)
+            {
+                // Firebird never validates existing rows when adding a CHECK constraint.
+                return GenerateCreateCheckConstraint(expression.Constraint);
+            }
+
+            return base.Generate(expression);
+        }
+
+        /// <inheritdoc />
+        protected override string GenerateCreateCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            return base.GenerateCreateCheckConstraint(TruncateCheckConstraintNames(constraint));
+        }
+
+        /// <inheritdoc />
+        protected override string GenerateDeleteCheckConstraint(CheckConstraintDefinition constraint)
+        {
+            return base.GenerateDeleteCheckConstraint(TruncateCheckConstraintNames(constraint));
+        }
+
+        private CheckConstraintDefinition TruncateCheckConstraintNames(CheckConstraintDefinition constraint)
+        {
+            var definition = constraint.Clone();
+            definition.TableName = Truncator.Truncate(definition.TableName);
+            definition.ConstraintName = FBOptions.PackKeyNames ? Truncator.Pack(definition.ConstraintName) : Truncator.Truncate(definition.ConstraintName);
+            return definition;
         }
 
         /// <inheritdoc />
@@ -527,5 +560,13 @@ namespace FluentMigrator.Runner.Generators.Firebird
             string col2Value = column.GenerateForDefaultAlter(col2);
             return col1Value != col2Value;
         }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// This is what the database does. In a live run, the Firebird processor commits early with every
+        /// <see cref="Processors.Firebird.FirebirdTransactionModel"/> but
+        /// <see cref="Processors.Firebird.FirebirdTransactionModel.None"/>, and answers for itself.
+        /// </remarks>
+        public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
     }
 }
