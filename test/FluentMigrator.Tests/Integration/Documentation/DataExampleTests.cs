@@ -39,14 +39,6 @@ public class DataExampleTests : DocumentationExampleTestBase
     {
     }
 
-    private string True => IsSqlServer ? "1" : "true";
-
-    private string False => IsSqlServer ? "0" : "false";
-
-    private string Boolean => IsSqlServer ? "bit" : "boolean";
-
-    private string DateTimeType => IsSqlServer ? "datetime" : "timestamp";
-
     [Test]
     public void BasicInsert()
     {

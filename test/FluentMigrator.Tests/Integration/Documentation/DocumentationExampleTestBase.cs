@@ -55,6 +55,14 @@ public abstract class DocumentationExampleTestBase
 
     protected bool IsSqlServer { get; }
 
+    protected string True => IsSqlServer ? "1" : "true";
+
+    protected string False => IsSqlServer ? "0" : "false";
+
+    protected string Boolean => IsSqlServer ? "bit" : "boolean";
+
+    protected string DateTimeType => IsSqlServer ? "datetime" : "timestamp";
+
     /// <summary>The SQL that the last call of <see cref="MigrateUp{TMigration}"/> or <see cref="Rollback{TMigration}"/> executed.</summary>
     protected IReadOnlyList<string> ExecutedSql { get; private set; }
 

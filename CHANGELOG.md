@@ -107,6 +107,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Rollback examples no longer clear or delete values that were there before the migration, and the SQL Server batch loops run: `WHILE @@ROWCOUNT > 0` stopped before the first batch (Issue #2572)
 - Examples can live in `docs-website/examples`, a project that the build compiles, and tests run their migrations on SQL Server and PostgreSQL. The page about `Execute.WithConnection` is the first to use it, and its examples now show their `using` lines (Issue #2589; PR #2590)
 - The examples in `data.md` and `execute-sql.md` are now compiled and tested too, and show the scripts that they run. Seven of them didn't work as shown: for example, `ALTER DATABASE` and `CREATE DATABASE` ran in a transaction, and a profile migration also ran without its profile (Issue #2589)
+- The examples in `raw-sql.md` and `auto-reversing.md` are compiled and tested as well. Corrected: one inserted into a table that it didn't create, two ran SQL Server functions on every database, and one failed for a user without a last name (Issue #2589)
 
 ### Changed
 
