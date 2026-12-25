@@ -24,6 +24,7 @@ using System.IO;
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Conventions;
 using FluentMigrator.Runner.Initialization;
+using FluentMigrator.Runner.Processors;
 using FluentMigrator.Tests.SyntaxRoots;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -44,9 +45,8 @@ namespace FluentMigrator.Tests.Integration.Documentation;
 [Category("Documentation")]
 public abstract class DocumentationExampleTestBase
 {
-    private readonly string _database = "docs_" + Guid.NewGuid().ToString("N");
+    private string _database;
     private string _serverConnectionString;
-    private string _connectionString;
 
     protected DocumentationExampleTestBase(string databaseType)
     {
@@ -54,6 +54,9 @@ public abstract class DocumentationExampleTestBase
     }
 
     protected bool IsSqlServer { get; }
+
+    /// <summary>The connection string of the test's own database.</summary>
+    protected string ConnectionString { get; private set; }
 
     protected string True => IsSqlServer ? "1" : "true";
 
@@ -72,8 +75,10 @@ public abstract class DocumentationExampleTestBase
         var options = IsSqlServer ? IntegrationTestOptions.SqlServer2016 : IntegrationTestOptions.Postgres;
         options.IgnoreIfNotEnabled();
 
+        // A name per test: a test that leaves a connection open can't drop its database, and only that test should fail.
+        _database = "docs_" + Guid.NewGuid().ToString("N");
         _serverConnectionString = options.ConnectionString;
-        _connectionString = new DbConnectionStringBuilder
+        ConnectionString = new DbConnectionStringBuilder
         {
             ConnectionString = options.ConnectionString,
             ["Database"] = _database,
@@ -86,7 +91,7 @@ public abstract class DocumentationExampleTestBase
     [TearDown]
     public void DropDatabase()
     {
-        if (_connectionString != null)
+        if (ConnectionString != null)
         {
             Execute(_serverConnectionString, $"DROP DATABASE {_database}");
         }
@@ -101,6 +106,16 @@ public abstract class DocumentationExampleTestBase
 
     /// <summary>Rolls back the last migration in the namespace of <typeparamref name="TMigration"/>.</summary>
     protected void Rollback<TMigration>() => Run<TMigration>(runner => runner.Rollback(1));
+
+    /// <summary>Returns the SQL of the migration's <c>Up</c> without executing it.</summary>
+    protected IReadOnlyList<string> PreviewUp<TMigration>()
+        where TMigration : IMigration, new()
+        => Preview<TMigration>(runner => ((MigrationRunner)runner).Up(new TMigration()));
+
+    /// <summary>Returns the SQL of the migration's <c>Down</c> without executing it.</summary>
+    protected IReadOnlyList<string> PreviewDown<TMigration>()
+        where TMigration : IMigration, new()
+        => Preview<TMigration>(runner => ((MigrationRunner)runner).Down(new TMigration()));
 
     /// <summary>Skips the test on other databases than SQL Server.</summary>
     protected void RequireSqlServer()
@@ -120,11 +135,11 @@ public abstract class DocumentationExampleTestBase
         }
     }
 
-    protected void Sql(string sql) => Execute(_connectionString, sql);
+    protected void Sql(string sql) => Execute(ConnectionString, sql);
 
     protected T Scalar<T>(string sql)
     {
-        using var connection = Connect(_connectionString);
+        using var connection = Connect(ConnectionString);
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         var value = command.ExecuteScalar();
@@ -142,17 +157,28 @@ public abstract class DocumentationExampleTestBase
     protected int Length(string table, string column)
         => Scalar<int>($"SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{table}' AND COLUMN_NAME = '{column}'");
 
-    private void Run<TMigration>(Action<IMigrationRunner> action, Action<RunnerOptions> options = null)
+    private IReadOnlyList<string> Preview<TMigration>(Action<IMigrationRunner> action)
+    {
+        Run<TMigration>(action, preview: true);
+        return ExecutedSql;
+    }
+
+    private void Run<TMigration>(Action<IMigrationRunner> action, Action<RunnerOptions> options = null, bool preview = false)
     {
         var capture = new SqlCaptureLoggerProvider();
         ExecutedSql = capture.Sql;
         using var services = new ServiceCollection()
             .AddFluentMigratorCore()
             .ConfigureRunner(rb => (IsSqlServer ? rb.AddSqlServer() : rb.AddPostgres())
-                .WithGlobalConnectionString(_connectionString)
+                .WithGlobalConnectionString(ConnectionString)
                 .ScanIn(typeof(TMigration).Assembly).For.All())
             .Configure<TypeFilterOptions>(o => o.Namespace = typeof(TMigration).Namespace)
             .Configure(options ?? (_ => { }))
+            .Configure<ProcessorOptions>(o =>
+            {
+                o.PreviewOnly = preview;
+                o.ScriptTransactions = !preview;
+            })
             .AddSingleton<ILoggerProvider>(capture)
 
             // Execute.Script finds the scripts of the examples here.

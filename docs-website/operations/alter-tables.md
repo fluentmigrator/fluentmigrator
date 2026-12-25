@@ -117,7 +117,7 @@ Different database providers offer specialized table alteration capabilities and
 - **Sparse Column Conversion**: Converting to/from SPARSE columns - [SQL Server Provider](../providers/sql-server.md#sql-server-specific-features)
 
 ### PostgreSQL Specific
-- **Identity Column Changes**: Modifying GENERATED ALWAYS/BY DEFAULT - [PostgreSQL Provider](../providers/postgresql.md#identity-columns-postgresql-10)
+- **Identity Column Changes**: Modifying GENERATED ALWAYS/BY DEFAULT - [PostgreSQL Provider](../providers/postgresql.md#overriding-identity-values-extensions)
 
 ## See Also
 - [Creating Tables](./create-tables.md) - Initial table creation patterns
