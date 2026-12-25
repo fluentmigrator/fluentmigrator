@@ -203,6 +203,33 @@ namespace FluentMigrator.Tests.Unit
                 .ShouldBe("SELECT NULL");
         }
 
+        /// <summary>
+        /// A quoted value must stay the value that was passed: replacing the token in it would let
+        /// the other value end the literal.
+        /// </summary>
+        [TestCase("$(Other)")]
+        [TestCase("$[Other]")]
+        [TestCase("$$((Other))")]
+        [TestCase("$$[[Other]]")]
+        public void KeepsATokenInsideAValue(string value)
+        {
+            var parameters = new Dictionary<string, object> { ["Value"] = value, ["Other"] = "' OR 1 = 1 --" };
+
+            SqlScriptTokenReplacer.ReplaceSqlScriptTokens("SELECT $[Value]", parameters, new GenericQuoter())
+                .ShouldBe($"SELECT '{value}'");
+            SqlScriptTokenReplacer.ReplaceSqlScriptTokens("SELECT $(Value)", parameters, new GenericQuoter())
+                .ShouldBe($"SELECT {value}");
+        }
+
+        [Test]
+        public void ReplacesTokensNextToEachOther()
+        {
+            var parameters = new Dictionary<string, object> { ["A"] = "x", ["B"] = "y" };
+
+            SqlScriptTokenReplacer.ReplaceSqlScriptTokens("$(A)$[B]$$((A))$$[[B]]$$(A)$(C)", parameters, new GenericQuoter())
+                .ShouldBe("x'y'$(A)$[B]$x$(C)");
+        }
+
 #pragma warning disable CS0618 // Type or member is obsolete
         [Test]
         public void LegacyStringDictionaryOverloadReplacesRawToken()
