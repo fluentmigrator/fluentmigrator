@@ -81,7 +81,7 @@ Option names are not case-sensitive, and each can start with `--`, `-` or `/`. O
 
 | Parameter            | Aliases                  | Description                | Example                          |
 |----------------------|--------------------------|----------------------------|----------------------------------|
-| `--provider`         | `--dbType`, `--db`       | Database provider          | `sqlserver`, `postgres`, `mysql` |
+| `--provider`         | `--dbType`, `--db`       | Database provider          | `sqlserver`, `postgresql`, `mysql` |
 | `--connectionString` | `--connection`, `--conn`, `-c` | Database connection string, or the name of one | `"Server=.;Database=MyDb;..."`   |
 | `--assembly`         | `--target`, `-a`         | Path to migration assembly | `"MyApp.dll"`                    |
 
@@ -102,8 +102,9 @@ Option names are not case-sensitive, and each can start with `--`, `-` or `/`. O
 | `--outputSemicolonDelimiter` | `--osd` | End each command in the output file with a semicolon | `false` |
 | `--preview`              | `-p`    | Preview SQL without execution         | `false`         |
 | `--verbose`              |         | Show the SQL statements and execution times. Needs a value: `--verbose true` | `false` |
-| `--noConnection`         |         | Don't read the version table: treat every migration as not yet applied, or every migration from `--startVersion` on. Use it with `--preview` to write a script without a database. Without `--preview` the runner still connects and runs the migrations ([#2527](https://github.com/fluentmigrator/fluentmigrator/issues/2527)) | `false` |
+| `--noConnection`         |         | Don't read the version table: treat every migration as not yet applied, or every migration from `--startVersion` on. Nothing is executed, so it writes a script without a database. Before 9.0, use it only with `--preview`: without that, the runner still connects and runs the migrations | `false` |
 | `--previewFromNothing`   |         | With `--noConnection --preview`, also emit the version table SQL, as for an empty database | `false` |
+| `--noScriptTransactions` |         | Leave the transaction statements out of preview and `--noConnection` scripts (9.0+). See [Transactions in Preview Scripts](../intro/configuration.md#transactions-in-preview-scripts-9-0) | `false` |
 | `--startVersion`         |         | Start from version (connectionless only) | `0`          |
 | `--workingdirectory`     | `--wd`  | Directory to load the SQL script files that migrations reference from | Current |
 | `--timeout`              |         | Command timeout in seconds            | The driver's default (30 for SQL Server) |
@@ -134,7 +135,7 @@ Migrate.exe --provider sqlserver2008 -c "..." -a "MyApp.dll"
 
 ### PostgreSQL
 ```bash
-Migrate.exe --provider postgres -c "Host=localhost;Database=mydb;Username=user;Password=pass" -a "MyApp.dll"
+Migrate.exe --provider postgresql -c "Host=localhost;Database=mydb;Username=user;Password=pass" -a "MyApp.dll"
 ```
 
 ### MySQL

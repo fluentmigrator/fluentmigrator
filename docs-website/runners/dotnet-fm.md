@@ -98,8 +98,9 @@ Options such as `-p`, `-c` and `-a` belong to `migrate`, so they go before `up` 
 | `--allow-breaking-changes` | `-b` | Allow migrations marked as breaking changes | No |
 | `--allowDirtyAssemblies` | | Allow version mismatches | No |
 | `--start-version` | | Start from version (connectionless only) | No |
-| `--no-connection` | | Don't read the version table: treat every migration as not yet applied, or every migration from `--start-version` on. Use it with `--preview` to write a script without a database. Without `--preview` the runner still connects and runs the migrations ([#2527](https://github.com/fluentmigrator/fluentmigrator/issues/2527)) | No |
+| `--no-connection` | | Don't read the version table: treat every migration as not yet applied, or every migration from `--start-version` on. Nothing is executed, so it writes a script without a database. Before 9.0, use it only with `--preview`: without that, the runner still connects and runs the migrations | No |
 | `--preview-from-nothing` | | With `--no-connection --preview`, also emit the SQL that creates the version table, as for an empty database. `migrate` only: `rollback`, `migrate down`, `list migrations` and `validate versions` reject it | No |
+| `--no-script-transactions` | | Leave the transaction statements out of preview and `--no-connection` scripts (9.0+). See [Transactions in Preview Scripts](../intro/configuration.md#transactions-in-preview-scripts-9-0) | No |
 | `--help` | `-h` | Show help | No |
 
 **`up` and `down` options:**
@@ -186,7 +187,7 @@ dotnet fm migrate -p sqlserver2014 -c "..." -a "MyApp.dll"
 ### PostgreSQL
 ```bash
 # PostgreSQL
-dotnet fm migrate -p postgres -c "Host=localhost;Database=mydb;Username=user;Password=pass" -a "MyApp.dll"
+dotnet fm migrate -p postgresql -c "Host=localhost;Database=mydb;Username=user;Password=pass" -a "MyApp.dll"
 
 # PostgreSQL with specific version
 dotnet fm migrate -p postgresql15_0 -c "..." -a "MyApp.dll"
@@ -211,6 +212,8 @@ dotnet fm migrate -p sqlite -c "Data Source=mydb.db" -a "MyApp.dll"
 # Oracle managed driver
 dotnet fm migrate -p oraclemanaged -c "Data Source=localhost:1521/xe;User Id=user;Password=pass;" -a "MyApp.dll"
 ```
+
+`oraclemanaged` and `oracle12cmanaged` need dotnet-fm 9.0 or later.
 
 ## Project Integration
 
@@ -345,7 +348,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - processor: postgres
+          - processor: postgresql
             connectionStringSecret: POSTGRES_PREVIEW_CONNECTION_STRING
           - processor: mysql8
             connectionStringSecret: MYSQL_PREVIEW_CONNECTION_STRING
@@ -374,7 +377,7 @@ jobs:
   preview:
     uses: fluentmigrator/fluentmigrator/.github/workflows/migration-preview.yml@main
     with:
-      processor: postgres
+      processor: postgresql
       migration_project: src/MyApp.Migrations/MyApp.Migrations.csproj
       migration_assembly: src/MyApp.Migrations/bin/Release/net8.0/MyApp.Migrations.dll
       preview_from_nothing: true
