@@ -34,7 +34,7 @@ Without a rule for these types, the quoter wrote them unquoted in the current cu
 | Redshift | [ISO 8601][rs] | [ISO 8601][rs]; `TIME` stores [six digits][rs-types], nothing found on a seventh | Not checked | Npgsql, as above |
 | MySQL | [`'2026-12-24'`][my] | `'18:04:05'`: `TIME` has [no fraction by default][my-frac] | None found on 8.0 | MySqlConnector, [since 2.0][mysqlconnector]. MySql.Data accepts them with an explicit `MySqlDbType`, since 8.0.30 ([date][mysqldata-date], [time][mysqldata-time]) |
 | SQLite | [`'2026-12-24'`][sqlite], as text | [`'18:04:05.1234567'`][sqlite], as text | None: stored as the text itself | Microsoft.Data.Sqlite, [since 6.0][mssqlite], as text |
-| Oracle | `to_date(...)`: a plain string is read in the [session's format][oracle] | `to_date(...)` on 1900-01-01: there is no `TIME`, and without a date Oracle takes the [current month][oracle] | None found: `to_date` gets the format, so `NLS_DATE_FORMAT` doesn't apply | Not in ODP.NET 23.26 ([open request][odp]) |
+| Oracle | `to_date(...)`: a plain string is read in the [session's format][oracle] | `to_date(...)` on 1900-01-01: there is no `TIME`, and without a date Oracle takes the [current month][oracle] | `NLS_CALENDAR`: with `THAI BUDDHA`, `to_date` reads 2026 as a Buddhist year and stores 1483. `NLS_DATE_FORMAT` doesn't apply, because `to_date` gets the format | Not in ODP.NET 23.26 ([open request][odp]) |
 | Db2 | [`'2026-12-24'`][db2-date] | [`'18:04:05'`][db2-time]: no format has a fraction | None found on 12.1 | No reference to either type in Net.IBM.Data.Db2 9.0.0.300, and no documentation found |
 | Firebird | [`'2026-12-24'`][fb] | `'18:04:05.1234'`: [four digits at most][fb] | None found on 4 | FirebirdSql.Data.FirebirdClient, [since 9.0][fbclient] |
 | Snowflake | [`'2026-12-24'`][snow] | [`'18:04:05.1234567'`][snow] | [`DATE_INPUT_FORMAT` and `TIME_INPUT_FORMAT`][snow]. The default, `AUTO`, accepts these forms | No reference to either type in Snowflake.Data 6.6.0 |
@@ -48,10 +48,12 @@ Notes on the table:
   checked.
 - Run against a database: `DateOnly` on SQLite and PostgreSQL. In the review of #2559 a maintainer also ran the date
   literals on SQL Server, Oracle, PostgreSQL 15 and 18, MySQL 8.0, Db2 12.1 and Firebird 4 under different session
-  settings; "none found" means that every setting tried there read the date correctly. Everything else, including how
-  session settings affect time literals, comes from the linked pages or was not checked.
+  settings; "none found" means that every setting tried there read the date correctly. `TimeOnly` was run with one
+  changed setting each on SQL Server 2022 (`LANGUAGE French`), PostgreSQL 15 (`DateStyle` `SQL, DMY`) and Oracle 21
+  (`NLS_DATE_FORMAT` `YYYY-DD-MM`), and with the default settings on MySQL 8.0, Firebird 4 and SQLite; each time was
+  stored as the table describes. Everything else comes from the linked pages or was not checked.
 - A date string in a Db2 `TIMESTAMP` column: Db2 for i [accepts it][db2i], with a time of zero. The LUW manual says so
-  for [comparisons][db2-compare]; that an insert behaves alike is inferred.
+  for [comparisons][db2-compare], and an insert on Db2 12.1 did the same.
 - On SAP HANA `AsTime()` creates `TIME`; before #2559 it created `DATETIME`. `AsDate()` still creates `DATETIME`, which
   the manual's list of types doesn't have, so what a `DateOnly` literal does in such a column is unknown.
 - On SAP HANA a `TimeSpan` with a fraction of a second is still written with seven digits, which the formats for `TIME`
