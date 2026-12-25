@@ -161,7 +161,7 @@ Create.Table("Orders")
 Create.Table("Products")
     .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
     .WithColumn("Name").AsString(255).NotNullable()
-    .WithColumn("SearchName").AsString(255).Computed("UPPER(Name)").Persisted();
+    .WithColumn("SearchName").AsString(255).Computed("UPPER(Name)", stored: true);
 ```
 
 ## Documentation and Descriptions

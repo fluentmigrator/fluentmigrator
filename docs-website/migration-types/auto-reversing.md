@@ -1,6 +1,6 @@
 # Auto-Reversing Migrations
 
-FluentMigrator supports automatic reversal of many migration operations through its auto-reversing capability. When a migration implements only the `Up()` method, FluentMigrator can often automatically generate the appropriate `Down()` operations to reverse the changes.
+FluentMigrator supports automatic reversal of many migration operations through its auto-reversing capability. When a migration inherits from `AutoReversingMigration`, you write only the `Up()` method, and FluentMigrator generates the operations that reverse it.
 
 ## How Auto-Reversing Works
 
@@ -43,9 +43,9 @@ public class AddUserColumns : AutoReversingMigration
     }
 
     // Automatically generates:
-    // Alter.Table("Users").DropColumn("PhoneNumber");
-    // Alter.Table("Users").DropColumn("LastName");
-    // Alter.Table("Users").DropColumn("FirstName");
+    // Delete.Column("PhoneNumber").FromTable("Users");
+    // Delete.Column("LastName").FromTable("Users");
+    // Delete.Column("FirstName").FromTable("Users");
 }
 ```
 
@@ -164,32 +164,29 @@ public class CreateOrdersSystem : AutoReversingMigration
 
 ## Operations That Don't Auto-Reverse
 
-Some operations cannot be automatically reversed because they might result in data loss or require custom logic:
+Some operations cannot be automatically reversed because they might result in data loss or require custom logic. `AutoReversingMigration` has no `Execute`, `Update` or `Delete` of its own, so the compiler rejects those. Others, such as `Alter.Column`, `Create.Sequence` and `IfDatabase(...).Execute.Sql`, compile and run, and fail only when you roll the migration back.
 
 ### Data Operations
+`Insert.IntoTable` can be used in an `AutoReversingMigration`. A rollback deletes every row that has the inserted values, including rows that were there before the migration, so insert a unique key too. Updates and deletes need your own `Down()`:
+
 ```csharp
-public class SeedInitialData : Migration
+public class UpdateSettings : Migration
 {
     public override void Up()
     {
-        // ❌ Not auto-reversible: Data operations
-        Insert.IntoTable("Categories").Row(new { Name = "Electronics" });
-        Insert.IntoTable("Categories").Row(new { Name = "Books" });
+        // ❌ Not auto-reversible: Updates and deletes
+        Update.Table("Settings").Set(new { Value = "30" }).Where(new { Name = "SessionTimeout" });
 
-        Update.Table("Users").Set(new { IsActive = true }).AllRows();
-
-        Delete.FromTable("TempData").AllRows();
+        Delete.FromTable("Settings").Row(new { Name = "LegacyLogin" });
     }
 
     // Must provide explicit Down() method
     public override void Down()
     {
-        Delete.FromTable("Categories").Row(new { Name = "Electronics" });
-        Delete.FromTable("Categories").Row(new { Name = "Books" });
+        // Only you know the previous values
+        Insert.IntoTable("Settings").Row(new { Name = "LegacyLogin", Value = "false" });
 
-        Update.Table("Users").Set(new { IsActive = false }).AllRows();
-
-        // Cannot restore deleted TempData
+        Update.Table("Settings").Set(new { Value = "20" }).Where(new { Name = "SessionTimeout" });
     }
 }
 ```
@@ -210,7 +207,7 @@ public class CustomSqlOperations : Migration
     public override void Down()
     {
         Execute.Sql("DROP TRIGGER tr_Users_Audit");
-        Execute.Sql("UPDATE Users SET Status = NULL WHERE Status = 'Active'");
+        // Leave Status alone: clearing it would also affect users who were active before the migration
         Execute.Sql("DROP VIEW UserOrderSummary");
     }
 }
@@ -232,48 +229,6 @@ public class ModifyUserColumns : Migration
     {
         Alter.Column("Email").OnTable("Users").AsString(255).NotNullable();
         Alter.Column("Username").OnTable("Users").AsString(50).NotNullable();
-    }
-}
-```
-
-## Mixed Auto-Reversible and Custom Down
-
-You can combine auto-reversible operations with custom Down() logic:
-
-```csharp
-public class MixedOperations : AutoReversingMigration
-{
-    public override void Up()
-    {
-        // Auto-reversible operations
-        Create.Table("UserPreferences")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("UserId").AsInt32().NotNullable()
-            .WithColumn("PreferenceName").AsString(50).NotNullable()
-            .WithColumn("PreferenceValue").AsString(500).Nullable();
-
-        Create.Index("IX_UserPreferences_UserId").OnTable("UserPreferences")
-            .OnColumn("UserId").Ascending();
-
-        // Non-auto-reversible operations
-        Insert.IntoTable("UserPreferences").Row(new
-        {
-            UserId = 1,
-            PreferenceName = "Theme",
-            PreferenceValue = "Dark"
-        });
-
-        Execute.Sql("UPDATE Users SET LastLoginAt = GETDATE() WHERE LastLoginAt IS NULL");
-    }
-
-    public override void Down()
-    {
-        // Handle non-auto-reversible operations
-        Execute.Sql("UPDATE Users SET LastLoginAt = NULL WHERE LastLoginAt IS NOT NULL");
-        Delete.FromTable("UserPreferences").AllRows();
-
-        // Auto-reversible operations (table, index) will be handled automatically
-        // You don't need to explicitly delete them in Down()
     }
 }
 ```
@@ -309,12 +264,12 @@ public override void Down()
 }
 ```
 
-## Disabling Auto-Reversal
+## Writing Your Own Down()
 
-If you want to provide a custom `Down()` method for a migration that could be auto-reversed, simply implement the `Down()` method. FluentMigrator will use your custom implementation instead of generating automatic reversal:
+`AutoReversingMigration` seals `Down()`, so a migration can't combine automatic reversal with its own `Down()`. When you need one, inherit from `Migration` and reverse every operation yourself:
 
 ```csharp
-public class CustomReversalLogic : AutoReversingMigration
+public class CreateAuditLog : Migration
 {
     public override void Up()
     {
@@ -337,6 +292,8 @@ public class CustomReversalLogic : AutoReversingMigration
 }
 ```
 
+You can also split the work: put the operations that reverse automatically in an `AutoReversingMigration`, and the rest in a `Migration`. See [Schema Evolution with Auto-Reversal](#schema-evolution-with-auto-reversal).
+
 ## Best Practices
 
 ### ✅ Recommended Practices
@@ -352,7 +309,7 @@ public class CustomReversalLogic : AutoReversingMigration
 1. **Don't rely on auto-reversal for data migrations** - always provide explicit Down() methods
 2. **Don't assume auto-reversal works for custom SQL** - it only applies to fluent API operations
 3. **Don't forget to test rollback scenarios** even with auto-reversible migrations
-4. **Don't mix auto-reversal with partial custom Down() methods** without understanding the interaction
+4. **Don't use operations that can't be reversed**, such as `Alter.Column`, in an `AutoReversingMigration`: the rollback fails
 5. **Don't use conditional DDL such as `IfNotExists()` or `IfExists()`** because FluentMigrator cannot know whether the database applied or skipped the operation
 
 ## Complex Scenarios
@@ -372,7 +329,7 @@ public class ConditionalOperations : AutoReversingMigration
                 .OnColumn("Id").Ascending()
                 .WithOptions().NonClustered();
 
-        IfDatabase(ProcessorIdConstants.Postgres)
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
             .Create.Index("IX_PlatformSpecific").OnTable("PlatformSpecificTable")
                 .OnColumn("Id").Ascending();
     }
@@ -382,33 +339,40 @@ public class ConditionalOperations : AutoReversingMigration
 ```
 
 ### Schema Evolution with Auto-Reversal
+Create the new structure in one migration, which reverses automatically, and copy the data in a second one with its own `Down()`. The SQL in this example is for SQL Server:
+
 ```csharp
-public class SchemaEvolution : AutoReversingMigration
+[Migration(20241201130000)]
+public class CreateV2Users : AutoReversingMigration
 {
     public override void Up()
     {
-        // Phase 1: Create new schema structure (auto-reversible)
         Create.Schema("V2");
 
         Create.Table("NewUsers")
             .InSchema("V2")
             .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
+            .WithColumn("LegacyUserId").AsInt32().Nullable()
             .WithColumn("FullName").AsString(200).NotNullable()
             .WithColumn("EmailAddress").AsString(320).NotNullable();
+    }
+}
 
-        // Phase 2: Data migration (requires custom Down())
+[Migration(20241201130100)]
+public class CopyUsersToV2 : Migration
+{
+    public override void Up()
+    {
         Execute.Sql(@"
-            INSERT INTO V2.NewUsers (FullName, EmailAddress)
-            SELECT FirstName + ' ' + LastName, Email
+            INSERT INTO V2.NewUsers (LegacyUserId, FullName, EmailAddress)
+            SELECT Id, FirstName + ' ' + LastName, Email
             FROM Users");
     }
 
     public override void Down()
     {
-        // Handle data migration reversal
-        Delete.FromTable("NewUsers").InSchema("V2").AllRows();
-
-        // Structure changes (table, schema) will be auto-reversed
+        // Keep the users that were added after the copy
+        Execute.Sql("DELETE FROM V2.NewUsers WHERE LegacyUserId IS NOT NULL");
     }
 }
 ```
@@ -419,4 +383,4 @@ If a rollback fails, the runner rolls back its transaction, and the migration st
 
 A `try`/`catch` in `Up()` can't handle an error from the migration's operations, in an auto-reversing migration or any other. `Up()` only collects them, and the runner executes them after it returns. Only checks such as `Schema.Table("Users").Exists()` query the database during `Up()`.
 
-Auto-reversing migrations in FluentMigrator provide a powerful way to reduce boilerplate code while maintaining clean rollback capabilities. Use them for structural changes while always implementing custom Down() methods for data operations and complex business logic.
+Auto-reversing migrations in FluentMigrator provide a powerful way to reduce boilerplate code while maintaining clean rollback capabilities. Use them for structural changes, and use `Migration` with your own `Down()` for data changes and complex business logic.

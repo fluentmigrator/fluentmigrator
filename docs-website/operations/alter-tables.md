@@ -190,7 +190,7 @@ public class ProviderSpecificDocumentation : Migration
                     EXEC sys.sp_dropextendedproperty @name=N'MS_Description', @level0type=N'SCHEMA', @level0name='dbo', @level1type=N'TABLE', @level1name='OldTable'
             ");
 
-        IfDatabase(ProcessorIdConstants.PostgreSql)
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
             .Execute.Sql("COMMENT ON TABLE \"OldTable\" IS NULL");
     }
 

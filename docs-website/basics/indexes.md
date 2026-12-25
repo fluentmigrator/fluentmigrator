@@ -172,7 +172,11 @@ The legacy `NullsNotDistinct()` emits a `WHERE column IS NOT NULL` filter on SQL
 
 ### Filtered Indexes
 
+SQL Server and PostgreSQL each have their own `Filter()` method. Import `FluentMigrator.SqlServer` or `FluentMigrator.Postgres`, not both: the call would be ambiguous. Each method only works on its own database. On the other one, the index is created without the filter.
+
 ```csharp
+using FluentMigrator.SqlServer;
+
 public class FilteredIndexes : Migration
 {
     public override void Up()
@@ -184,8 +188,7 @@ public class FilteredIndexes : Migration
             .WithColumn("OrderDate").AsDateTime().NotNullable()
             .WithColumn("CompletedDate").AsDateTime().Nullable();
 
-        // Filtered index for SQL Server, or PostgreSQL
-        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.Postgres).Delegate(() =>
+        IfDatabase(ProcessorIdConstants.SqlServer).Delegate(() =>
         {
             Create.Index("IX_Orders_CustomerId_Active")
                 .OnTable("Orders")
@@ -204,15 +207,12 @@ public class FilteredIndexes : Migration
 
     public override void Down()
     {
-        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.Postgres).Delegate(() =>
-        {
-            Delete.Index("IX_Orders_CustomerId_Active").OnTable("Orders");
-            Delete.Index("IX_Orders_CompletedDate").OnTable("Orders");
-        });
         Delete.Table("Orders");
     }
 }
 ```
+
+In a PostgreSQL filter, quote names with capital letters: `.Filter("\"Status\" = 'Active'")`. See [PostgreSQL partial indexes](../providers/postgresql.md#partial-indexes).
 
 ## Database-Specific Index Features
 

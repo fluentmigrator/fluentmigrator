@@ -217,22 +217,22 @@ public class BasicDeleteOperations : Migration
 {
     public override void Up()
     {
-        // Delete specific rows
+        // Delete every row that has this value
         Delete.FromTable("Users")
             .Row(new { Name = "John Doe" });
 
-        // Delete multiple rows with condition
+        // With more than one value, a row must match all of them
         Delete.FromTable("Users")
-            .Where(new { IsActive = false });
+            .Row(new { IsActive = false, Department = "Sales" });
 
         // For complex operations, using raw SQL helper (Fluent Migrator 7.0+):
         Delete.FromTable("Users")
-            .Where(new
+            .Row(new
             {
                 CreatedAt = RawSql.Insert("< '2020-01-01'")
             });
 
-        // Equivalent to :
+        // Equivalent to (on PostgreSQL, quote the names):
         Execute.Sql("DELETE FROM Users WHERE CreatedAt < '2020-01-01'");
     }
 
@@ -295,10 +295,10 @@ public class DataTypeConversions : Migration
             SET PriceDecimal = TRY_CONVERT(DECIMAL(10,2), PriceString)
             WHERE ISNUMERIC(PriceString) = 1");
 
-        IfDatabase(ProcessorIdConstants.Postgres).Execute.Sql(@"
-            UPDATE Products
-            SET PriceDecimal = CASE
-                WHEN PriceString ~ '^[0-9]+\.?[0-9]*$' THEN PriceString::DECIMAL(10,2)
+        IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql(@"
+            UPDATE ""Products""
+            SET ""PriceDecimal"" = CASE
+                WHEN ""PriceString"" ~ '^[0-9]+\.?[0-9]*$' THEN ""PriceString""::DECIMAL(10,2)
                 ELSE NULL
             END");
 
@@ -308,6 +308,11 @@ public class DataTypeConversions : Migration
                 WHEN PriceString REGEXP '^[0-9]+\.?[0-9]*$' THEN CAST(PriceString AS DECIMAL(10,2))
                 ELSE NULL
             END");
+
+        // Prices that couldn't be converted
+        Update.Table("Products")
+            .Set(new { PriceDecimal = 0.00m })
+            .Where(new { PriceDecimal = RawSql.Insert("IS NULL") });
 
         // Make new column not nullable after successful conversion
         Alter.Column("PriceDecimal").OnTable("Products")
@@ -327,11 +332,11 @@ public class DataTypeConversions : Migration
         Alter.Table("Products")
             .AddColumn("PriceString").AsString(50).Nullable();
 
-        Execute.Sql("UPDATE Products SET PriceString = CAST(PriceDecimal AS VARCHAR(50))");
+        IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("UPDATE Products SET PriceString = CAST(PriceDecimal AS VARCHAR(50))");
+        IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql(@"UPDATE ""Products"" SET ""PriceString"" = CAST(""PriceDecimal"" AS VARCHAR(50))");
+        IfDatabase(ProcessorIdConstants.MySql).Execute.Sql("UPDATE Products SET PriceString = CAST(PriceDecimal AS CHAR(50))");
 
         Delete.Column("PriceDecimal").FromTable("Products");
-
-        Rename.Column("PriceString").OnTable("Products").To("Price");
     }
 }
 ```

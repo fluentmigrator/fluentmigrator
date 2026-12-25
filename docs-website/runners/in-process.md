@@ -404,10 +404,14 @@ runner.Rollback(3); // Rollback last 3 migrations
 
 ### List Applied Migrations
 ```csharp
-var appliedMigrations = runner.GetExecutedMigrations();
-foreach (var migration in appliedMigrations)
+// Log every migration, and whether it is applied
+runner.ListMigrations();
+
+// Or get the versions of the applied migrations
+var versionLoader = scope.ServiceProvider.GetRequiredService<IVersionLoader>();
+foreach (var version in versionLoader.VersionInfo.AppliedMigrations())
 {
-    Console.WriteLine($"Applied: {migration}");
+    Console.WriteLine($"Applied: {version}");
 }
 ```
 

@@ -230,32 +230,43 @@ public class AddUserTierSystemForBillingRestructure : Migration
 
 ### 1. Migration Testing Patterns
 
+These tests use NUnit, and [Dapper](https://github.com/DapperLib/Dapper) to query the database. A file holds the database, because each connection to `Data Source=:memory:` opens a new, empty one.
+
 ```csharp
+using Dapper;
+
 // Create a base test class for migration testing
 public abstract class MigrationTestBase
 {
-    protected IServiceProvider ServiceProvider { get; private set; }
+    private string _databasePath;
+    private ServiceProvider _serviceProvider;
+
+    protected string ConnectionString => $"Data Source={_databasePath}";
     protected IMigrationRunner Runner { get; private set; }
 
     [SetUp]
     public void SetUp()
     {
-        var services = new ServiceCollection()
+        _databasePath = Path.GetTempFileName();
+
+        _serviceProvider = new ServiceCollection()
             .AddFluentMigratorCore()
             .ConfigureRunner(rb => rb
                 .AddSQLite()
-                .WithGlobalConnectionString("Data Source=:memory:")
+                .WithGlobalConnectionString(ConnectionString)
                 .ScanIn(Assembly.GetExecutingAssembly()).For.Migrations())
-            .AddLogging(lb => lb.AddFluentMigratorConsole());
+            .AddLogging(lb => lb.AddFluentMigratorConsole())
+            .BuildServiceProvider(false);
 
-        ServiceProvider = services.BuildServiceProvider(false);
-        Runner = ServiceProvider.GetRequiredService<IMigrationRunner>();
+        Runner = _serviceProvider.GetRequiredService<IMigrationRunner>();
     }
 
     [TearDown]
     public void TearDown()
     {
-        ServiceProvider?.Dispose();
+        _serviceProvider?.Dispose();
+        SqliteConnection.ClearAllPools();
+        File.Delete(_databasePath);
     }
 }
 
@@ -273,7 +284,7 @@ public class AddUserEmailMigrationTests : MigrationTestBase
         Runner.MigrateUp(202401201100); // Run our specific migration
 
         // Assert
-        using var connection = new SqliteConnection("Data Source=:memory:");
+        using var connection = new SqliteConnection(ConnectionString);
         connection.Open();
 
         var columnExists = connection.ExecuteScalar<int>(@"
@@ -281,7 +292,7 @@ public class AddUserEmailMigrationTests : MigrationTestBase
             FROM pragma_table_info('Users')
             WHERE name = 'Email'") > 0;
 
-        Assert.IsTrue(columnExists, "Email column should exist after migration");
+        Assert.That(columnExists, Is.True, "Email column should exist after migration");
     }
 
     [Test]
@@ -294,7 +305,7 @@ public class AddUserEmailMigrationTests : MigrationTestBase
         Runner.MigrateDown(202401201000);
 
         // Assert
-        using var connection = new SqliteConnection("Data Source=:memory:");
+        using var connection = new SqliteConnection(ConnectionString);
         connection.Open();
 
         var columnExists = connection.ExecuteScalar<int>(@"
@@ -302,7 +313,7 @@ public class AddUserEmailMigrationTests : MigrationTestBase
             FROM pragma_table_info('Users')
             WHERE name = 'Email'") > 0;
 
-        Assert.IsFalse(columnExists, "Email column should not exist after rollback");
+        Assert.That(columnExists, Is.False, "Email column should not exist after rollback");
     }
 
     [Test]
@@ -312,7 +323,7 @@ public class AddUserEmailMigrationTests : MigrationTestBase
         Runner.MigrateUp(202401201000);
 
         // Insert test data
-        using var connection = new SqliteConnection("Data Source=:memory:");
+        using var connection = new SqliteConnection(ConnectionString);
         connection.Open();
         connection.Execute("INSERT INTO Users (Username, Status, CreatedAt) VALUES ('testuser', 'Active', datetime('now'))");
 
@@ -323,11 +334,11 @@ public class AddUserEmailMigrationTests : MigrationTestBase
 
         // Assert
         var newCount = connection.ExecuteScalar<int>("SELECT COUNT(*) FROM Users");
-        Assert.AreEqual(originalCount, newCount, "Migration should preserve existing data");
+        Assert.That(newCount, Is.EqualTo(originalCount), "Migration should preserve existing data");
 
         // Verify new column is present and nullable
         var emailValue = connection.ExecuteScalar("SELECT Email FROM Users WHERE Username = 'testuser'");
-        Assert.IsNull(emailValue, "New Email column should be nullable for existing records");
+        Assert.That(emailValue, Is.Null, "New Email column should be nullable for existing records");
     }
 }
 ```
@@ -335,11 +346,13 @@ public class AddUserEmailMigrationTests : MigrationTestBase
 ### 2. Integration Testing
 
 ```csharp
+using Dapper;
+
 [TestFixture]
 public class DatabaseMigrationIntegrationTests
 {
     private string _connectionString;
-    private IServiceProvider _serviceProvider;
+    private ServiceProvider _serviceProvider;
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
@@ -361,6 +374,7 @@ public class DatabaseMigrationIntegrationTests
     public void OneTimeTearDown()
     {
         _serviceProvider?.Dispose();
+        SqliteConnection.ClearAllPools();
         if (File.Exists("test_migration_db.sqlite"))
             File.Delete("test_migration_db.sqlite");
     }
@@ -384,7 +398,7 @@ public class DatabaseMigrationIntegrationTests
             ORDER BY name");
 
         var expectedTables = new[] { "Users", "Companies", "Orders", "VersionInfo" };
-        CollectionAssert.IsSubsetOf(expectedTables, tables.ToList());
+        Assert.That(expectedTables, Is.SubsetOf(tables));
 
         // Test rollback of last few migrations
         Assert.DoesNotThrow(() => runner.Rollback(3));
@@ -392,20 +406,9 @@ public class DatabaseMigrationIntegrationTests
         // Test re-applying migrations
         Assert.DoesNotThrow(() => runner.MigrateUp());
     }
-
-    [Test]
-    public void Migration_ShouldHandleConcurrentExecution()
-    {
-        // Test that migration runner handles concurrent execution properly
-        var runner1 = _serviceProvider.GetRequiredService<IMigrationRunner>();
-        var runner2 = _serviceProvider.GetRequiredService<IMigrationRunner>();
-
-        var task1 = Task.Run(() => runner1.MigrateUp());
-        var task2 = Task.Run(() => runner2.MigrateUp());
-
-        Assert.DoesNotThrow(() => Task.WaitAll(task1, task2));
-    }
 }
 ```
+
+A runner doesn't protect against another one that migrates the same database at the same time. See [How can I run migrations safely from multiple application servers?](../intro/faq.md#how-can-i-run-migrations-safely-from-multiple-application-servers)
 
 This comprehensive best practices guide provides the foundation for successful database migrations with FluentMigrator. Following these patterns will help ensure your migrations are reliable, maintainable, and safe for production deployment.

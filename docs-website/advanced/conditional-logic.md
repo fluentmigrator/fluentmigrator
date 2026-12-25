@@ -13,7 +13,7 @@ It can take a single provider name or an array of provider names, or a custom pr
 IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("...");
 
 // Matches multiple providers
-IfDatabase(new[] { ProcessorIdConstants.SqlServer, ProcessorIdConstants.Postgres }).Execute.Sql("...");
+IfDatabase(new[] { ProcessorIdConstants.SqlServer, ProcessorIdConstants.PostgreSQL }).Execute.Sql("...");
 
 // Custom predicate function
 IfDatabase(db =>
@@ -21,6 +21,8 @@ IfDatabase(db =>
     db.StartsWith(ProcessorIdConstants.Postgres, StringComparison.InvariantCultureIgnoreCase)
 ).Execute.Sql("...");
 ```
+
+Use `ProcessorIdConstants.PostgreSQL` for PostgreSQL. In 8.0.1 and earlier, `ProcessorIdConstants.Postgres` doesn't match PostgreSQL 10 or later, and the statements are skipped without an error.
 
 ### Provider Detection
 
@@ -42,9 +44,12 @@ public class DatabaseProviderConditionals : Migration
             WHERE Name IS NOT NULL");
 
         // PostgreSQL specific features
-        IfDatabase(ProcessorIdConstants.Postgres).Execute.Sql(@"
-                    CREATE INDEX IX_CrossPlatformTable_JsonData
-                    ON CrossPlatformTable USING GIN (JsonData)");
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
+            .Alter.Table("CrossPlatformTable").AddColumn("JsonData").AsCustom("jsonb").Nullable();
+
+        IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql(@"
+            CREATE INDEX ""IX_CrossPlatformTable_JsonData""
+            ON ""CrossPlatformTable"" USING GIN (""JsonData"")");
 
         // MySQL specific features
         IfDatabase(ProcessorIdConstants.MySql).Execute.Sql("ALTER TABLE CrossPlatformTable ENGINE=InnoDB");
@@ -284,9 +289,10 @@ public class FeatureFlagConditionals : Migration
             .AddColumn("SearchKeywords").AsString(1000).Nullable()
             .AddColumn("SearchRanking").AsInt32().NotNullable().WithDefaultValue(0);
 
-        // Create full-text search support
-        IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("CREATE FULLTEXT CATALOG SearchCatalog AS DEFAULT");
-        IfDatabase(ProcessorIdConstants.Postgres).Execute.Sql("ALTER TABLE FeatureBasedTable ADD COLUMN SearchVector tsvector");
+        // Create full-text search support. SQL Server can't create a full-text catalog in a transaction,
+        // so that needs a separate migration with TransactionBehavior.None
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
+            .Alter.Table("FeatureBasedTable").AddColumn("SearchVector").AsCustom("tsvector").Nullable();
     }
 
     private void EnableAdvancedAnalytics()
@@ -319,12 +325,16 @@ public class FeatureFlagConditionals : Migration
 
     public override void Down()
     {
-        // Clean up feature-specific tables and columns
-        Execute.Sql("DROP TABLE IF EXISTS SecurityEvents");
-        Execute.Sql("DROP TABLE IF EXISTS AnalyticsSummary");
-        Execute.Sql("DROP TABLE IF EXISTS AnalyticsEvents");
+        // The feature flags can have changed since Up() ran, so check the database, not the flags
+        if (Schema.Table("AnalyticsSummary").Exists())
+        {
+            Delete.Table("AnalyticsSummary");
+        }
 
-        IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("DROP FULLTEXT INDEX ON FeatureBasedTable");
+        if (Schema.Table("AnalyticsEvents").Exists())
+        {
+            Delete.Table("AnalyticsEvents");
+        }
 
         Delete.Table("FeatureBasedTable");
     }
