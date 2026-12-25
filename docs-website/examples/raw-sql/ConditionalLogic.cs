@@ -15,11 +15,16 @@
 namespace DocsExamples.RawSqlHelper.ConditionalLogic;
 
 #region ConditionalLogic
+using System;
+
 using FluentMigrator;
 
 [Migration(1)]
 public class AdvancedRawSqlMigration : Migration
 {
+    // A fixed key, so that Down() deletes only this row
+    private static readonly Guid AdminId = new Guid("7dc0f34b-24b7-4a7d-84a4-d45b12a37915");
+
     public override void Up()
     {
         // Insert default admin user with appropriate timestamps
@@ -27,6 +32,7 @@ public class AdvancedRawSqlMigration : Migration
         {
             Insert.IntoTable("Users").Row(new
             {
+                Id = AdminId,
                 Username = "admin",
                 Email = "admin@company.com",
                 CreatedAt = RawSql.Insert("GETUTCDATE()"),
@@ -39,6 +45,7 @@ public class AdvancedRawSqlMigration : Migration
         {
             Insert.IntoTable("Users").Row(new
             {
+                Id = AdminId,
                 Username = "admin",
                 Email = "admin@company.com",
                 CreatedAt = RawSql.Insert("NOW()"),
@@ -50,7 +57,8 @@ public class AdvancedRawSqlMigration : Migration
 
     public override void Down()
     {
-        Delete.FromTable("Users").Row(new { Username = "admin" });
+        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.PostgreSQL)
+            .Delete.FromTable("Users").Row(new { Id = AdminId });
     }
 }
 #endregion ConditionalLogic

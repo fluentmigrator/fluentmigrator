@@ -144,17 +144,17 @@ public class RawSqlExampleTests : DocumentationExampleTestBase
     [Test]
     public void ConditionalLogic()
     {
-        Sql($"CREATE TABLE \"Users\" (\"Username\" varchar(50), \"Email\" varchar(50), \"CreatedAt\" {DateTimeType}, "
+        Sql($"CREATE TABLE \"Users\" (\"Id\" {Guid}, \"Username\" varchar(50), \"Email\" varchar(50), \"CreatedAt\" {DateTimeType}, "
             + $"\"SecurityStamp\" varchar(36), \"IsActive\" {Boolean})");
-        Sql("INSERT INTO \"Users\" (\"Username\") VALUES ('someone')");
+        Sql("INSERT INTO \"Users\" (\"Username\", \"Email\") VALUES ('admin', 'earlier')");
 
         MigrateUp<AdvancedRawSqlMigration>();
-        Scalar<int>("SELECT COUNT(*) FROM \"Users\" WHERE \"Username\" = 'admin' AND \"CreatedAt\" IS NOT NULL "
+        Scalar<int>("SELECT COUNT(*) FROM \"Users\" WHERE \"Email\" = 'admin@company.com' AND \"CreatedAt\" IS NOT NULL "
             + $"AND {(IsSqlServer ? "LEN" : "LENGTH")}(\"SecurityStamp\") = 36").ShouldBe(1);
 
         Rollback<AdvancedRawSqlMigration>();
         Scalar<int>("SELECT COUNT(*) FROM \"Users\"").ShouldBe(1);
-        Scalar<string>("SELECT \"Username\" FROM \"Users\"").ShouldBe("someone");
+        Scalar<string>("SELECT \"Email\" FROM \"Users\"").ShouldBe("earlier");
     }
 
     [Test]
