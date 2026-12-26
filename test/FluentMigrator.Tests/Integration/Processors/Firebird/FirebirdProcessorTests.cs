@@ -498,8 +498,8 @@ namespace FluentMigrator.Tests.Integration.Processors.Firebird
         }
 
         /// <summary>
-        /// FirebirdGenerator doesn't implement ITransactionScriptGenerator, and FirebirdProcessor opts out of scripted
-        /// transactions (#2529), so preview writes no transaction statements: only the operation's comment.
+        /// FirebirdGenerator has no transaction statements for scripts, and FirebirdProcessor opts out of scripted
+        /// transactions (#2529), so preview writes a comment that says so (#2540) and the operation's comment.
         /// </summary>
         [Test]
         public void CallingProcessWithPerformDbOperationExpressionWhenInPreviewOnlyModeWillNotMakeDbChanges()
@@ -550,7 +550,8 @@ namespace FluentMigrator.Tests.Integration.Processors.Firebird
                 temporaryDatabase.Dispose();
             }
 
-            output.ToString().ShouldBeScript(@"/* Performing DB Operation */
+            output.ToString().ShouldBeScript(@"/* This script has no transaction statements for Firebird. An error partway can leave the earlier statements in place, so run it with a client that stops at the first error. */
+/* Performing DB Operation */
 ");
         }
 

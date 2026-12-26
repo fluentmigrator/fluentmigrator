@@ -77,8 +77,8 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         /// <remarks>
         /// <para>
-        /// This one setting has two effects for a generator that implements
-        /// <see cref="Generators.ITransactionScriptGenerator"/> and says, through
+        /// This one setting has two effects for a generator that has transaction statements
+        /// (<see cref="Generators.IScriptGenerator"/>) and says, through
         /// <see cref="Generators.ITransactionalDdlSupport"/>, whether its database rolls DDL back:
         /// </para>
         /// <list type="bullet">
@@ -98,7 +98,7 @@ namespace FluentMigrator.Runner.Processors
         /// </list>
         /// <para>
         /// For any other generator (Firebird and DB2 among the built-in ones) there are no statements to write.
-        /// When <c>true</c>, a preview or connectionless script says so in a comment before its first statement. When
+        /// When <c>true</c>, a preview or connectionless script says so in a comment before its first migration. When
         /// <c>false</c>, it has no such comment.
         /// </para>
         /// </remarks>

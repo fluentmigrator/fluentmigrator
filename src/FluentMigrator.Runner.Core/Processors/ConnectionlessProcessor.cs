@@ -42,10 +42,10 @@ namespace FluentMigrator.Runner.Processors
     /// how a script is produced. The runner selects it when <see cref="Initialization.RunnerOptions.NoConnection"/> is
     /// set or when no connection string is configured.
     /// </remarks>
-    public class ConnectionlessProcessor: IMigrationProcessor, ITransactionScriptingProcessor
+    public class ConnectionlessProcessor: IMigrationProcessor, IScriptingProcessor
     {
         [NotNull] private readonly ILogger _logger;
-        [NotNull] private readonly TransactionScriptWriter _transactionScript;
+        [NotNull] private readonly SqlScriptWriter _scriptWriter;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FluentMigrator.Runner.Processors.ConnectionlessProcessor"/> class.
@@ -75,7 +75,7 @@ namespace FluentMigrator.Runner.Processors
             var generator = generatorAccessor.Generator;
             DatabaseType = string.IsNullOrEmpty(accessorOptions.Value.ProcessorId) ? generator.GeneratorId : accessorOptions.Value.ProcessorId;
             Generator = generator;
-            _transactionScript = new TransactionScriptWriter(generator, logger, options?.Value, () => DatabaseType);
+            _scriptWriter = new SqlScriptWriter(generator, logger, options?.Value, () => DatabaseType);
         }
 
         /// <summary>
@@ -109,7 +109,7 @@ namespace FluentMigrator.Runner.Processors
             DatabaseType = processorIds.FirstOrDefault() ?? generator.GeneratorId;
             DatabaseTypeAliases = processorIds.Count == 0 ? Array.Empty<string>() : processorIds.Skip(1).ToArray();
             Generator = generator;
-            _transactionScript = new TransactionScriptWriter(generator, logger, options?.Value, () => DatabaseType);
+            _scriptWriter = new SqlScriptWriter(generator, logger, options?.Value, () => DatabaseType);
         }
 
         /// <summary>
@@ -157,31 +157,33 @@ namespace FluentMigrator.Runner.Processors
 
         /// <inheritdoc />
         /// <remarks>
-        /// <c>true</c> when the generator implements <see cref="ITransactionScriptGenerator"/>, knows whether DDL is
-        /// rolled back (<see cref="ITransactionalDdlSupport"/>), and <see cref="ProcessorOptions.ScriptTransactions"/> is
-        /// set.
+        /// <c>true</c> when the generator has transaction statements (<see cref="IScriptGenerator"/>), its database rolls
+        /// DDL back (<see cref="ITransactionalDdlSupport"/>), and <see cref="ProcessorOptions.ScriptTransactions"/> is set.
         /// </remarks>
-        public bool ScriptsTransactions => _transactionScript.Enabled;
+        public bool ScriptsTransactions => _scriptWriter.WritesTransactions;
+
+        /// <inheritdoc />
+        public void WriteScriptHeader() => _scriptWriter.WriteHeader(executes: false);
 
         /// <inheritdoc />
         /// <remarks>Writes the generator's begin statement, if any, into the script.</remarks>
         public void BeginTransaction()
         {
-            _transactionScript.Begin();
+            _scriptWriter.BeginTransaction();
         }
 
         /// <inheritdoc />
         /// <remarks>Writes the generator's commit statement into the script when a scripted transaction is open.</remarks>
         public void CommitTransaction()
         {
-            _transactionScript.Commit();
+            _scriptWriter.CommitTransaction();
         }
 
         /// <inheritdoc />
         /// <remarks>Writes the generator's rollback statement into the script when a scripted transaction is open.</remarks>
         public void RollbackTransaction()
         {
-            _transactionScript.Rollback();
+            _scriptWriter.RollbackTransaction();
         }
 
         /// <inheritdoc />
@@ -195,17 +197,10 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         /// <param name="sql">The SQL statement to be executed.</param>
         /// <remarks>
-        /// This method logs the provided SQL statement using the associated <see cref="ILogger"/> instance. When the
-        /// script gets no transaction statements, a comment before the first statement says so, unless
-        /// <see cref="ProcessorOptions.ScriptTransactions"/> is off.
+        /// This method logs the provided SQL statement using the associated <see cref="ILogger"/> instance.
         /// </remarks>
         protected void Process([StringSyntax("sql")] string sql)
         {
-            if (!ScriptsTransactions && !string.IsNullOrEmpty(sql))
-            {
-                _transactionScript.WriteNoTransactionsComment();
-            }
-
             _logger.LogSql(sql);
         }
 

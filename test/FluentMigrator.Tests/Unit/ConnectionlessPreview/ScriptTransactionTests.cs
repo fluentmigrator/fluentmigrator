@@ -20,10 +20,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 
+using FluentMigrator.Infrastructure;
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Generators;
 using FluentMigrator.Runner.Generators.DB2;
+using FluentMigrator.Runner.Generators.DB2.iSeries;
 using FluentMigrator.Runner.Generators.Firebird;
 using FluentMigrator.Runner.Generators.Hana;
 using FluentMigrator.Runner.Generators.MySql;
@@ -54,8 +57,8 @@ using Shouldly;
 namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
 {
     /// <summary>
-    /// Transaction statements in preview and connectionless scripts (#1047, #2529), and <c>NoConnection</c> selecting
-    /// the connectionless processor (#2527).
+    /// The header and the transaction statements of preview and connectionless scripts (#1047, #2529), and
+    /// <c>NoConnection</c> selecting the connectionless processor (#2527).
     /// </summary>
     [TestFixture]
     [Category("ConnectionlessPreview")]
@@ -63,6 +66,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
     {
         private const string BasicNamespace = "FluentMigrator.Tests.Unit.ConnectionlessPreview.ScriptTransactions.Basic";
         private const string WithoutTransactionNamespace = "FluentMigrator.Tests.Unit.ConnectionlessPreview.ScriptTransactions.WithoutTransaction";
+        private const string OnlyWithoutTransactionNamespace = "FluentMigrator.Tests.Unit.ConnectionlessPreview.ScriptTransactions.OnlyWithoutTransaction";
         private const string WithFailingStatementNamespace = "FluentMigrator.Tests.Unit.ConnectionlessPreview.ScriptTransactions.WithFailingStatement";
 
         // The provider snapshots in ConnectionlessPreviewTests use this one.
@@ -96,6 +100,12 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             yield return Generator("Oracle", new OracleGenerator(), TransactionalDdl.No, null, null, "COMMIT;", "ROLLBACK;");
             yield return Generator("Snowflake", new SnowflakeGenerator(SnowflakeOptions.QuotingDisabled()), TransactionalDdl.No, null, "BEGIN TRANSACTION;", "COMMIT;", "ROLLBACK;");
             yield return Generator("Hana", new HanaGenerator(), TransactionalDdl.No, null, null, "COMMIT;", "ROLLBACK;");
+
+            // No transaction statements yet. Firebird needs commit points in the middle of a migration, and the DB2 rows of
+            // the ADR are still to be confirmed.
+            yield return Generator("Firebird", new FirebirdGenerator(FirebirdOptions.StandardBehaviour()), TransactionalDdl.Yes, null, null, null, null);
+            yield return Generator("DB2", new Db2Generator(), TransactionalDdl.Yes, null, null, null, null);
+            yield return Generator("DB2 iSeries", new Db2ISeriesGenerator(), TransactionalDdl.Unknown, null, null, null, null);
         }
 
         [TestCaseSource(nameof(GeneratorCases))]
@@ -107,7 +117,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             string commit,
             string rollback)
         {
-            var script = generator.ShouldBeAssignableTo<ITransactionScriptGenerator>();
+            var script = generator.ShouldBeAssignableTo<IScriptGenerator>();
 
             generator.ShouldBeAssignableTo<ITransactionalDdlSupport>().TransactionalDdl.ShouldBe(transactionalDdl);
             script.GenerateScriptPrologue().ShouldBe(prologue);
@@ -117,15 +127,219 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         }
 
         /// <summary>
-        /// Not implemented yet, so their scripts have no transaction statements, only a comment that says so (#2540):
-        /// Firebird needs commit points in the middle of a migration, and the DB2 rows of the ADR are still to be
-        /// confirmed.
+        /// The interface is optional for a third party, and not for FluentMigrator's own providers. This looks at every
+        /// provider assembly next to the tests, so that it includes a provider added later.
         /// </summary>
         [Test]
-        public void FirebirdAndDb2DoNotScriptTransactionsYet()
+        public void EveryPackagedGeneratorImplementsIScriptGenerator()
         {
-            new FirebirdGenerator(FirebirdOptions.StandardBehaviour()).ShouldNotBeAssignableTo<ITransactionScriptGenerator>();
-            new Db2Generator().ShouldNotBeAssignableTo<ITransactionScriptGenerator>();
+            var generators = Directory.GetFiles(AppContext.BaseDirectory, "FluentMigrator.Runner.*.dll")
+                .Select(path => Assembly.Load(AssemblyName.GetAssemblyName(path)))
+                .Where(assembly => assembly != typeof(IScriptGenerator).Assembly)
+                .ToDictionary(
+                    assembly => assembly.GetName().Name,
+                    assembly => assembly.GetTypes()
+                        .Where(type => typeof(IMigrationGenerator).IsAssignableFrom(type) && type.IsClass && !type.IsAbstract)
+                        .ToList());
+
+            // Without this, the test would pass if it found no assemblies or no generators.
+            generators.Keys.ShouldContain(typeof(SqlServer2016Generator).Assembly.GetName().Name);
+            generators.Where(provider => provider.Value.Count == 0).Select(provider => provider.Key).ShouldBeEmpty();
+
+            generators.SelectMany(provider => provider.Value)
+                .Where(type => !typeof(IScriptGenerator).IsAssignableFrom(type))
+                .ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// Only a preview needs what the interface provides, so a live run says nothing about it: no error, no warning and
+        /// no comment.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AThirdPartyGeneratorWithoutTheInterfaceRunsAsBefore(bool transactionPerSession)
+        {
+            var database = Path.Combine(_directory, "third-party.db");
+
+            var run = Run(
+                builder => builder.AddThirdParty(),
+                BasicNamespace,
+                previewOnly: false,
+                runner: options => options.TransactionPerSession = transactionPerSession,
+                connectionString: $"Data Source={database}");
+
+            run.Processor.ShouldBeOfType<ThirdPartyProcessor>();
+            run.Generator.ShouldNotBeAssignableTo<IScriptGenerator>();
+            Query(database, "SELECT COUNT(*) FROM \"A\"").ShouldBe(1L);
+            run.Sql.ShouldBe(ScriptOfEarlierVersions());
+            run.All.ShouldNotContain(message => message.Contains(nameof(IScriptGenerator)));
+            run.ScriptHeader.ShouldBeEmpty();
+            run.Problems.ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// A preview works too. It has the statements that earlier versions wrote, after a comment that says why there are no
+        /// transaction statements.
+        /// </summary>
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void AThirdPartyGeneratorWithoutTheInterfaceGetsAPreviewWithAComment(bool connected, bool transactionPerSession)
+        {
+            var run = Run(
+                builder => builder.AddThirdParty(),
+                BasicNamespace,
+                previewOnly: true,
+                runner: options =>
+                {
+                    options.TransactionPerSession = transactionPerSession;
+                    if (!connected)
+                    {
+                        PreviewFromNothing(options);
+                    }
+                },
+                connectionString: connected ? $"Data Source={Path.Combine(_directory, "third-party-preview.db")}" : null);
+
+            run.Processor.ShouldBeOfType(connected ? typeof(ThirdPartyProcessor) : typeof(ConnectionlessProcessor));
+            run.Generator.ShouldNotBeAssignableTo<IScriptGenerator>();
+            run.Sql.ShouldBe(ScriptOfEarlierVersions());
+            run.Say.Count(s => s == "This script has no transaction statements, because the SQL generator for ThirdParty doesn't implement IScriptGenerator. An error partway can leave the earlier statements in place, so run it with a client that stops at the first error.").ShouldBe(1);
+            IndexOf(run, nameof(IScriptGenerator)).ShouldBeLessThan(IndexOf(run, run.Sql.First()));
+            run.ScriptHeader.ShouldBeEmpty();
+            run.Problems.ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// Someone who asked for scripts without transaction statements doesn't need to hear why there are none.
+        /// </summary>
+        [Test]
+        public void ScriptTransactionsOffLeavesOutTheCommentAboutTheMissingInterface()
+        {
+            var run = Run(builder => builder.AddThirdParty(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing, scriptTransactions: false);
+
+            run.Sql.ShouldBe(ScriptOfEarlierVersions());
+            run.All.ShouldNotContain(message => message.Contains(nameof(IScriptGenerator)));
+        }
+
+        /// <summary>
+        /// If the generator says that DDL commits on its own, that is the reason, and the interface wouldn't change it.
+        /// </summary>
+        [Test]
+        public void AThirdPartyGeneratorWhoseDdlCommitsGetsThatComment()
+        {
+            var generator = new Mock<IMigrationGenerator>();
+            generator.As<ITransactionalDdlSupport>().Setup(g => g.TransactionalDdl).Returns(TransactionalDdl.No);
+
+            var preview = new Captured();
+            new SqlScriptWriter(generator.Object, new CaptureLoggerProvider(preview).CreateLogger("preview"), new ProcessorOptions(), () => "ThirdParty")
+                .WriteHeader(executes: false);
+
+            preview.All.ShouldBe(new[] { "ThirdParty commits each DDL statement on its own, so the migrations in this script are not wrapped in transactions." });
+        }
+
+        private static List<string> ScriptOfEarlierVersions() =>
+            Run(builder => builder.AddSQLite(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing, scriptTransactions: false).Sql;
+
+        /// <summary>
+        /// The header doesn't depend on a transaction: a script whose migrations all use <c>TransactionBehavior.None</c>
+        /// starts with it too.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AScriptWithoutAnyTransactionStartsWithTheHeader(bool previewOnly)
+        {
+            var run = Run(
+                builder => builder.AddSqlServer2016(),
+                OnlyWithoutTransactionNamespace,
+                previewOnly,
+                runner: options => options.NoConnection = true);
+
+            run.Sql.ShouldNotContain("BEGIN TRANSACTION;");
+            run.Sql.First().ShouldBe("SET XACT_ABORT ON;");
+            run.Sql.Count(s => s == "SET XACT_ABORT ON;").ShouldBe(1);
+            run.Say.Count(s => s.Contains("sqlcmd -b")).ShouldBe(1);
+            IndexOf(run, "sqlcmd -b").ShouldBeLessThan(IndexOf(run, "SET XACT_ABORT ON;"));
+        }
+
+        /// <summary>
+        /// With a connection, a live run does the same in its output file and leaves the console alone. A preview shows the
+        /// comments on the console too.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void WithAConnectionAScriptWithoutAnyTransactionStartsWithTheHeader(bool previewOnly)
+        {
+            var connectionString = $"Data Source={Path.Combine(_directory, "none.db")}";
+
+            // Creates the version table, which takes a transaction, so that the run under test has none.
+            Run(builder => builder.AddSQLite(), BasicNamespace, previewOnly: false, connectionString: connectionString);
+
+            var run = Run(builder => builder.AddSQLite(), OnlyWithoutTransactionNamespace, previewOnly, connectionString: connectionString);
+
+            run.Sql.ShouldNotContain("BEGIN TRANSACTION;");
+            var comments = previewOnly ? run.Say : run.ScriptHeader;
+            comments.Count(s => s.Contains("sqlite3 -bail")).ShouldBe(1);
+            run.All.Count(s => s.Contains("sqlite3 -bail")).ShouldBe(1);
+            IndexOf(run, "sqlite3 -bail").ShouldBeLessThan(IndexOf(run, run.Sql.First()));
+        }
+
+        [Test]
+        public void AScriptThatRevertsAMigrationWithoutTransactionStartsWithTheHeader()
+        {
+            var run = Run(
+                builder => builder.AddSqlServer2016(),
+                OnlyWithoutTransactionNamespace,
+                previewOnly: true,
+                runner: options => options.NoConnection = true,
+                migrate: runner => ((MigrationRunner)runner).ApplyMigrationDown(
+                    new MigrationInfo(3, TransactionBehavior.None, new ScriptTransactions.OnlyWithoutTransaction.CreateC()),
+                    useTransaction: false));
+
+            run.Sql.First().ShouldBe("SET XACT_ABORT ON;");
+            run.Sql[1].ShouldBe("DROP TABLE [dbo].[C];");
+        }
+
+        private static IEnumerable<TestCaseData> WaysToRemoveTheVersionTable()
+        {
+            yield return new TestCaseData((Action<IMigrationRunner>)(runner => runner.RollbackToVersion(0))).SetArgDisplayNames("RollbackToVersion");
+            yield return new TestCaseData((Action<IMigrationRunner>)(runner => ((MigrationRunner)runner).Rollback(1))).SetArgDisplayNames("Rollback");
+        }
+
+        /// <summary>
+        /// When no migration is left to revert, the script only removes the version table, which isn't a migration.
+        /// </summary>
+        [TestCaseSource(nameof(WaysToRemoveTheVersionTable))]
+        public void AScriptThatOnlyRemovesTheVersionTableStartsWithTheHeader(Action<IMigrationRunner> migrate)
+        {
+            var sqlServer = Run(builder => builder.AddSqlServer2016(), BasicNamespace, previewOnly: true, runner: options => options.NoConnection = true, migrate: migrate);
+            var db2 = Run(builder => builder.AddDb2(), BasicNamespace, previewOnly: true, runner: options => options.NoConnection = true, migrate: migrate);
+
+            sqlServer.Sql.ShouldBe(new[] { "SET XACT_ABORT ON;", "DROP TABLE [dbo].[VersionInfo];" });
+            db2.Script.ShouldBe(new[] { NoTransactionsComment("DB2"), "DROP TABLE VersionInfo;" });
+        }
+
+        /// <summary>
+        /// With transaction per session, the transaction begins before the first migration does. SQL Server's prologue
+        /// still comes first.
+        /// </summary>
+        [Test]
+        public void WithTransactionPerSessionTheHeaderComesBeforeTheTransaction()
+        {
+            var run = Run(
+                builder => builder.AddSqlServer2016(),
+                BasicNamespace,
+                previewOnly: true,
+                runner: options =>
+                {
+                    PreviewFromNothing(options);
+                    options.TransactionPerSession = true;
+                });
+
+            IndexOf(run, "sqlcmd -b").ShouldBeLessThan(IndexOf(run, "SET XACT_ABORT ON;"));
+            run.Sql.Take(2).ShouldBe(new[] { "SET XACT_ABORT ON;", "BEGIN TRANSACTION;" });
+            run.Sql.Count(s => s == "SET XACT_ABORT ON;").ShouldBe(1);
+            run.Sql.Last().ShouldBe("COMMIT TRANSACTION;");
         }
 
         [Test]
@@ -196,12 +410,24 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             run.Say.ShouldContain(s => s.Contains("sqlcmd -b"));
         }
 
-        [Test]
-        public void ADatabaseWhoseDdlCommitsGetsACommentInsteadOfBlocks()
+        private static IEnumerable<TestCaseData> DatabasesWhoseDdlCommits()
         {
-            var run = Run(builder => builder.AddMySql5(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
+            yield return Case("MySql5", builder => builder.AddMySql5());
+            yield return Case("OracleManaged", builder => builder.AddOracleManaged());
+            yield return Case("Snowflake", builder => builder.AddSnowflake());
+            yield return Case("Hana8", builder => builder.AddHana8());
+
+            static TestCaseData Case(string name, Action<IMigrationRunnerBuilder> configure) =>
+                new TestCaseData(configure).SetArgDisplayNames(name);
+        }
+
+        [TestCaseSource(nameof(DatabasesWhoseDdlCommits))]
+        public void ADatabaseWhoseDdlCommitsGetsACommentInsteadOfBlocks(Action<IMigrationRunnerBuilder> configure)
+        {
+            var run = Run(configure, BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
 
             run.Sql.ShouldNotContain("START TRANSACTION;");
+            run.Sql.ShouldNotContain("BEGIN TRANSACTION;");
             run.Sql.ShouldNotContain("COMMIT;");
             run.Say.Count(s => s.Contains("commits each DDL statement on its own")).ShouldBe(1);
         }
@@ -236,6 +462,19 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             var run = Run(builder => builder.AddOracleManaged(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
 
             run.Say.ShouldContain(s => s.Contains("WHENEVER SQLERROR EXIT FAILURE ROLLBACK"));
+        }
+
+        /// <summary>
+        /// DB2 rolls DDL back, but its generator has no commit statement yet. Its processor must not say that it scripts
+        /// transactions.
+        /// </summary>
+        [Test]
+        public void ADatabaseWithoutACommitStatementScriptsNoTransactions()
+        {
+            var run = Run(builder => builder.AddDb2(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
+
+            run.Processor.ShouldBeAssignableTo<IScriptingProcessor>().ScriptsTransactions.ShouldBeFalse();
+            run.Sql.ShouldNotContain(s => s.StartsWith("BEGIN") || s.StartsWith("COMMIT"));
         }
 
         [Test]
@@ -330,6 +569,35 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         {
             PreviewThroughTheProcessor(configureProvider, scriptTransactions: true).ShouldBe(new[] { NoTransactionsComment(databaseType), "FIRST", "SECOND" });
             PreviewThroughTheProcessor(configureProvider, scriptTransactions: false).ShouldBe(new[] { "FIRST", "SECOND" });
+        }
+
+        /// <summary>
+        /// A connected run has a real transaction, so its output file doesn't say so.
+        /// </summary>
+        [Test]
+        public void AConnectedRunDoesNotSaySo()
+        {
+            var connected = new Captured();
+            var writer = new SqlScriptWriter(
+                new Db2Generator(), new CaptureLoggerProvider(connected).CreateLogger("connected"), new ProcessorOptions(), () => "DB2");
+
+            writer.WriteHeader(executes: true);
+            writer.LogBeginTransaction();
+            writer.LogCommitTransaction();
+
+            connected.All.ShouldBeEmpty();
+        }
+
+        /// <summary>
+        /// The comment is part of the header, so a script without any transaction has it too.
+        /// </summary>
+        [Test]
+        public void AScriptWhoseMigrationsUseNoTransactionSaysSoToo()
+        {
+            var run = Run(builder => builder.AddDb2(), OnlyWithoutTransactionNamespace, previewOnly: true, runner: options => options.NoConnection = true);
+
+            run.Script.First().ShouldBe(NoTransactionsComment("DB2"));
+            run.Script.Skip(1).ShouldBe(run.Sql);
         }
 
         [Test]
@@ -445,20 +713,20 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         public void AConnectedRunLogsTheScriptAPreviewWrites(IMigrationGenerator generator)
         {
             var preview = new Captured();
-            var previewWriter = new TransactionScriptWriter(
+            var previewWriter = new SqlScriptWriter(
                 generator, new CaptureLoggerProvider(preview).CreateLogger("preview"), new ProcessorOptions(), () => "Db");
-            previewWriter.Begin();
-            previewWriter.Commit();
-            previewWriter.Begin();
-            previewWriter.Rollback();
+            previewWriter.BeginTransaction();
+            previewWriter.CommitTransaction();
+            previewWriter.BeginTransaction();
+            previewWriter.RollbackTransaction();
 
             var connected = new Captured();
-            var connectedWriter = new TransactionScriptWriter(
+            var connectedWriter = new SqlScriptWriter(
                 generator, new CaptureLoggerProvider(connected).CreateLogger("connected"), new ProcessorOptions(), () => "Db");
-            connectedWriter.LogBegin();
-            connectedWriter.LogCommit();
-            connectedWriter.LogBegin();
-            connectedWriter.LogRollback();
+            connectedWriter.LogBeginTransaction();
+            connectedWriter.LogCommitTransaction();
+            connectedWriter.LogBeginTransaction();
+            connectedWriter.LogRollbackTransaction();
 
             connected.Sql.ShouldBe(preview.Sql);
             connected.ScriptHeader.ShouldBe(preview.Say);
@@ -474,13 +742,13 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         [TestCaseSource(nameof(HeaderCases))]
         public void AConnectedRunWritesTheHeaderToTheScriptAndNotToTheConsole(IMigrationGenerator generator)
         {
-            var advice = ((ITransactionScriptGenerator)generator).StopOnErrorAdvice;
+            var advice = ((IScriptGenerator)generator).StopOnErrorAdvice;
 
-            var connected = WriteWithRealLoggers(generator, writer => writer.LogBegin());
+            var connected = WriteWithRealLoggers(generator, writer => writer.LogBeginTransaction());
             connected.Script.ShouldContain(advice);
             connected.Console.ShouldBeEmpty();
 
-            var preview = WriteWithRealLoggers(generator, writer => writer.Begin());
+            var preview = WriteWithRealLoggers(generator, writer => writer.BeginTransaction());
             preview.Script.ShouldBe(connected.Script);
             preview.Console.ShouldContain(advice);
         }
@@ -489,13 +757,13 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         public void AConnectedSqlServerRunStartsWithXactAbort()
         {
             var connected = new Captured();
-            var writer = new TransactionScriptWriter(
+            var writer = new SqlScriptWriter(
                 new SqlServer2016Generator(), new CaptureLoggerProvider(connected).CreateLogger("connected"), new ProcessorOptions(), () => "SqlServer2016");
 
-            writer.LogBegin();
-            writer.LogCommit();
-            writer.LogBegin();
-            writer.LogCommit();
+            writer.LogBeginTransaction();
+            writer.LogCommitTransaction();
+            writer.LogBeginTransaction();
+            writer.LogCommitTransaction();
 
             connected.Sql.ShouldBe(new[] { "SET XACT_ABORT ON;", "BEGIN TRANSACTION;", "COMMIT TRANSACTION;", "BEGIN TRANSACTION;", "COMMIT TRANSACTION;" });
         }
@@ -504,14 +772,14 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         public void ScriptTransactionsOffLeavesTheConnectedLogAlone()
         {
             var connected = new Captured();
-            var writer = new TransactionScriptWriter(
+            var writer = new SqlScriptWriter(
                 new SqlServer2016Generator(),
                 new CaptureLoggerProvider(connected).CreateLogger("connected"),
                 new ProcessorOptions { ScriptTransactions = false },
                 () => "SqlServer2016");
 
-            writer.LogBegin();
-            writer.LogCommit();
+            writer.LogBeginTransaction();
+            writer.LogCommitTransaction();
 
             connected.Sql.ShouldBeEmpty();
             connected.Say.ShouldBeEmpty();
@@ -524,12 +792,20 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             var options = new ProcessorOptions { PreviewOnly = true };
 
             var scripting = new Mock<IMigrationProcessor>();
-            scripting.As<ITransactionScriptingProcessor>().Setup(p => p.ScriptsTransactions).Returns(true);
+            scripting.As<IScriptingProcessor>().Setup(p => p.ScriptsTransactions).Returns(true);
             using (new MigrationScopeHandler(scripting.Object, options).CreateOrWrapMigrationScope())
             {
             }
 
             scripting.Verify(p => p.BeginTransaction(), Times.Once);
+
+            var headerOnly = new Mock<IMigrationProcessor>();
+            headerOnly.As<IScriptingProcessor>().Setup(p => p.ScriptsTransactions).Returns(false);
+            using (new MigrationScopeHandler(headerOnly.Object, options).CreateOrWrapMigrationScope())
+            {
+            }
+
+            headerOnly.Verify(p => p.BeginTransaction(), Times.Never);
 
             var other = new Mock<IMigrationProcessor>();
             using (new MigrationScopeHandler(other.Object, options).CreateOrWrapMigrationScope())
@@ -537,6 +813,13 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             }
 
             other.Verify(p => p.BeginTransaction(), Times.Never);
+        }
+
+        private static int IndexOf(Captured run, string text)
+        {
+            var index = run.All.FindIndex(message => message.Contains(text));
+            index.ShouldBeGreaterThanOrEqualTo(0, $"nothing logged contains: {text}");
+            return index;
         }
 
         private static void PreviewFromNothing(RunnerOptions options)
@@ -651,7 +934,8 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             bool previewOnly,
             Action<RunnerOptions> runner = null,
             string connectionString = null,
-            bool scriptTransactions = true)
+            bool scriptTransactions = true,
+            Action<IMigrationRunner> migrate = null)
         {
             var captured = new Captured();
             var services = new ServiceCollection()
@@ -677,7 +961,17 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             using (var scope = serviceProvider.CreateScope())
             {
                 captured.Processor = scope.ServiceProvider.GetRequiredService<IProcessorAccessor>().Processor;
-                scope.ServiceProvider.GetRequiredService<IMigrationRunner>().MigrateUp();
+                captured.Generator = scope.ServiceProvider.GetRequiredService<IGeneratorAccessor>().Generator;
+
+                var migrationRunner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
+                if (migrate == null)
+                {
+                    migrationRunner.MigrateUp();
+                }
+                else
+                {
+                    migrate(migrationRunner);
+                }
             }
 
             return captured;
@@ -685,7 +979,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
 
         private static (string Script, string Console) WriteWithRealLoggers(
             IMigrationGenerator generator,
-            Action<TransactionScriptWriter> write)
+            Action<SqlScriptWriter> write)
         {
             using var script = new StringWriter();
             using var console = new StringWriter();
@@ -694,7 +988,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             loggerFactory.AddProvider(scriptProvider);
             loggerFactory.AddProvider(new RunnerLoggerProvider(console));
 
-            write(new TransactionScriptWriter(generator, loggerFactory.CreateLogger("test"), new ProcessorOptions(), () => "Db"));
+            write(new SqlScriptWriter(generator, loggerFactory.CreateLogger("test"), new ProcessorOptions(), () => "Db"));
 
             return (script.ToString(), console.ToString());
         }
@@ -714,6 +1008,14 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         private sealed class Captured
         {
             public IMigrationProcessor Processor { get; set; }
+
+            public IMigrationGenerator Generator { get; set; }
+
+            /// <summary>Every message, in the order in which it was logged.</summary>
+            public List<string> All { get; } = new List<string>();
+
+            /// <summary>Warnings and errors.</summary>
+            public List<string> Problems { get; } = new List<string>();
 
             public List<string> Sql { get; } = new List<string>();
 
@@ -780,6 +1082,12 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
                     Func<TState, Exception, string> formatter)
                 {
                     var message = formatter(state, exception);
+                    _captured.All.Add(message);
+                    if (logLevel >= LogLevel.Warning)
+                    {
+                        _captured.Problems.Add(message);
+                    }
+
                     if (eventId == RunnerEventIds.Sql)
                     {
                         if (!string.IsNullOrWhiteSpace(message))
@@ -853,6 +1161,18 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview.ScriptTransactions.Wit
         public override void Up() => Create.Table("B").WithColumn("Id").AsInt32().PrimaryKey();
 
         public override void Down() => Delete.Table("B");
+    }
+}
+
+namespace FluentMigrator.Tests.Unit.ConnectionlessPreview.ScriptTransactions.OnlyWithoutTransaction
+{
+    // Version 3, so that it can run after the migrations of Basic.
+    [Migration(3, TransactionBehavior.None)]
+    public class CreateC : Migration
+    {
+        public override void Up() => Create.Table("C").WithColumn("Id").AsInt32().PrimaryKey();
+
+        public override void Down() => Delete.Table("C");
     }
 }
 

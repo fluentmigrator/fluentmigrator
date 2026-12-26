@@ -33,7 +33,7 @@ namespace FluentMigrator.Runner.Generators.Redshift
     /// <summary>
     /// The Amazon Redshift SQL generator for FluentMigrator.
     /// </summary>
-    public class RedshiftGenerator : GenericGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
+    public class RedshiftGenerator : GenericGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected override bool SupportsTableCheckConstraints => false;
@@ -318,18 +318,16 @@ namespace FluentMigrator.Runner.Generators.Redshift
         public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
 
         /// <inheritdoc />
-        public virtual string StopOnErrorAdvice => "Run this script with a client that stops at the first error, such as psql -v ON_ERROR_STOP=1.";
+        public override string StopOnErrorAdvice => "Run this script with a client that stops at the first error, such as psql -v ON_ERROR_STOP=1.";
+
 
         /// <inheritdoc />
-        public virtual string GenerateScriptPrologue() => null;
+        public override string GenerateBeginTransaction() => "BEGIN;";
 
         /// <inheritdoc />
-        public virtual string GenerateBeginTransaction() => "BEGIN;";
+        public override string GenerateCommitTransaction() => "COMMIT;";
 
         /// <inheritdoc />
-        public virtual string GenerateCommitTransaction() => "COMMIT;";
-
-        /// <inheritdoc />
-        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
+        public override string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

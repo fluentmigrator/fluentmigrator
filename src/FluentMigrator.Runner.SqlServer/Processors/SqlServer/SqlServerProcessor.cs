@@ -181,21 +181,21 @@ namespace FluentMigrator.Runner.Processors.SqlServer
         }
 
         /// <inheritdoc />
-        /// <remarks>The statement written to the log comes from the generator (<see cref="Generators.ITransactionScriptGenerator"/>).</remarks>
+        /// <remarks>The statement written to the log comes from the generator (<see cref="Generators.IScriptGenerator"/>).</remarks>
         public override void BeginTransaction()
         {
             base.BeginTransaction();
         }
 
         /// <inheritdoc />
-        /// <remarks>The statement written to the log comes from the generator (<see cref="Generators.ITransactionScriptGenerator"/>).</remarks>
+        /// <remarks>The statement written to the log comes from the generator (<see cref="Generators.IScriptGenerator"/>).</remarks>
         public override void CommitTransaction()
         {
             base.CommitTransaction();
         }
 
         /// <inheritdoc />
-        /// <remarks>The statement written to the log comes from the generator (<see cref="Generators.ITransactionScriptGenerator"/>).</remarks>
+        /// <remarks>The statement written to the log comes from the generator (<see cref="Generators.IScriptGenerator"/>).</remarks>
         public override void RollbackTransaction()
         {
             base.RollbackTransaction();
