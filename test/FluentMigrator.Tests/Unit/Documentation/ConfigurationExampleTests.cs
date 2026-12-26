@@ -216,6 +216,8 @@ public class ConfigurationExampleTests
     {
         Should.Throw<InvalidOperationException>(() => Environments.MigrationServices.AddMigrations(
             new ServiceCollection(), AppSettingsOfThePage(), Environment("Test"))).Message.ShouldBe("No connection string for Test");
+        Should.Throw<InvalidOperationException>(() => Environments.MigrationServices.AddMigrations(
+            new ServiceCollection(), Settings(("ConnectionStrings:Test", "")), Environment("Test"))).Message.ShouldBe("No connection string for Test");
 
         var options = Configured(services => Environments.MigrationOptions.Configure(services, Settings()));
         options.Timeout.ShouldBeNull();
