@@ -31,7 +31,7 @@ namespace FluentMigrator.Runner.BatchParser.SpecialTokenSearchers
         /// <inheritdoc />
         public SpecialTokenInfo Find(ILineReader reader)
         {
-            var match = _regex.Match(reader.Line);
+            var match = _regex.Match(reader.Line, reader.Index);
             if (!match.Success)
                 return null;
 
