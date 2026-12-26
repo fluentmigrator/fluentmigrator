@@ -72,7 +72,14 @@ namespace FluentMigrator.Tests.Unit.Generators.Oracle
         public void TimeSpanIsFormattedQuotes()
         {
             _quoter.QuoteValue(new TimeSpan(1, 2, 13, 65))
-                   .ShouldBe("'1 2:14:5.0'");
+                   .ShouldBe("'1 2:14:5.000'");
+        }
+
+        [Test]
+        public void TimeSpanMillisecondsArePaddedToThreeDigits()
+        {
+            _quoter.QuoteValue(new TimeSpan(0, 0, 0, 1, 5))
+                   .ShouldBe("'0 0:0:1.005'");
         }
 
         [Test]

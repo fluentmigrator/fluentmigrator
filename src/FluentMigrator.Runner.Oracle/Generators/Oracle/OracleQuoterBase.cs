@@ -182,7 +182,7 @@ namespace FluentMigrator.Runner.Generators.Oracle
                 , value.Hours
                 , value.Minutes
                 , value.Seconds
-                , value.Milliseconds);
+                , value.Milliseconds.ToString("000", CultureInfo.InvariantCulture));
         }
 
         /// <inheritdoc />
