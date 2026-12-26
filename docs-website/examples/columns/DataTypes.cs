@@ -41,8 +41,11 @@ public class CreateSamples : Migration
             .WithColumn("BoolCol").AsBoolean()
             .WithColumn("GuidCol").AsGuid()
             .WithColumn("BinaryCol").AsBinary(100)
-            .WithColumn("BlobCol").AsBinary(int.MaxValue)
-            .WithColumn("XmlCol").AsXml();
+            .WithColumn("BlobCol").AsBinary(int.MaxValue);
+
+        // Not every database has a type for XML
+        IfDatabase(ProcessorIdConstants.SqlServer, ProcessorIdConstants.PostgreSQL)
+            .Alter.Table("Samples").AddColumn("XmlCol").AsXml().Nullable();
 
         // Custom types depend on the database
         IfDatabase(ProcessorIdConstants.PostgreSQL)

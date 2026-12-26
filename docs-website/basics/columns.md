@@ -22,7 +22,7 @@ If the table already has rows, a NOT NULL column needs a default value, as `Crea
 
 Each provider supports a variety of data types. Below are examples of commonly used types in FluentMigrator.
 
-To see the full list of supported data types, refer to the provider specific documentation in the **Database Providers** section.
+To see the full list of supported data types, refer to the provider specific documentation in the **Database Providers** section. If a provider has no type for a column, such as `AsXml()` on MySQL or SQLite, the migration fails with a `NotSupportedException`.
 
 <<< @/examples/columns/DataTypes.cs#DataTypes
 

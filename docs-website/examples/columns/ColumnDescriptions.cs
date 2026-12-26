@@ -38,6 +38,15 @@ public class DescribeColumns : Migration
 
     public override void Down()
     {
+        Alter.Column("Status").OnTable("Orders")
+            .AsString(20).NotNullable();
+
+        // Altering a column without a description keeps the old one
+        IfDatabase(ProcessorIdConstants.SqlServer)
+            .Execute.Sql("EXEC sys.sp_dropextendedproperty 'MS_Description', 'SCHEMA', 'dbo', 'TABLE', 'Orders', 'COLUMN', 'Status'");
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
+            .Execute.Sql("COMMENT ON COLUMN \"Orders\".\"Status\" IS NULL");
+
         Delete.Table("Users");
     }
 }

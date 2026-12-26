@@ -134,7 +134,7 @@ public class ColumnsExampleTests : DocumentationExampleTestBase
         Type("Samples", "EnumCol").ShouldBeNull();
 
         // "A column that you create is NOT NULL unless you call Nullable()"
-        Count("COLUMNS", "TABLE_NAME = 'Samples' AND IS_NULLABLE = 'YES'").ShouldBe(IsSqlServer ? 0 : 1);
+        Count("COLUMNS", "TABLE_NAME = 'Samples' AND IS_NULLABLE = 'YES' AND COLUMN_NAME NOT IN ('XmlCol', 'JsonCol')").ShouldBe(0);
 
         RollbackDeletes<CreateSamples>("Samples");
     }
@@ -212,6 +212,8 @@ public class ColumnsExampleTests : DocumentationExampleTestBase
         Length("Orders", "Status").ShouldBe(50);
 
         RollbackDeletes<DescribeColumns>("Users");
+        Length("Orders", "Status").ShouldBe(20);
+        Description("Orders", "Status").ShouldBeNull();
     }
 
     [Test]
