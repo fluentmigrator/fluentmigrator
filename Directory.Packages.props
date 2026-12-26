@@ -113,7 +113,7 @@
       - 3.0.x replaces SQLitePCLRaw.lib.e_sqlite3 with SourceGear.sqlite3 and is netstandard2.0
         only, which is a larger change; take it deliberately rather than as a version bump.
     -->
-    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14"
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"
                     Label="api-compat: #:package SQLitePCLRaw.bundle_e_sqlite3@2.1.14; until: review; note: stay on 2.1.13 or a later 2.1.x, 3.x is a deliberate migration" />
   </ItemGroup>
 
