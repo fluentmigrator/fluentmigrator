@@ -176,6 +176,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `WithColumnAdditionalDescriptions(dictionary)` adds its entries to the column; before, they were not stored. It checks every entry before adding any, on `Create.Table`, `Create.Column`, `Alter.Table` and `Alter.Column`, so an invalid entry no longer leaves the column partly changed. A duplicate key throws `InvalidOperationException`, as `WithColumnAdditionalDescription` does (Issues #2348, #2360; PR #2350 by @Bafyn, PR #2361 by @hopkienne)
 - MySQL: a `RawSql` value in `Insert`, `Update` or a `Where` clause is written exactly as given. Every release since 3.0.0 doubled its backslashes, as for an ordinary string, so `RawSql.Insert(@"c REGEXP '\d+'")` became `c REGEXP '\\d+'`. Ordinary strings still have their backslashes doubled (Issue #2335; PR #2344, PR #2337)
 - Security: `FluentMigrator.Console` and `dotnet-fm` ship SQLitePCLRaw 2.1.14 instead of 2.1.11, whose bundled SQLite is affected by [CVE-2025-6965](https://github.com/advisories/GHSA-2m69-gcr7-jv3q). 2.1.12 had broken .NET Framework builds (MSB3030 for a missing `win-arm` native library); 2.1.13 fixed that. The native library is no longer provided for 32-bit Arm Windows (`win-arm`). The library packages are unchanged: they don't reference SQLitePCLRaw (Issue #2505; PR #2506)
+- Oracle: a `TimeSpan` value is written with its milliseconds padded to three digits, so 5 ms is `'0 0:0:1.005'`. It was written as `'0 0:0:1.5'`, which is a fraction of 0.5 seconds. (#2608)
 
 ### Contributors
 
