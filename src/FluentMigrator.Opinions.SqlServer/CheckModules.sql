@@ -54,11 +54,20 @@ SELECT DISTINCT d.referencing_id, d.referencing_class, d.referenced_server_name,
 FROM sys.sql_expression_dependencies AS d
 INNER JOIN @modules AS m ON m.id = d.referencing_id AND m.class = d.referencing_class;
 
--- SQL Server gives no ID for EXEC with a single name. It looks in the schema of the module, and then in dbo.
+-- SQL Server gives no ID for EXEC with a single name. It looks in the schema of the module, and then in dbo, for
+-- something that EXEC can run: a procedure, a scalar function or a synonym. It skips a table or a view with that name.
 UPDATE r
-SET entity_id = COALESCE(OBJECT_ID(QUOTENAME(m.schema_name) + N'.' + r.name), OBJECT_ID(N'dbo.' + r.name))
+SET entity_id = e.object_id
 FROM @refs AS r
 INNER JOIN @modules AS m ON m.id = r.id AND m.class = r.class
+CROSS APPLY
+(
+    SELECT TOP (1) o.object_id
+    FROM (VALUES (1, OBJECT_ID(QUOTENAME(m.schema_name) + N'.' + r.name)), (2, OBJECT_ID(N'dbo.' + r.name))) AS c (position, id)
+    INNER JOIN sys.all_objects AS o ON o.object_id = c.id
+    WHERE o.type IN ('P', 'PC', 'X', 'RF', 'FN', 'FS', 'SN')
+    ORDER BY c.position
+) AS e
 WHERE r.is_caller_dependent = 1 AND r.server_name IS NULL AND r.database_name IS NULL AND r.entity_id IS NULL;
 
 DECLARE @synonyms TABLE
@@ -152,8 +161,10 @@ WHERE r.is_incomplete = 0 AND r.server_name IS NULL AND r.database_name IS NULL 
     AND (r.schema_name IS NOT NULL OR r.entity_class <> 1)
 UNION ALL
 -- EXEC with a single name. If the name starts with sp_, SQL Server looks in master too.
-SELECT r.id, r.class, r.name, 'missing', NULL
+SELECT r.id, r.class, r.name, CASE WHEN o.object_id IS NULL THEN 'missing' ELSE 'not executable' END, o.type_desc
 FROM @refs AS r
+INNER JOIN @modules AS m ON m.id = r.id AND m.class = r.class
+LEFT JOIN sys.all_objects AS o ON o.object_id = COALESCE(OBJECT_ID(QUOTENAME(m.schema_name) + N'.' + r.name), OBJECT_ID(N'dbo.' + r.name))
 WHERE r.is_incomplete = 0 AND r.server_name IS NULL AND r.database_name IS NULL AND r.entity_id IS NULL
     AND r.is_caller_dependent = 1
     AND (r.entity_name NOT LIKE N'sp[_]%' OR OBJECT_ID(N'master.dbo.' + r.name) IS NULL)
@@ -163,7 +174,15 @@ FROM @refs AS r
 INNER JOIN @synonyms AS s ON s.id = r.entity_id
 LEFT JOIN @databases AS d ON d.name = s.database_name
 WHERE r.is_incomplete = 0 AND r.entity_class = 1 AND s.server_name IS NULL
-    AND CASE WHEN s.database_name IS NULL OR d.can_read = 1 THEN OBJECT_ID(s.target) END IS NULL;
+    AND CASE WHEN s.database_name IS NULL OR d.can_read = 1 THEN OBJECT_ID(s.target) END IS NULL
+UNION ALL
+-- EXEC with a single name, which is a synonym for something that EXEC can't run.
+SELECT r.id, r.class, r.name, 'not executable', o.type_desc
+FROM @refs AS r
+INNER JOIN @synonyms AS s ON s.id = r.entity_id
+INNER JOIN sys.all_objects AS o ON o.object_id = OBJECT_ID(s.target)
+WHERE r.is_incomplete = 0 AND r.is_caller_dependent = 1 AND s.server_name IS NULL AND s.database_name IS NULL
+    AND o.type NOT IN ('P', 'PC', 'X', 'RF', 'FN', 'FS');
 
 -- A function call in a query is ambiguous, because dbo.Name() can also be a method of a column named dbo.
 INSERT @results

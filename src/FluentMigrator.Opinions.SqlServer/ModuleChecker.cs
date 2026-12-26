@@ -255,6 +255,8 @@ END";
                         return CreateProblem(ModuleProblemKind.MissingObject, ReferencedName, $"{ReferencedName} doesn't exist");
                     case "missing target":
                         return CreateProblem(ModuleProblemKind.MissingObject, ReferencedName, $"{ReferencedName} is a synonym for {detail}, which doesn't exist");
+                    case "not executable":
+                        return CreateProblem(ModuleProblemKind.UnresolvedStatement, ReferencedName, $"EXEC can't run {ReferencedName}, because it isn't a procedure ({detail})");
                     case "linked server":
                         return CreateProblem(ModuleProblemKind.NotChecked, ReferencedName, $"{ReferencedName} is on a linked server");
                     case "no access":

@@ -19,6 +19,7 @@ What to know before you use it:
 
 - It needs SQL Server 2016 SP2 or later, and a user in the role `db_owner`, or with the permissions `VIEW DEFINITION` on the database and `SELECT` on `sys.sql_expression_dependencies`.
 - SQL that a module runs as text, for example with `sp_executesql`, isn't checked or reported.
+- `EXEC Orders` is reported if `Orders` is a table, but `EXEC dbo.Orders` isn't. SQL Server lists the name `dbo.Orders`, and doesn't say that `EXEC` uses it.
 - A module that uses `OPENQUERY` makes SQL Server connect to the linked server during the check. If the server doesn't answer, SQL Server waits, for about 10 seconds by default. Other uses of a linked server don't cause a connection.
 - If a view uses `SELECT *`, refresh it with `EXEC sp_refreshsqlmodule 'dbo.MyView'` before the check. SQL Server doesn't update the columns of such a view when the table changes, so a module that reads a dropped column through the view can be missed, and a valid module can be reported.
 - Don't refresh views inside a transaction. If `sp_refreshsqlmodule` fails, SQL Server rolls back the whole transaction, even inside `TRY`/`CATCH`.

@@ -67,6 +67,8 @@ public class ModuleCheckerTests
     [TestCase("EXEC dbo.NoSuch", "[dbo].[NoSuch] doesn't exist", TestName = "Broken: procedure")]
     [TestCase("EXEC NoSuch", "[NoSuch] doesn't exist", TestName = "Broken: procedure without a schema name")]
     [TestCase("EXEC sp_NoSuch", "[sp_NoSuch] doesn't exist", TestName = "Broken: procedure with the prefix of system procedures")]
+    [TestCase("EXEC Orders", "EXEC can't run [Orders], because it isn't a procedure (USER_TABLE)", TestName = "Broken: EXEC with the name of a table")]
+    [TestCase("EXEC MySynonym", "EXEC can't run [MySynonym], because it isn't a procedure (USER_TABLE)", TestName = "Broken: EXEC with a synonym for a table")]
     [TestCase("SELECT dbo.NoSuch(1)", "[dbo].[NoSuch] doesn't exist", TestName = "Broken: scalar function without a table")]
     [TestCase("SELECT * FROM dbo.NoSuch(1)", "[dbo].[NoSuch] doesn't exist", TestName = "Broken: table-valued function")]
     [TestCase("SELECT Id FROM dbo.MyType", "[dbo].[MyType] doesn't exist", TestName = "Broken: table with the name of a type")]
@@ -167,11 +169,13 @@ public class ModuleCheckerTests
     [TestCase("SELECT {0}.c.value('@a', 'int') FROM dbo.Orders o CROSS APPLY o.Doc.nodes('/a') {0}(c)", TestName = "Valid: XML method, with an alias that is also the name of a database")]
     [TestCase("BEGIN SELECT name FROM sys.objects; SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES; EXEC sp_executesql N'SELECT 1'; EXEC sys.sp_help; EXEC sp_help; EXEC master..xp_msver; SELECT name FROM master.sys.databases END", TestName = "Valid: system objects")]
     [TestCase("SELECT dbo.MyFunction(Id) FROM dbo.Orders", TestName = "Valid: function in a query")]
+    [TestCase("EXEC MyFunction 1", TestName = "Valid: EXEC with a scalar function")]
     [TestCase("EXEC MyProcedure", TestName = "Valid: procedure without a schema name")]
     [TestCase("BEGIN SELECT Id FROM dbo.MySynonym; EXEC dbo.MyProcedureSynonym END", TestName = "Valid: synonyms")]
     [TestCase("SELECT Id FROM {0}.dbo.Remote UNION ALL SELECT Id FROM {0}..Remote UNION ALL SELECT Id FROM {1}.dbo.Orders", TestName = "Valid: other database")]
     [TestCase("BEGIN SELECT {0}.dbo.RemoteFunction(Id) FROM dbo.Orders; EXEC {0}.dbo.RemoteProcedure; SELECT Id FROM dbo.RemoteSynonym END", TestName = "Valid: function, procedure and synonym in another database")]
     [TestCase("EXEC (N'SELECT Id FROM dbo.NoSuch')", TestName = "Valid: SQL that runs as text can't be checked")]
+    [TestCase("EXEC dbo.Orders", TestName = "Not found: EXEC with the name of a table and a schema name")]
     public void DoesNotReport(string body)
     {
         CreateOtherDatabase();
@@ -194,6 +198,18 @@ public class ModuleCheckerTests
         Sql("CREATE PROCEDURE dbo.BeforeItsTable AS UPDATE l SET Id = 1 FROM dbo.Later l");
         Sql("CREATE TABLE dbo.Later (Id int)");
 
+        AssertNothingReported();
+    }
+
+    [Test]
+    public void DoesNotReportProcedureWithTheNameOfATable()
+    {
+        // SQL Server skips the tables, and finds the procedures in dbo and in master.
+        Sql("CREATE SCHEMA other");
+        Sql("CREATE TABLE other.MyProcedure (Id int)");
+        Sql("CREATE TABLE dbo.sp_help (Id int)");
+        Sql("CREATE PROCEDURE other.M AS EXEC MyProcedure; EXEC sp_help");
+        Sql("EXEC other.M");
         AssertNothingReported();
     }
 
