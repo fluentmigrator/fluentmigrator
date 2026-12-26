@@ -127,7 +127,8 @@ public class DocumentationExampleTests
         {
             inCodeBlock ^= Regex.IsMatch(lines[i], @"^\s*```");
 
-            var match = Regex.Match(lines[i], @"^\s*<<<\s*(.+?)\s*$");
+            // In a code group, the title of the tab is after the reference: <<< @/examples/folder/File.cs#Region [Title]
+            var match = Regex.Match(lines[i], @"^\s*<<<\s*(.+?)(\s+\[[^\]]+\])?\s*$");
             if (match.Success && !inCodeBlock)
             {
                 yield return (i + 1, match.Groups[1].Value);
