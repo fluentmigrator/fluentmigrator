@@ -179,7 +179,7 @@
     <PackageVersion Include="Testcontainers.Oracle" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="TUnit" Version="1.18.21" />
-    <PackageVersion Include="Verify.NUnit" Version="31.27.0" />
+    <PackageVersion Include="Verify.NUnit" Version="33.9.4" />
   </ItemGroup>
 
   <ItemGroup Label="Samples - consumed as a real NuGet package on purpose">
