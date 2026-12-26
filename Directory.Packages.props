@@ -118,7 +118,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Runner and tooling">
-    <PackageVersion Include="FSharp.Core" Version="9.0.303" />
+    <PackageVersion Include="FSharp.Core" Version="11.0.102" />
     <PackageVersion Include="McMaster.Extensions.CommandLineUtils" Version="5.1.0" />
     <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="17.14.28" />
     <!-- Compile-time only source generator; replaces the reflection-based AutoMapper. -->
