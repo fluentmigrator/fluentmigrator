@@ -103,7 +103,28 @@ namespace FluentMigrator.Runner.Processors
         public IMigrationProcessor Processor { get; }
 
         [NotNull]
-        private IMigrationProcessor FindProcessor(
+        private static IMigrationProcessor FindProcessor(
+            [NotNull, ItemNotNull] IReadOnlyCollection<IMigrationProcessor> processors,
+            [NotNull] string processorId)
+        {
+            var processor = FindProcessorOrDefault(processors, processorId);
+            if (processor != null)
+            {
+                return processor;
+            }
+
+            var processorNames = string.Join(", ", processors.Select(p => p.DatabaseType).Union(processors.SelectMany(p => p.DatabaseTypeAliases)));
+            throw new ProcessorFactoryNotFoundException($@"A migration processor with the ID {processorId} couldn't be found. Available processors are: {processorNames}");
+        }
+
+        /// <summary>
+        /// Finds the processor with the given ID or, if there is none, the first one that has it as an alias
+        /// </summary>
+        /// <param name="processors">The processors to select from</param>
+        /// <param name="processorId">The ID or alias of the processor</param>
+        /// <returns>The processor, or <c>null</c> when none matches</returns>
+        [CanBeNull]
+        internal static IMigrationProcessor FindProcessorOrDefault(
             [NotNull, ItemNotNull] IReadOnlyCollection<IMigrationProcessor> processors,
             [NotNull] string processorId)
         {
@@ -122,8 +143,7 @@ namespace FluentMigrator.Runner.Processors
                 }
             }
 
-            var processorNames = string.Join(", ", processors.Select(p => p.DatabaseType).Union(processors.SelectMany(p => p.DatabaseTypeAliases)));
-            throw new ProcessorFactoryNotFoundException($@"A migration processor with the ID {processorId} couldn't be found. Available processors are: {processorNames}");
+            return null;
         }
 
         private class PassThroughGeneratorAccessor : IGeneratorAccessor

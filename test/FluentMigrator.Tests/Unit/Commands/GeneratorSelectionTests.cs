@@ -36,6 +36,8 @@ namespace FluentMigrator.Tests.Unit.Commands
         [TestCase("Oracle12cManaged", "Oracle", "Oracle")]
         [TestCase("Oracle12cManaged", "Oracle12c", "Oracle12C")]
         [TestCase("Oracle12c", null, "Oracle12C")]
+        [TestCase("DotConnectOracle", null, "Oracle")]
+        [TestCase("DotConnectOracle12c", null, "Oracle12C")]
         [TestCase("OracleManaged", null, "OracleManaged")]
         [TestCase("SQLite", null, "SQLite")]
         [TestCase("SQLite", "SqlServer2016", "SqlServer2016")]

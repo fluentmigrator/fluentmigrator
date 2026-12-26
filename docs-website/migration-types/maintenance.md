@@ -35,7 +35,7 @@ public class DatabaseCleanup : Migration
         Execute.Sql("DROP TABLE IF EXISTS #TempMigrationData");
 
         // Update statistics
-        Execute.Sql("UPDATE STATISTICS");
+        Execute.Sql("EXEC sp_updatestats");
 
         // Log completion
         Insert.IntoTable("MigrationLog").Row(new
@@ -67,7 +67,10 @@ public class DatabaseInitialization : Migration
         Execute.Sql("CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\"");
 
         // Create audit schema if it doesn't exist
-        Create.Schema("audit").IfNotExists();
+        if (!Schema.Schema("audit").Exists())
+        {
+            Create.Schema("audit");
+        }
 
         // Set up migration logging
         if (!Schema.Table("MigrationLog").Exists())
@@ -242,35 +245,41 @@ public class ProductionOnlyMaintenance : Migration
 
 ## Command-Line Usage
 
-Maintenance migrations run automatically with regular migrations, but you can control their execution:
+Maintenance migrations run automatically with regular migrations. If you filter by tag, the command-line tools leave out maintenance migrations that have no tag, unless you ask for them:
 
 ### Console Tool (Migrate.exe)
 ```bash
-# Run with maintenance migrations (default)
+# Run with maintenance migrations
 Migrate.exe -db SqlServer -conn "connection_string" -assembly "MyMigrations.dll"
 
-# Disable maintenance migrations
-Migrate.exe -db SqlServer -conn "connection_string" -assembly "MyMigrations.dll" --include ma-
+# Filter by tag, and also run maintenance migrations without a tag
+Migrate.exe -db SqlServer -conn "connection_string" -assembly "MyMigrations.dll" --tag Production --include-untagged
 ```
 
 ### dotnet-fm CLI
 ```bash
-# Run with maintenance migrations (default)
+# Run with maintenance migrations
 dotnet fm migrate -p SqlServer -c "connection_string" -a "MyMigrations.dll"
 
-# Control maintenance migration inclusion
-dotnet fm migrate -p SqlServer -c "connection_string" -a "MyMigrations.dll" --include-maintenance false
+# Filter by tag, and also run maintenance migrations without a tag
+dotnet fm migrate -p SqlServer -c "connection_string" -a "MyMigrations.dll" --tag Production --include-untagged-maintenances
 ```
 
 ### In-Process Runner
+
+Scan with `.For.All()`. With `.For.Migrations()`, no maintenance migration is found or run.
+
 ```csharp
-var serviceProvider = CreateServices()
+var serviceProvider = new ServiceCollection()
+    .AddFluentMigratorCore()
     .ConfigureRunner(rb => rb
         .AddSqlServer()
         .WithGlobalConnectionString(connectionString)
-        .ScanIn(Assembly.GetExecutingAssembly()).For.Migrations())
+        .ScanIn(Assembly.GetExecutingAssembly()).For.All())
     .Configure<RunnerOptions>(opt => {
-        opt.IncludeMaintenanceMigrations = true;  // Default is true
+        opt.Tags = new[] { "Production" };
+        // Default is true. With false, a run with tags leaves out maintenance migrations without a tag
+        opt.IncludeUntaggedMaintenances = true;
     })
     .BuildServiceProvider(false);
 
@@ -297,7 +306,7 @@ var serviceProvider = new ServiceCollection()
     .ConfigureRunner(rb => rb
         .AddSqlServer()
         .WithGlobalConnectionString(connectionString)
-        .ScanIn(Assembly.GetExecutingAssembly()).For.Migrations())
+        .ScanIn(Assembly.GetExecutingAssembly()).For.All())
     .Configure<TypeFilterOptions>(opt =>
     {
         // Only load maintenance migrations from specific namespace
@@ -487,7 +496,8 @@ public class DevelopmentMaintenance : Migration
 ### Common Issues
 
 **1. Maintenance migrations not running**
-- Check that `IncludeMaintenanceMigrations` is true (default)
+- In the in-process runner, scan with `.For.All()`, not `.For.Migrations()`
+- If you filter by tag, maintenance migrations need a matching tag, or the options in [Command-Line Usage](#command-line-usage)
 - Verify the migration class has the `[Maintenance]` attribute
 - Ensure the assembly is being scanned correctly
 

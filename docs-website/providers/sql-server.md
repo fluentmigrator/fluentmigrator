@@ -118,11 +118,13 @@ Create.Index("IX_Orders_Covering").OnTable("Orders")
 
 #### Filtered Indexes
 ```csharp
+using FluentMigrator.SqlServer;
+
 Create.Index("IX_Users_Active").OnTable("Users")
     .OnColumn("LastName").Ascending()
     .WithOptions()
-        .NonClustered()
-        .Filter("[IsActive] = 1");
+        .Filter("[IsActive] = 1")
+        .NonClustered();
 ```
 
 ### Sequences
@@ -198,7 +200,11 @@ public class BatchIdentityInserts : Migration
 
     public override void Down()
     {
-        Delete.FromTable("Users").AllRows();
+        // Delete only the rows that Up() inserted
+        Delete.FromTable("Users")
+            .Row(new { Id = 1 })
+            .Row(new { Id = 2 })
+            .Row(new { Id = 1000 });
     }
 }
 ```

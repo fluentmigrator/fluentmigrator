@@ -276,6 +276,43 @@ namespace FluentMigrator.Tests.Integration.Processors.Firebird
         }
 
         [Test]
+        public void ConnectionlessSequenceScriptSetsTheStartValue()
+        {
+            Processor.Process(new CreateSequenceExpression { Sequence = { Name = "Live", StartWith = 6 } });
+
+            // What a script made without a connection (--no-connection --preview) holds for the sequence, run
+            // statement by statement as the creation script is.
+            var script = new FirebirdGenerator(FirebirdOptions.StandardBehaviour()).Generate(new CreateSequenceExpression
+            {
+                Sequence = { Name = "Scripted", StartWith = 6 }
+            });
+
+            foreach (var statement in script.Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                Processor.Execute(statement);
+            }
+
+            // After RESTART WITH 6, the next value is 6 on Firebird 4 and later, and 7 on older versions.
+            var live = NextValue("Live");
+            live.ShouldBeInRange(6, 7);
+            NextValue("Scripted").ShouldBe(live);
+
+            foreach (var name in new[] { "Live", "Scripted" })
+            {
+                Processor.Process(new DeleteSequenceExpression { SequenceName = name });
+                Processor.SequenceExists("", name).ShouldBeFalse();
+            }
+
+            long NextValue(string sequence)
+            {
+                using (DataSet ds = Processor.Read($"SELECT GEN_ID({sequence}, 1) as generated_value FROM RDB$DATABASE"))
+                {
+                    return Convert.ToInt64(ds.Tables[0].Rows[0]["generated_value"]);
+                }
+            }
+        }
+
+        [Test]
         public void CallingSequenceExistsReturnsFalseIfSequenceDoesNotExist()
         {
             Processor.SequenceExists("", "DoesNotExist").ShouldBeFalse();

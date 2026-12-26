@@ -204,7 +204,7 @@ public class CrossDatabaseMigration : Migration
 
         // Database-specific optimizations
         IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("CREATE NONCLUSTERED INDEX IX_CrossDbTable_Amount_Filtered ON CrossDbTable (Amount) WHERE Amount > 0");
-        IfDatabase(ProcessorIdConstants.Postgres).Execute.Sql("CREATE INDEX IX_CrossDbTable_Amount_Partial ON CrossDbTable (Amount) WHERE Amount > 0");
+        IfDatabase(ProcessorIdConstants.PostgreSQL).Execute.Sql(@"CREATE INDEX ""IX_CrossDbTable_Amount_Partial"" ON ""CrossDbTable"" (""Amount"") WHERE ""Amount"" > 0");
         IfDatabase(ProcessorIdConstants.MySql).Execute.Sql("ALTER TABLE CrossDbTable ENGINE=InnoDB");
         IfDatabase(ProcessorIdConstants.Oracle).Execute.Sql("CREATE INDEX IX_CrossDbTable_Amount_Filtered ON CrossDbTable (Amount) WHERE Amount > 0");
     }

@@ -499,5 +499,47 @@ namespace FluentMigrator.Tests.Unit.Runners
                 File.Delete(outputFileName);
             }
         }
+
+        /// <summary>
+        /// These processors have no generator with the same ID. Migrate.exe listed them, but failed with "A migration
+        /// generator with the ID ... couldn't be found" (#2576).
+        /// </summary>
+        [TestCase("Oracle12cManaged")]
+        [TestCase("DotConnectOracle")]
+        [TestCase("DotConnectOracle12c")]
+        public void ProcessorWithoutGeneratorOfTheSameIdWritesTheScript(string database)
+        {
+            var outputFileName = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"console-{database}.sql");
+            var originalOut = System.Console.Out;
+            var originalError = System.Console.Error;
+            var output = new StringWriter();
+            try
+            {
+                System.Console.SetOut(output);
+                System.Console.SetError(output);
+
+                var exitCode = new MigratorConsole().Run(
+                    "/db", database,
+                    "/target", Target,
+                    "/noConnection",
+                    "/preview",
+                    "/output",
+                    "/outputFilename", outputFileName,
+                    "/namespace", "FluentMigrator.Tests.Unit.ConnectionlessPreview",
+                    "/task", "migrate:up");
+
+                System.Console.SetOut(originalOut);
+                System.Console.SetError(originalError);
+
+                exitCode.ShouldBe(0, output.ToString());
+                File.ReadAllText(outputFileName).ShouldContain("CREATE TABLE Users", customMessage: output.ToString());
+            }
+            finally
+            {
+                System.Console.SetOut(originalOut);
+                System.Console.SetError(originalError);
+                File.Delete(outputFileName);
+            }
+        }
     }
 }

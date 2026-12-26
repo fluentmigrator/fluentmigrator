@@ -71,21 +71,34 @@ The `ConfigureRunner` method provides a fluent interface for all configuration o
 .ScanIn(typeof(Migration1).Assembly, typeof(Migration2).Assembly).For.All()
 ```
 
-### Specific Migration Types
+### Specific Types
+
+`.For.All()` finds everything in the assembly. To choose what to look for, chain these instead:
 
 ```csharp
 .ScanIn(Assembly.GetExecutingAssembly())
-    .For.Migrations()              // Only migrations
-    .For.Profiles()                // Only profiles
-    .For.MaintenanceMigrations()   // Only maintenance migrations
-    .For.All()                     // All types (default)
+    .For.Migrations()              // Migrations and profiles
+    .For.VersionTableMetaData()    // A custom version table
+    .For.ConventionSet()           // A custom convention set
+    .For.EmbeddedResources()       // Scripts for Execute.EmbeddedScript
 ```
+
+Only `.For.All()` finds [maintenance migrations](../migration-types/maintenance.md).
 
 ### Assembly Scanning
 
 ```csharp
 .WithMigrationsIn(Assembly.GetExecutingAssembly())
-.WithMigrationsIn("SpecificNamespace")
+```
+
+To load only the migrations from one namespace, add a filter to the services:
+
+```csharp
+services.Configure<TypeFilterOptions>(opt =>
+{
+    opt.Namespace = "SpecificNamespace";
+    opt.NestedNamespaces = true; // Also the namespaces below it
+});
 ```
 
 ## Global Processor Options
@@ -168,8 +181,7 @@ public class CustomVersionTable : IVersionTableMetaData
 }
 
 // ... and use it in the runner configuration:
-services => services
-  .ConfigureRunner(rb => rb.WithVersionTable(new CustomVersionTable()))
+services.ConfigureRunner(rb => rb.WithVersionTable(new CustomVersionTable()));
 ```
 ### Custom Version Table based on DefaultVersionTableMetaData
 
@@ -495,7 +507,7 @@ For console and dotnet-fm runners:
 
 ```bash
 # Console runner
-Migrate.exe -p sqlserver -c "..." -a "MyApp.dll" --output --outputFileName "migration.sql"
+Migrate.exe --provider sqlserver -c "..." -a "MyApp.dll" --output --outputFileName "migration.sql"
 
 # dotnet-fm runner
 dotnet fm migrate -p sqlserver -c "..." -a "MyApp.dll" --output=migration.sql
@@ -505,81 +517,54 @@ dotnet fm migrate -p sqlserver -c "..." -a "MyApp.dll" --output=migration.sql
 
 ### Multiple Database Support
 
-```csharp
-// Configuration for multi-tenant applications
-services.AddFluentMigratorCore()
-    .ConfigureRunner(rb => rb
-        .AddSqlServer()
-        .WithGlobalConnectionString(defaultConnectionString)
-        .ScanIn(typeof(SharedMigration).Assembly).For.All())
-    .AddScoped<ITenantMigrationRunner, TenantMigrationRunner>();
+A runner's connection string can't be changed. To migrate one database per tenant, build a service provider for each:
 
-public class TenantMigrationRunner : ITenantMigrationRunner
+```csharp
+public class TenantMigrationRunner
 {
     public void MigrateTenant(string tenantConnectionString)
     {
+        using var serviceProvider = new ServiceCollection()
+            .AddFluentMigratorCore()
+            .ConfigureRunner(rb => rb
+                .AddSqlServer()
+                .WithGlobalConnectionString(tenantConnectionString)
+                .ScanIn(typeof(MyMigration).Assembly).For.All())
+            .BuildServiceProvider(false);
+
         using var scope = serviceProvider.CreateScope();
-        var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
-
-        // Override connection string for this tenant
-        runner.Processor.ConnectionString = tenantConnectionString;
-        runner.MigrateUp();
+        scope.ServiceProvider.GetRequiredService<IMigrationRunner>().MigrateUp();
     }
 }
-```
-
-### Custom Processor Factory
-
-```csharp
-public class CustomSqlServerProcessorFactory : SqlServerProcessorFactory
-{
-    public override IMigrationProcessor Create(string connectionString, IAnnouncer announcer, IMigrationProcessorOptions options)
-    {
-        // Custom processor creation logic
-        var processor = base.Create(connectionString, announcer, options);
-
-        // Apply custom configuration
-        processor.Options.Timeout = TimeSpan.FromMinutes(30);
-
-        return processor;
-    }
-}
-
-// Register custom factory
-services.Configure<SelectingProcessorAccessorOptions>(opt =>
-{
-    opt.ProcessorFactories.Clear();
-    opt.ProcessorFactories.Add(new CustomSqlServerProcessorFactory());
-});
 ```
 
 ### Conditional Configuration
 
 ```csharp
-public void ConfigureServices(IServiceCollection services, IHostEnvironment env)
+public void ConfigureServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment env)
 {
-    var builder = services.AddFluentMigratorCore()
+    services.AddFluentMigratorCore()
         .ConfigureRunner(rb => rb
             .AddSqlServer()
-            .WithGlobalConnectionString(connectionString)
-            .ScanIn(typeof(MyMigration).Assembly).For.All());
-
-    if (env.IsDevelopment())
-    {
-        builder.ConfigureGlobalProcessorOptions(opt => {
-            opt.Timeout = TimeSpan.FromMinutes(1); // Shorter timeout in dev
+            .WithGlobalConnectionString(configuration.GetConnectionString("Default"))
+            .ScanIn(typeof(MyMigration).Assembly).For.All()
+            .ConfigureGlobalProcessorOptions(opt => {
+                // Shorter timeout in dev, longer timeout in production
+                opt.Timeout = env.IsDevelopment()
+                    ? TimeSpan.FromMinutes(1)
+                    : TimeSpan.FromMinutes(10);
+            }))
+        .AddLogging(lb => {
+            if (env.IsDevelopment())
+            {
+                lb.AddFluentMigratorConsole();
+            }
+            else
+            {
+                // Install: Serilog.Extensions.Logging.File
+                lb.AddFile("logs/migrations.log");
+            }
         });
-    }
-    else
-    {
-        builder.ConfigureGlobalProcessorOptions(opt => {
-            opt.Timeout = TimeSpan.FromMinutes(10); // Longer timeout in production
-        });
-    }
-
-    builder.AddLogging(lb => env.IsDevelopment()
-        ? lb.AddFluentMigratorConsole()
-        : lb.AddFile("logs/migrations.log"));
 }
 ```
 
@@ -590,27 +575,23 @@ public void ConfigureServices(IServiceCollection services, IHostEnvironment env)
 ```csharp
 public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
 {
-    // Validate FluentMigrator configuration
     using var scope = app.ApplicationServices.CreateScope();
-    var runner = scope.ServiceProvider.GetService<IMigrationRunner>();
 
-    if (runner == null)
-    {
-        throw new InvalidOperationException("FluentMigrator is not properly configured");
-    }
-
-    // Test database connection
+    // Test the configuration and the database connection
     try
     {
-        var appliedMigrations = runner.GetExecutedMigrations();
+        var versionLoader = scope.ServiceProvider.GetRequiredService<IVersionLoader>();
+        var appliedMigrations = versionLoader.VersionInfo.AppliedMigrations();
         Console.WriteLine($"Database connection successful. {appliedMigrations.Count()} migrations applied.");
     }
     catch (Exception ex)
     {
-        throw new InvalidOperationException($"Database connection failed: {ex.Message}", ex);
+        throw new InvalidOperationException($"FluentMigrator can't use the database: {ex.Message}", ex);
     }
 }
 ```
+
+`IVersionLoader` creates the version table if the database doesn't have one yet.
 
 ### Configuration Health Checks
 
@@ -621,18 +602,19 @@ services.AddHealthChecks()
 
 public class FluentMigratorHealthCheck : IHealthCheck
 {
-    private readonly IMigrationRunner _runner;
+    private readonly IServiceProvider _serviceProvider;
 
-    public FluentMigratorHealthCheck(IMigrationRunner runner)
+    public FluentMigratorHealthCheck(IServiceProvider serviceProvider)
     {
-        _runner = runner;
+        _serviceProvider = serviceProvider;
     }
 
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         try
         {
-            var appliedMigrations = _runner.GetExecutedMigrations();
+            var versionLoader = _serviceProvider.GetRequiredService<IVersionLoader>();
+            var appliedMigrations = versionLoader.VersionInfo.AppliedMigrations();
             return Task.FromResult(HealthCheckResult.Healthy($"{appliedMigrations.Count()} migrations applied"));
         }
         catch (Exception ex)

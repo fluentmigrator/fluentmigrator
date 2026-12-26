@@ -155,22 +155,20 @@ using var serviceProvider = new ServiceCollection()
         .AddSqlServer()
         .WithGlobalConnectionString(connectionString)
         .ScanIn(typeof(MyMigration).Assembly).For.All())
+    .Configure<RunnerOptions>(opt => opt.Profile = "Development")
     .BuildServiceProvider(false);
 
 using var scope = serviceProvider.CreateScope();
 var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
 
-// Run normal migrations first
+// Runs the normal migrations first, then the profile
 runner.MigrateUp();
-
-// Then run profile
-runner.MigrateUp("Development");
 ```
 
 ### Console Runner
 ```bash
 # Run migrations with Development profile
-Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --profile Development
+Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll" --profile Development
 ```
 
 ### dotnet-fm CLI
@@ -182,9 +180,10 @@ dotnet fm migrate -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=tr
 ## Advanced Profile Usage
 
 ### Multiple Profiles
+A class can have only one `[Profile]` attribute. To share a migration between profiles, put it in an abstract base class:
+
 ```csharp
-[Profile("Development"), Profile("Testing")]
-public class SharedTestData : Migration
+public abstract class SharedTestData : Migration
 {
     public override void Up()
     {
@@ -198,6 +197,12 @@ public class SharedTestData : Migration
 
     public override void Down() { }
 }
+
+[Profile("Development")]
+public class DevelopmentSharedTestData : SharedTestData { }
+
+[Profile("Testing")]
+public class TestingSharedTestData : SharedTestData { }
 ```
 
 ### Conditional Profile Logic
@@ -207,16 +212,12 @@ public class ConditionalDevData : Migration
 {
     public override void Up()
     {
-        // Only seed data if tables are empty
-        if (!Schema.Table("Users").Exists() ||
-            Execute.Sql("SELECT COUNT(*) FROM Users").Returns.Single<int>() == 0)
-        {
-            Insert.IntoTable("Users").Row(new
-            {
-                Username = "devuser",
-                Email = "dev@example.com"
-            });
-        }
+        // Only seed data if the table is empty. Execute.Sql can't return a value to C#,
+        // so the condition is part of the SQL
+        Execute.Sql(@"
+            INSERT INTO Users (Username, Email)
+            SELECT 'devuser', 'dev@example.com'
+            WHERE NOT EXISTS (SELECT 1 FROM Users)");
     }
 
     public override void Down() { }
@@ -236,7 +237,7 @@ public class DatabaseSpecificDevData : Migration
         IfDatabase("Sqlite")
             .Insert.IntoTable("TestData").Row(new { Data = "SQLite specific data" });
 
-        IfDatabase(ProcessorIdConstants.Postgres)
+        IfDatabase(ProcessorIdConstants.PostgreSQL)
             .Insert.IntoTable("TestData").Row(new { Data = "PostgreSQL specific data" });
     }
 
@@ -328,49 +329,67 @@ dotnet fm migrate -p sqlserver -c "$PROD_CONNECTION" -a "MyApp.dll" --profile Pr
 ## Integration with Configuration
 
 ### ASP.NET Core Integration
+Choose the profile when you register the runner:
+
 ```csharp
-public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services
+    .AddFluentMigratorCore()
+    .ConfigureRunner(rb => rb
+        .AddSqlServer()
+        .WithGlobalConnectionString(builder.Configuration.GetConnectionString("Default"))
+        .ScanIn(typeof(MyMigration).Assembly).For.All())
+    .Configure<RunnerOptions>(opt =>
+    {
+        // Environment-specific profile
+        if (builder.Environment.IsDevelopment())
+        {
+            opt.Profile = "Development";
+        }
+        else if (builder.Environment.IsStaging())
+        {
+            opt.Profile = "Testing";
+        }
+        else if (builder.Environment.IsProduction())
+        {
+            opt.Profile = "Production";
+        }
+    });
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
 {
-    using var scope = app.ApplicationServices.CreateScope();
-    var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
-
-    // Always run migrations
-    runner.MigrateUp();
-
-    // Run environment-specific profile
-    if (env.IsDevelopment())
-    {
-        runner.MigrateUp("Development");
-    }
-    else if (env.IsStaging())
-    {
-        runner.MigrateUp("Testing");
-    }
-    else if (env.IsProduction())
-    {
-        runner.MigrateUp("Production");
-    }
+    // Runs the migrations, then the profile
+    scope.ServiceProvider.GetRequiredService<IMigrationRunner>().MigrateUp();
 }
+
+app.Run();
 ```
 
 ### Configuration-Driven Profiles
-```csharp
-// appsettings.json
+In `appsettings.json`:
+
+```json
 {
   "Migration": {
     "Profile": "Development",
     "SeedData": true
   }
 }
+```
 
-// Application code
-var profile = Configuration["Migration:Profile"];
-var shouldSeedData = Configuration.GetValue<bool>("Migration:SeedData");
+Where you register the runner:
 
-if (shouldSeedData && !string.IsNullOrEmpty(profile))
+```csharp
+services.Configure<RunnerOptions>(opt =>
 {
-    runner.MigrateUp(profile);
-}
+    if (configuration.GetValue<bool>("Migration:SeedData"))
+    {
+        opt.Profile = configuration["Migration:Profile"];
+    }
+});
 ```
 
 ## Troubleshooting

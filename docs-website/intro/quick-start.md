@@ -65,7 +65,7 @@ dotnet fm migrate -p sqlite -c "Data Source=test.db" -a "MyApp.dll"
 Install-Package FluentMigrator.Console
 
 # Run from tools directory
-..\tools\net48\Migrate.exe -p sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll"
+..\tools\net48\Migrate.exe --provider sqlserver -c "Server=.;Database=MyDb;Integrated Security=true" -a "MyApp.dll"
 ```
 
 ## Prerequisites
