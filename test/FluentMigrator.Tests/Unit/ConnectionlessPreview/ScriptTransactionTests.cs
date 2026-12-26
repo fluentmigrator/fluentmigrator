@@ -65,6 +65,9 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         private const string WithoutTransactionNamespace = "FluentMigrator.Tests.Unit.ConnectionlessPreview.ScriptTransactions.WithoutTransaction";
         private const string WithFailingStatementNamespace = "FluentMigrator.Tests.Unit.ConnectionlessPreview.ScriptTransactions.WithFailingStatement";
 
+        // The provider snapshots in ConnectionlessPreviewTests use this one.
+        private static readonly string CreateTableNamespace = typeof(ConnectionlessPreviewTests.CreateTableMigration).Namespace;
+
         private string _directory;
 
         [SetUp]
@@ -92,6 +95,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             yield return Generator("MySql8", new MySql8Generator(), TransactionalDdl.No, null, "START TRANSACTION;", "COMMIT;", "ROLLBACK;");
             yield return Generator("Oracle", new OracleGenerator(), TransactionalDdl.No, null, null, "COMMIT;", "ROLLBACK;");
             yield return Generator("Snowflake", new SnowflakeGenerator(SnowflakeOptions.QuotingDisabled()), TransactionalDdl.No, null, "BEGIN TRANSACTION;", "COMMIT;", "ROLLBACK;");
+            yield return Generator("Hana", new HanaGenerator(), TransactionalDdl.No, null, null, "COMMIT;", "ROLLBACK;");
         }
 
         [TestCaseSource(nameof(GeneratorCases))]
@@ -113,14 +117,14 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         }
 
         /// <summary>
-        /// Not implemented yet, so their scripts stay as they were: Firebird needs commit points in the middle of a
-        /// migration, and the HANA and DB2 rows of the ADR are still to be confirmed.
+        /// Not implemented yet, so their scripts have no transaction statements, only a comment that says so (#2540):
+        /// Firebird needs commit points in the middle of a migration, and the DB2 rows of the ADR are still to be
+        /// confirmed.
         /// </summary>
         [Test]
-        public void FirebirdHanaAndDb2DoNotScriptTransactionsYet()
+        public void FirebirdAndDb2DoNotScriptTransactionsYet()
         {
             new FirebirdGenerator(FirebirdOptions.StandardBehaviour()).ShouldNotBeAssignableTo<ITransactionScriptGenerator>();
-            new HanaGenerator().ShouldNotBeAssignableTo<ITransactionScriptGenerator>();
             new Db2Generator().ShouldNotBeAssignableTo<ITransactionScriptGenerator>();
         }
 
@@ -203,6 +207,27 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         }
 
         /// <summary>
+        /// The same comment through the connectionless processor and through SAP HANA's own (#2540). No SAP HANA database
+        /// has run the script.
+        /// </summary>
+        [Test]
+        public void HanaScriptsSayThatDdlCommitsOnItsOwn()
+        {
+            const string comment = "Hana commits each DDL statement on its own, so the migrations in this script are not wrapped in transactions.";
+
+            var connectionless = Run(builder => builder.AddHana8(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
+            connectionless.Script.First().ShouldBe(comment);
+            connectionless.Script.Skip(1).ShouldBe(connectionless.Sql);
+            connectionless.Sql.ShouldNotContain("COMMIT;");
+
+            var off = Run(builder => builder.AddHana8(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing, scriptTransactions: false);
+            off.Script.ShouldBe(connectionless.Sql);
+
+            PreviewThroughTheProcessor(builder => builder.AddHana8(), scriptTransactions: true).ShouldBe(new[] { comment, "FIRST", "SECOND" });
+            PreviewThroughTheProcessor(builder => builder.AddHana8(), scriptTransactions: false).ShouldBe(new[] { "FIRST", "SECOND" });
+        }
+
+        /// <summary>
         /// SQL*Plus returns 0 after an error without <c>FAILURE</c>, and commits without <c>ROLLBACK</c>.
         /// </summary>
         [Test]
@@ -219,6 +244,103 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             var run = Run(builder => builder.AddFirebird(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
 
             run.Sql.ShouldNotContain(s => s.StartsWith("COMMIT") || s.StartsWith("SET TRANSACTION"));
+        }
+
+        private static IEnumerable<TestCaseData> ProvidersWithoutScriptedTransactions()
+        {
+            yield return Provider(
+                "DB2",
+                builder => builder.AddDb2(),
+                "CREATE TABLE Users (Id INTEGER NOT NULL, Name VARGRAPHIC(100) NOT NULL, CONSTRAINT PK_Users PRIMARY KEY (Id));",
+                "INSERT INTO VersionInfo (Version, AppliedOn, Description) VALUES (1, (CURRENT_TIMESTAMP - CURRENT_TIMEZONE), 'CreateTableMigration');");
+            yield return Provider(
+                "DB2 iSeries",
+                builder => builder.AddDb2ISeries(),
+                "CREATE TABLE Users (Id INTEGER NOT NULL, Name VARGRAPHIC(100) CCSID 1200 NOT NULL, CONSTRAINT PK_Users PRIMARY KEY (Id));",
+                "INSERT INTO VersionInfo (Version, AppliedOn, Description) VALUES (1, (CURRENT_TIMESTAMP - CURRENT_TIMEZONE), 'CreateTableMigration');");
+            yield return Provider(
+                "Firebird",
+                builder => builder.AddFirebird(),
+                "CREATE TABLE Users (Id INTEGER NOT NULL, Name VARCHAR(100) NOT NULL, CONSTRAINT PK_Users PRIMARY KEY (Id));",
+                "INSERT INTO VersionInfo (Version, AppliedOn, Description) VALUES (1, CURRENT_TIMESTAMP, 'CreateTableMigration');");
+
+            static TestCaseData Provider(string databaseType, Action<IMigrationRunnerBuilder> configure, params string[] statements) =>
+                new TestCaseData(configure, databaseType, statements).SetArgDisplayNames(databaseType);
+        }
+
+        /// <summary>
+        /// A script that FluentMigrator can't write transaction statements for says so, once, before its first statement
+        /// (#2540).
+        /// </summary>
+        [TestCaseSource(nameof(ProvidersWithoutScriptedTransactions))]
+        public void AScriptWithoutTransactionStatementsSaysSo(
+            Action<IMigrationRunnerBuilder> configureProvider,
+            string databaseType,
+            string[] statements)
+        {
+            var expected = new[] { NoTransactionsComment(databaseType) }.Concat(statements).ToList();
+
+            var preview = Run(configureProvider, CreateTableNamespace, previewOnly: true, runner: options => options.NoConnection = true);
+            preview.Script.ShouldBe(expected);
+
+            // Without preview mode the connectionless processor still executes nothing.
+            var connectionless = Run(configureProvider, CreateTableNamespace, previewOnly: false, runner: options => options.NoConnection = true);
+            connectionless.Script.ShouldBe(expected);
+        }
+
+        /// <summary>
+        /// The user asked for no transactions, so there is nothing to point out.
+        /// </summary>
+        [TestCaseSource(nameof(ProvidersWithoutScriptedTransactions))]
+        public void ScriptTransactionsOffLeavesTheCommentOut(
+            Action<IMigrationRunnerBuilder> configureProvider,
+            string databaseType,
+            string[] statements)
+        {
+            var run = Run(
+                configureProvider,
+                CreateTableNamespace,
+                previewOnly: true,
+                runner: options => options.NoConnection = true,
+                scriptTransactions: false);
+
+            run.Script.ShouldBe(statements);
+        }
+
+        [TestCaseSource(nameof(ProvidersWithoutScriptedTransactions))]
+        public void TheCommentAppearsOnceInAScriptWithMoreMigrations(
+            Action<IMigrationRunnerBuilder> configureProvider,
+            string databaseType,
+            string[] statements)
+        {
+            var run = Run(configureProvider, BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
+
+            run.Script.First().ShouldBe(NoTransactionsComment(databaseType));
+            run.Script.Skip(1).ShouldBe(run.Sql);
+        }
+
+        /// <summary>
+        /// A preview through the database's own processor says the same, and opens no connection to do so.
+        /// </summary>
+        [TestCaseSource(nameof(ProvidersWithoutScriptedTransactions))]
+        public void APreviewThroughTheDatabasesProcessorSaysSoToo(
+            Action<IMigrationRunnerBuilder> configureProvider,
+            string databaseType,
+            string[] statements)
+        {
+            PreviewThroughTheProcessor(configureProvider, scriptTransactions: true).ShouldBe(new[] { NoTransactionsComment(databaseType), "FIRST", "SECOND" });
+            PreviewThroughTheProcessor(configureProvider, scriptTransactions: false).ShouldBe(new[] { "FIRST", "SECOND" });
+        }
+
+        [Test]
+        public void AScriptWithTransactionStatementsOrItsOwnCommentDoesNotSaySo()
+        {
+            var sqlite = Run(builder => builder.AddSQLite(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
+            var mySql = Run(builder => builder.AddMySql5(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
+
+            sqlite.Script.ShouldBe(sqlite.Sql);
+            mySql.Script.ShouldNotContain(NoTransactionsComment("MySql5"));
+            mySql.Script.Skip(1).ShouldBe(mySql.Sql);
         }
 
         /// <summary>
@@ -423,6 +545,38 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             options.PreviewFromNothing = true;
         }
 
+        private static List<string> PreviewThroughTheProcessor(Action<IMigrationRunnerBuilder> configureProvider, bool scriptTransactions)
+        {
+            var captured = new Captured();
+            using var serviceProvider = new ServiceCollection()
+                .AddFluentMigratorCore()
+                .AddSingleton<ILoggerProvider>(new CaptureLoggerProvider(captured))
+                .Configure<ProcessorOptions>(
+                    options =>
+                    {
+                        options.PreviewOnly = true;
+                        options.ScriptTransactions = scriptTransactions;
+                        options.ConnectionString = "No connection is opened";
+                    })
+                .ConfigureRunner(configureProvider)
+                .BuildServiceProvider();
+            using var scope = serviceProvider.CreateScope();
+            var processor = scope.ServiceProvider.GetRequiredService<IMigrationProcessor>();
+
+            processor.ShouldNotBeOfType<ConnectionlessProcessor>();
+            processor.BeginTransaction();
+            processor.Execute("FIRST");
+            processor.Execute("SECOND");
+            processor.CommitTransaction();
+
+            return captured.Script;
+        }
+
+        private static string NoTransactionsComment(string databaseType)
+        {
+            return $"This script has no transaction statements for {databaseType}. An error partway can leave the earlier statements in place, so run it with a client that stops at the first error.";
+        }
+
         private static List<List<string>> Blocks(IReadOnlyList<string> sql, string begin, string commit)
         {
             var blocks = new List<List<string>>();
@@ -566,6 +720,11 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             public List<string> Say { get; } = new List<string>();
 
             public List<string> ScriptHeader { get; } = new List<string>();
+
+            /// <summary>
+            /// Gets the statements and the comment on why there are no transaction statements, in the order of the script.
+            /// </summary>
+            public List<string> Script { get; } = new List<string>();
         }
 
         // What FluentMigratorConsoleLogger does, without the colors and the process-wide console.
@@ -626,11 +785,16 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
                         if (!string.IsNullOrWhiteSpace(message))
                         {
                             _captured.Sql.Add(message.Trim());
+                            _captured.Script.Add(message.Trim());
                         }
                     }
                     else if (eventId == RunnerEventIds.Say)
                     {
                         _captured.Say.Add(message);
+                        if (message.Contains("no transaction statements") || message.Contains("commits each DDL statement on its own"))
+                        {
+                            _captured.Script.Add(message);
+                        }
                     }
                     else if (eventId == RunnerEventIds.ScriptHeader)
                     {

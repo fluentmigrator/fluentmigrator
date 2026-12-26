@@ -35,7 +35,7 @@ namespace FluentMigrator.Runner.Generators.Hana
     /// <summary>
     /// The SAP Hana SQL generator for FluentMigrator.
     /// </summary>
-    public class HanaGenerator : GenericGenerator, ITransactionalDdlSupport
+    public class HanaGenerator : GenericGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public HanaGenerator()
@@ -230,6 +230,22 @@ namespace FluentMigrator.Runner.Generators.Hana
         /// doesn't do.
         /// </remarks>
         public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
+
+        /// <inheritdoc />
+        public virtual string StopOnErrorAdvice => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateScriptPrologue() => null;
+
+        /// <inheritdoc />
+        /// <remarks>HANA has no such statement: a transaction starts with the first statement.</remarks>
+        public virtual string GenerateBeginTransaction() => null;
+
+        /// <inheritdoc />
+        public virtual string GenerateCommitTransaction() => "COMMIT;";
+
+        /// <inheritdoc />
+        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
 
         /// <summary>
         /// Puts a line that holds only <c>;</c> between statements, where <c>HanaProcessor</c> splits them into separate

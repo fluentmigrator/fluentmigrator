@@ -52,7 +52,8 @@ generate what works, and explain what doesn't with a helpful error.
      passes on its generator's answer, and `FirebirdProcessor` overrides it. A provider that doesn't implement the
      interface is `Unknown`, and FluentMigrator then makes no claim about it.
    - `ITransactionScriptGenerator` says what to write. A script gets transaction statements, or the comment that DDL
-     commits on its own, only when the generator implements both interfaces and doesn't answer `Unknown`.
+     commits on its own, only when the generator implements both interfaces and doesn't answer `Unknown`. Any other
+     script starts with a comment that it has no transaction statements, unless the user turned them off (#2540).
 
    Both follow this ADR. When the ADR changes, `TransactionalDdl` and `StopOnErrorAdvice` change with it.
 3. A new provider adds its row here before its generator is written. The `fluentmigrator-new-database-provider` skill
@@ -85,10 +86,10 @@ An error marked "observed" comes from running the statement in a transaction, no
 | MySQL, MariaDB | `MySql`, `MySql4`, `MySql5`, `MySql8`, `MariaDB` | No: DDL commits before and after itself | `No` | Yes | A comment, no blocks | Stops by default; `--force` continues |
 | Oracle | `Oracle`, `OracleManaged`, `Oracle12c`, `Oracle12cManaged` | No: DDL commits before and after itself | `No` | Yes | A comment, no blocks | SQL\*Plus `WHENEVER SQLERROR EXIT FAILURE ROLLBACK` |
 | Snowflake | `Snowflake` | No: DDL commits the open transaction | `No` | Yes | A comment, no blocks | SnowSQL `-o exit_on_error=true` |
-| Firebird | `Firebird` | Yes, but FluentMigrator commits after DDL (see below) | `Yes`; the processor answers `No` unless its transaction model is `None` | No; the processor also opts out | None | `isql -bail` or `SET BAIL ON` |
-| SAP HANA | `Hana` | No by default (`AUTOCOMMIT DDL ON`) | `No` | No | None | Not found |
-| Db2 (Linux, Unix, Windows) | `DB2`, `IBM DB2` | Yes | `Yes` | No | None | `db2 -s` |
-| Db2 for i | `DB2 iSeries`, `IBM DB2 iSeries` | Yes, under commitment control | `Unknown` | No | None | `RUNSQLSTM` `ERRLVL` |
+| Firebird | `Firebird` | Yes, but FluentMigrator commits after DDL (see below) | `Yes`; the processor answers `No` unless its transaction model is `None` | No; the processor also opts out | None; a comment says so | `isql -bail` or `SET BAIL ON` |
+| SAP HANA | `Hana` | No by default (`AUTOCOMMIT DDL ON`) | `No` | Yes | A comment, no blocks | Not found |
+| Db2 (Linux, Unix, Windows) | `DB2`, `IBM DB2` | Yes | `Yes` | No | None; a comment says so | `db2 -s` |
+| Db2 for i | `DB2 iSeries`, `IBM DB2 iSeries` | Yes, under commitment control | `Unknown` | No | None; a comment says so | `RUNSQLSTM` `ERRLVL` |
 
 ## Each database
 
@@ -279,7 +280,8 @@ DDL commits on its own by default. Sourced from SAP's public SQL reference, `SET
 **FluentMigrator:**
 - The processor doesn't change the setting, so each DDL statement commits on its own, and the generator answers
   `TransactionalDdl.No`.
-- The generator doesn't implement `ITransactionScriptGenerator`, so a script doesn't say that DDL commits on its own.
+- The generator implements `ITransactionScriptGenerator`, so a script says that DDL commits on its own and has no
+  transaction statements (#2540). `StopOnErrorAdvice` is `null`, because no client setting was found.
 
 **Client:** no `hdbsql` option to stop at the first error was found.
 
@@ -330,9 +332,8 @@ control.
    `MAXERROR` variable, not psql. Decide whether to name RSQL instead, or both.
 3. **Snowflake stop-on-error advice.** `StopOnErrorAdvice` is `null`. SnowSQL documents `exit_on_error`. Whether
    `snow sql` stops at the first error isn't documented.
-4. **SAP HANA.** Either implement `ITransactionScriptGenerator`, so scripts say that DDL isn't wrapped, or have the
-   processor set `AUTOCOMMIT DDL OFF` and answer `TransactionalDdl.Yes`. The second option changes live behaviour and
-   needs its own decision.
+4. **SAP HANA.** The processor could set `AUTOCOMMIT DDL OFF` and answer `TransactionalDdl.Yes`. That changes live
+   behaviour and needs its own decision.
 5. **Db2.** Implement `ITransactionScriptGenerator`. The interface assumes a begin statement, so it needs an empty
    one. For Db2 for i, first confirm whether every migration runs under commitment control.
 6. **Firebird.** The default `AutoCommitBehaviour()` means migrations are never atomic. Document this on the Firebird

@@ -254,7 +254,8 @@ Transactions have three parts:
   and `GenerateRollbackTransaction`. With `TransactionalDdl.No`, scripts get a comment
   instead of blocks. A generator that doesn't implement both interfaces, or answers
   `Unknown`, writes scripts with no transaction statements and no stop-on-error
-  comment, and says nothing about it. If the engine can't be scripted
+  comment. A comment before the first statement says so, which a processor gets by
+  logging its SQL with `GenericProcessorBase.LogSql`. If the engine can't be scripted
   faithfully (Firebird), leave this interface out, override `ScriptsTransactions` to
   return `false` on the processor, and say why in the ADR.
 

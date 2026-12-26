@@ -480,12 +480,12 @@ A preview (`--preview`) or connectionless (`--no-connection`) run executes nothi
 | SQL Server | `SET XACT_ABORT ON;` once, then `BEGIN TRANSACTION;` … `COMMIT TRANSACTION;` |
 | PostgreSQL, Redshift | `BEGIN;` … `COMMIT;` |
 | SQLite | `BEGIN TRANSACTION;` … `COMMIT;` |
-| MySQL, Oracle, Snowflake | No blocks, because DDL commits on its own there. A comment before the first migration says so |
-| Firebird, SAP HANA, DB2 | No transaction statements yet |
+| MySQL, Oracle, Snowflake, SAP HANA | No blocks, because DDL commits on its own there. A comment before the first migration says so |
+| Firebird, DB2 | No transaction statements yet. A comment before the first statement says so, and that an error partway can leave the earlier statements in place |
 
 A script has nothing that catches an error and rolls back, so run it with a client that stops at the first error: `sqlcmd -b` for SQL Server (SSMS goes on with the next batch, outside any transaction), `psql -v ON_ERROR_STOP=1` for PostgreSQL, and `sqlite3 -bail` for SQLite, which keeps a transaction open after most errors, so a later `COMMIT` would commit the rest. A comment before the first transaction names the setting.
 
-To get scripts without transaction statements, as before 9.0, use `--no-script-transactions` (dotnet-fm), `--noScriptTransactions` (Migrate.exe), `NoScriptTransactions="true"` (MSBuild task), or in code:
+To get scripts without transaction statements or these comments, as before 9.0, use `--no-script-transactions` (dotnet-fm), `--noScriptTransactions` (Migrate.exe), `NoScriptTransactions="true"` (MSBuild task), or in code:
 
 ```csharp
 .ConfigureGlobalProcessorOptions(opt => opt.ScriptTransactions = false)

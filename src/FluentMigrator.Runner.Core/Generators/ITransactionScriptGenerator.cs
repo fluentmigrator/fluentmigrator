@@ -43,7 +43,7 @@ namespace FluentMigrator.Runner.Generators
     /// </para>
     /// <para>
     /// A generator that doesn't implement both interfaces, or answers <see cref="TransactionalDdl.Unknown"/>, keeps the
-    /// output it had before: no transaction statements.
+    /// output it had before, without transaction statements, and a script says so in a comment before its first statement.
     /// </para>
     /// </remarks>
     public interface ITransactionScriptGenerator

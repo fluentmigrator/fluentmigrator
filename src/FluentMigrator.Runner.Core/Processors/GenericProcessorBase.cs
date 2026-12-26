@@ -20,10 +20,12 @@ using System;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 using FluentMigrator.Runner.Initialization;
 
 using JetBrains.Annotations;
+using NotNullAttribute = JetBrains.Annotations.NotNullAttribute;
 
 using Microsoft.Extensions.Logging;
 
@@ -268,6 +270,25 @@ namespace FluentMigrator.Runner.Processors
         public override bool HasTransaction()
         {
             return Transaction is not null;
+        }
+
+        /// <summary>
+        /// Logs a SQL statement, which is how it gets into a script.
+        /// </summary>
+        /// <param name="sql">The SQL statement.</param>
+        /// <remarks>
+        /// In preview mode, a processor that doesn't write transaction statements (<see cref="ScriptsTransactions"/> is
+        /// <c>false</c>) says so in a comment before the first statement, unless
+        /// <see cref="ProcessorOptions.ScriptTransactions"/> is off. Outside preview mode only the statement is logged.
+        /// </remarks>
+        protected void LogSql([StringSyntax("sql")] string sql)
+        {
+            if (Options.PreviewOnly && !ScriptsTransactions && !string.IsNullOrEmpty(sql))
+            {
+                TransactionScript.WriteNoTransactionsComment();
+            }
+
+            Logger.LogSql(sql);
         }
 
         /// <inheritdoc />

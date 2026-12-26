@@ -24,7 +24,6 @@ using FluentMigrator.Runner.Generators;
 using FluentMigrator.Runner.Generators.DB2;
 using FluentMigrator.Runner.Generators.DB2.iSeries;
 using FluentMigrator.Runner.Generators.Firebird;
-using FluentMigrator.Runner.Generators.Hana;
 using FluentMigrator.Runner.Processors;
 using FluentMigrator.Runner.Processors.Firebird;
 
@@ -51,7 +50,6 @@ namespace FluentMigrator.Tests.Unit.Processors
         private static IEnumerable<TestCaseData> GeneratorsWithoutScriptedTransactions()
         {
             yield return Case("Firebird", new FirebirdGenerator(FirebirdOptions.AutoCommitBehaviour()), TransactionalDdl.Yes);
-            yield return Case("Hana", new HanaGenerator(), TransactionalDdl.No);
             yield return Case("DB2", new Db2Generator(), TransactionalDdl.Yes);
             yield return Case("DB2 iSeries", new Db2ISeriesGenerator(), TransactionalDdl.Unknown);
 
