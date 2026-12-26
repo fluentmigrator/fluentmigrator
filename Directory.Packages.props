@@ -184,7 +184,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Samples - consumed as a real NuGet package on purpose">
-    <PackageVersion Include="FluentMigrator.MSBuild" Version="7.1.0" />
+    <PackageVersion Include="FluentMigrator.MSBuild" Version="8.0.1" />
   </ItemGroup>
 
 </Project>
