@@ -281,12 +281,9 @@ SQLite can keep a database in memory. It has its own SQL and data types, so also
 
 ### Enable Verbose Logging
 
-<!-- no-compile: part of a logging configuration -->
-```csharp
-.AddLogging(lb => lb
-    .AddConsole()
-    .SetMinimumLevel(LogLevel.Debug))
-```
+FluentMigrator's console doesn't show the SQL unless you ask for it:
+
+<<< @/examples/configuration/Logging.cs#ShowSql
 
 ### Preview Migrations Without Execution
 

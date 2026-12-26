@@ -8,38 +8,19 @@ FluentMigrator provides extensive configuration options to customize the migrati
 
 FluentMigrator uses .NET dependency injection for configuration:
 
-```csharp
-services.AddFluentMigratorCore()
-    .ConfigureRunner(rb => rb
-        // Runner configuration here
-    )
-    .AddLogging(lb => lb.AddFluentMigratorConsole());
-```
+<<< @/examples/configuration/ServiceRegistration.cs#ServiceRegistration
 
 ### Runner Configuration Builder
 
 The `ConfigureRunner` method provides a fluent interface for all configuration options:
 
-```csharp
-.ConfigureRunner(rb => rb
-    .AddSqlServer()                                   // Database provider
-    .WithGlobalConnectionString(connectionString)     // Connection string
-    .ScanIn(typeof(MyMigration).Assembly).For.All()   // Assembly scanning
-    .WithVersionTable(new CustomVersionTable())       // Version table
-    .ConfigureGlobalProcessorOptions(opts => { ... }) // Processor options
-)
-```
+<<< @/examples/configuration/RunnerBuilder.cs#RunnerBuilder
 
 ## Database Provider Configuration
 
 ### Single Provider Setup
 
-```csharp
-.ConfigureRunner(rb => rb
-    .AddSqlServer()
-    .WithGlobalConnectionString("Server=.;Database=MyDb;Integrated Security=true")
-    .ScanIn(typeof(MyMigration).Assembly).For.All())
-```
+<<< @/examples/configuration/RunnerBuilder.cs#SingleProvider
 
 ### Available Database Providers
 
@@ -61,84 +42,60 @@ The `ConfigureRunner` method provides a fluent interface for all configuration o
 
 ### Single Assembly
 
-```csharp
-.ScanIn(typeof(MyMigration).Assembly).For.All()
-```
+<<< @/examples/configuration/AssemblyScanning.cs#SingleAssembly
 
 ### Multiple Assemblies
 
-```csharp
-.ScanIn(typeof(Migration1).Assembly, typeof(Migration2).Assembly).For.All()
-```
+<<< @/examples/configuration/AssemblyScanning.cs#MultipleAssemblies
 
 ### Specific Types
 
 `.For.All()` finds everything in the assembly. To choose what to look for, chain these instead:
 
-```csharp
-.ScanIn(Assembly.GetExecutingAssembly())
-    .For.Migrations()              // Migrations and profiles
-    .For.VersionTableMetaData()    // A custom version table
-    .For.ConventionSet()           // A custom convention set
-    .For.EmbeddedResources()       // Scripts for Execute.EmbeddedScript
-```
+<<< @/examples/configuration/AssemblyScanning.cs#SpecificTypes
 
 Only `.For.All()` finds [maintenance migrations](../migration-types/maintenance.md).
 
 ### Assembly Scanning
 
-```csharp
-.WithMigrationsIn(Assembly.GetExecutingAssembly())
-```
+<<< @/examples/configuration/AssemblyScanning.cs#MigrationsOnly
 
 To load only the migrations from one namespace, add a filter to the services:
 
-```csharp
-services.Configure<TypeFilterOptions>(opt =>
-{
-    opt.Namespace = "SpecificNamespace";
-    opt.NestedNamespaces = true; // Also the namespaces below it
-});
-```
+<<< @/examples/configuration/AssemblyScanning.cs#NamespaceFilter
 
 ## Global Processor Options
 
 ### Basic Processor Configuration
 
-```csharp
-.ConfigureGlobalProcessorOptions(opt => {
-    opt.Timeout = TimeSpan.FromMinutes(5);
-    opt.ProviderSwitches = "ForceQuote=false";
-    opt.ConnectionString = connectionString;
-})
-```
+<<< @/examples/configuration/ProcessorOptions.cs#ProcessorOptions
 
 ### Available Processor Options
 
-| Option             | Type       | Description                    | Default     |
-|--------------------|------------|--------------------------------|-------------|
-| `Timeout`          | `TimeSpan` | Command execution timeout      | 30 seconds  |
-| `ProviderSwitches` | `string`   | Provider-specific switches     | Empty       |
-| `ConnectionString` | `string`   | Database connection string     | From runner |
-| `PreviewOnly`      | `bool`     | Generate SQL without execution | `false`     |
-| `StripComments`    | `bool`     | Remove comments from SQL       | `false`     |
+| Option               | Type        | Description                                                                           | Default                                   |
+|----------------------|-------------|---------------------------------------------------------------------------------------|-------------------------------------------|
+| `Timeout`            | `TimeSpan?` | Command execution timeout                                                             | The database driver's, 30 seconds in most |
+| `ProviderSwitches`   | `string`    | [Provider-specific switches](#provider-switches)                                      | None                                      |
+| `ConnectionString`   | `string`    | Database connection string. `WithGlobalConnectionString` sets it too                  | None                                      |
+| `PreviewOnly`        | `bool`      | Generate SQL without execution                                                        | `false`                                   |
+| `StripComments`      | `bool`      | Remove comments from SQL that has batches: `GO` (SQL Server, SQLite), `;` (Snowflake) | `false`                                   |
+| `ScriptTransactions` | `bool`      | Write transaction statements into [scripts](#transactions-in-preview-scripts-9-0)     | `true`                                    |
 
 ### Provider Switches
 
-#### SQL Server Switches
-```csharp
-opt.ProviderSwitches = "ForceQuote=true;TrustServerCertificate=true";
-```
+Three providers have a switch. It decides which names FluentMigrator quotes in its SQL:
 
-#### PostgreSQL Switches
-```csharp
-opt.ProviderSwitches = "Force Quote=true;CommandTimeout=60";
-```
+| Provider   | Switch                   | Without it    | With it                                                              |
+|------------|--------------------------|---------------|----------------------------------------------------------------------|
+| PostgreSQL | `Force Quote=false`      | Every name    | Only keywords, so PostgreSQL stores the other names in lower case    |
+| Firebird   | `Force Quote=true`       | Only keywords | Every name, so Firebird keeps upper and lower case as you wrote them |
+| Oracle     | `QuotedIdentifiers=true` | Only keywords | Every name, so Oracle keeps upper and lower case as you wrote them   |
 
-#### MySQL Switches
-```csharp
-opt.ProviderSwitches = "MySqlVersion=5.7.17";
-```
+<<< @/examples/configuration/ProcessorOptions.cs#ProviderSwitches
+
+On the command line, use `--processor-switches` (dotnet-fm), `--providerswitches` (Migrate.exe) or `ProviderSwitches` (MSBuild task).
+
+FluentMigrator ignores all other switches, without a warning. Options of the database driver, such as `TrustServerCertificate`, belong in the connection string.
 
 ## Version Table Configuration
 
@@ -159,51 +116,28 @@ The interface exposes these properties:
 | ColumnName            | `"Version"`     | The name of the column where each migration version number is stored                   |
 | DescriptionColumnName | `"Description"` | The name of the column where each migration description is stored                      |
 | AppliedOnColumnName   | `"AppliedOn"`   | The name of the column where the datetime of when each migration was applied is stored |
-| UniqueIndexName       | `"UC_Version"`  | The name of the unique constraint for the version column                               |
+| UniqueIndexName       | `"UC_Version"`  | The name of the unique index on the version column, or of the primary key              |
 | CreateWithPrimaryKey  | `false`         | Whether to create the version table with a primary key                                 |
 | OwnsSchema            | `true`          | Whether to create/delete the schema at the same time the table is created              |
 
 Create a new public class that implements the `IVersionTableMetaData` interface
 and decorate it with the `[VersionTableMetaDataAttribute]`.
 
-```csharp
-[VersionTableMetaData]
-public class CustomVersionTable : IVersionTableMetaData
-{
-    public bool OwnsSchema => true;
-    public string SchemaName => null;
-    public string TableName => "CustomVersionInfo";
-    public string ColumnName => "Version";
-    public string DescriptionColumnName => "Description";
-    public string UniqueIndexName => "UC_Version";
-    public string AppliedOnColumnName => "AppliedOn";
-    public bool CreateWithPrimaryKey => false;
-}
+<<< @/examples/configuration/VersionTable.cs#CustomVersionTable
 
-// ... and use it in the runner configuration:
-services.ConfigureRunner(rb => rb.WithVersionTable(new CustomVersionTable()));
-```
+Then use it in the runner configuration:
+
+<<< @/examples/configuration/VersionTable.cs#UseCustomVersionTable
+
 ### Custom Version Table based on DefaultVersionTableMetaData
 
 You can also inherit from `DefaultVersionTableMetaData` to override only specific properties, but will need to add
-a constructor to call the base class and register it differently, as shown below:
+a constructor to call the base class and register it differently, as shown below.
+`ScanIn(...).For.All()` finds a custom version table in the assembly by itself, so then you don't have to register it.
 
-```csharp
-[VersionTableMetaData]
-public class CustomVersionTable : DefaultVersionTableMetaData
-{
-    /// <inheritdoc />
-    public CustomVersionTable(IConventionSet conventionSet, IOptions<RunnerOptions> runnerOptions) : base(conventionSet, runnerOptions)
-    {
-    }
+<<< @/examples/configuration/InheritedVersionTable.cs#InheritedVersionTable
 
-    public override string TableName => "CustomVersionInfo";
-    public override string SchemaName => "migrations";
-}
-
-// ... and use while configuring services
-services.AddScoped<IVersionTableMetaData, CustomVersionTable>();
-```
+<<< @/examples/configuration/InheritedVersionTable.cs#UseInheritedVersionTable
 
 ## Naming Conventions and Convention Sets
 
@@ -212,10 +146,12 @@ services.AddScoped<IVersionTableMetaData, CustomVersionTable>();
 FluentMigrator uses these default naming patterns:
 
 - **Primary Key**: `PK_<TableName>`
-- **Foreign Key**: `FK_<TableName>_<ReferencedTable>_<ColumnName>`
-- **Index**: `IX_<TableName>_<ColumnName>`
+- **Foreign Key**: `FK_<TableName>_<ColumnName>_<ReferencedTable>_<ReferencedColumn>`
+- **Index**: `IX_<TableName>_<ColumnName>`, also for `Unique()` on a column
 - **Unique Constraint**: `UC_<TableName>_<ColumnName>`
 - **Check Constraint**: `CK_<TableName>_<ColumnName>`
+
+With more than one column, all the column names are in the name, in the order of the migration.
 
 ### Custom Naming Convention
 
@@ -234,162 +170,61 @@ While FluentMigrator comes with reasonable naming conventions, some organization
 #### High-Level Tasks
 
 1. Implement the `IConventionSet` interface (example: see below)
-2. Register the `IConventionSet` as singleton: `services.AddSingleton<IConventionSet, YourConventionSet>()`
+2. Register it as a singleton. `ScanIn(...).For.All()` finds it in the assembly by itself, so then you don't have to
 
-Example `IConventionSet` implementation :
+<<< @/examples/configuration/ConventionSet.cs#RegisterConventionSet
 
-```csharp
-public class YourConventionSet : IConventionSet
-{
-    public YourConventionSet()
-        : this(new DefaultConventionSet())
-    {
-    }
+Example `IConventionSet` implementation, with a shorter name for foreign keys:
 
-    public YourConventionSet(IConventionSet innerConventionSet)
-    {
-        ForeignKeyConventions = new List<IForeignKeyConvention>()
-        {
-            /* This is where you do your stuff */
-            new YourCustomDefaultForeignKeyNameConvention(),
-            innerConventionSet.SchemaConvention,
-        };
-
-        ColumnsConventions = innerConventionSet.ColumnsConventions;
-        ConstraintConventions = innerConventionSet.ConstraintConventions;
-        CheckConstraintConventions = innerConventionSet.CheckConstraintConventions;
-        IndexConventions = innerConventionSet.IndexConventions;
-        SequenceConventions = innerConventionSet.SequenceConventions;
-        AutoNameConventions = innerConventionSet.AutoNameConventions;
-        SchemaConvention = innerConventionSet.SchemaConvention;
-        RootPathConvention = innerConventionSet.RootPathConvention;
-    }
-
-    /// <inheritdoc />
-    public IRootPathConvention RootPathConvention { get; }
-
-    /// <inheritdoc />
-    public DefaultSchemaConvention SchemaConvention { get; }
-
-    /// <inheritdoc />
-    public IList<IColumnsConvention> ColumnsConventions { get; }
-
-    /// <inheritdoc />
-    public IList<IConstraintConvention> ConstraintConventions { get; }
-
-    /// <inheritdoc />
-    public IList<ICheckConstraintConvention> CheckConstraintConventions { get; }
-
-    /// <inheritdoc />
-    public IList<IForeignKeyConvention> ForeignKeyConventions { get; }
-
-    /// <inheritdoc />
-    public IList<IIndexConvention> IndexConventions { get; }
-
-    /// <inheritdoc />
-    public IList<ISequenceConvention> SequenceConventions { get; }
-
-    /// <inheritdoc />
-    public IList<IAutoNameConvention> AutoNameConventions { get; }
-}
-```
+<<< @/examples/configuration/ConventionSet.cs#ConventionSet
 
 #### Use lower-case CHECK constraint names
 
 To generate names such as `ck_items_quantity` for PostgreSQL, implement
-`ICheckConstraintConvention`. Preserve explicit names and use the columns in migration order.
+`ICheckConstraintConvention`. Preserve explicit names and use the columns in migration order. `YourConventionSet` above uses this one:
 
-```csharp
-public class LowerCaseCheckNameConvention : ICheckConstraintConvention
-{
-    public ICheckConstraintExpression Apply(ICheckConstraintExpression expression)
-    {
-        var constraint = expression.Constraint;
-        if (constraint != null && string.IsNullOrEmpty(constraint.ConstraintName) && constraint.Columns.Count > 0)
-        {
-            constraint.ConstraintName = ("ck_" + constraint.TableName + "_" +
-                string.Join("_", constraint.Columns)).ToLowerInvariant();
-        }
-
-        return expression;
-    }
-}
-```
-
-In the `YourConventionSet` constructor, replace the assignment from the inner set with:
-
-```csharp
-CheckConstraintConventions = new List<ICheckConstraintConvention> { new LowerCaseCheckNameConvention() };
-```
+<<< @/examples/configuration/ConventionSet.cs#LowerCaseCheckName
 
 ### Override Default Names
 
-```csharp
-// Custom primary key name
-Create.Table("Users")
-    .WithColumn("Id").AsInt32().PrimaryKey("PK_Users_ID")
-    .WithColumn("Name").AsString(100);
-
-// Custom foreign key name
-Create.ForeignKey("FK_Orders_Customer")
-    .FromTable("Orders").ForeignColumn("CustomerId")
-    .ToTable("Customers").PrimaryColumn("Id");
-```
+<<< @/examples/configuration/NamedConstraints.cs#NamedConstraints
 
 ## Logging Configuration
 
 ### Console Logging
 
-```csharp
-.AddLogging(lb => lb.AddFluentMigratorConsole())
-```
+<<< @/examples/configuration/Logging.cs#ConsoleLogging
 
 ### File Logging with Serilog
 
+<!-- no-compile: needs the Serilog.Extensions.Logging.File package -->
 ```csharp
-// Install: Serilog.Extensions.Logging.File
-.AddLogging(lb => lb.AddFile("logs/migrations.log"))
+// Install: Serilog.Extensions.Logging.File. It adds the date: logs/migrations-20241210.log
+services.AddLogging(lb => lb.AddFile("logs/migrations.log"));
 ```
 
 ### Custom Logging Provider
 
-```csharp
-.AddLogging(lb => lb
-    .AddConsole()
-    .AddDebug()
-    .SetMinimumLevel(LogLevel.Information))
-```
+<<< @/examples/configuration/Logging.cs#LoggingProviders
 
 ### Structured Logging
 
+<!-- no-compile: needs the Serilog packages -->
 ```csharp
-// Install: Serilog.Extensions.Logging, Serilog.Sinks.Console
+// Install: Serilog.Extensions.Logging, Serilog.Sinks.Console, Serilog.Sinks.File
 var logger = new LoggerConfiguration()
     .WriteTo.Console()
     .WriteTo.File("logs/migrations.log")
     .CreateLogger();
 
-.AddLogging(lb => lb.AddSerilog(logger))
+services.AddLogging(lb => lb.AddSerilog(logger));
 ```
 
 ## Environment-Specific Configuration
 
 ### Configuration by Environment
 
-```csharp
-public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
-{
-    var environment = configuration["Environment"];
-    var connectionString = configuration.GetConnectionString(environment == "Production" ? "Production" : "Development");
-
-    services.AddFluentMigratorCore()
-        .ConfigureRunner(rb => rb
-            .AddSqlServer()
-            .WithGlobalConnectionString(connectionString)
-            .ScanIn(typeof(MyMigration).Assembly).For.All())
-        .AddLogging(lb => lb.AddFluentMigratorConsole());
-}
-```
+<<< @/examples/configuration/EnvironmentSettings.cs#ConnectionStringByEnvironment
 
 ### appsettings.json Configuration
 
@@ -402,22 +237,12 @@ public void ConfigureServices(IServiceCollection services, IConfiguration config
   },
   "FluentMigrator": {
     "Timeout": "00:05:00",
-    "ProviderSwitches": "ForceQuote=true"
+    "StripComments": true
   }
 }
 ```
 
-```csharp
-// Using configuration
-var fluentMigratorConfig = configuration.GetSection("FluentMigrator");
-var timeout = fluentMigratorConfig.GetValue<TimeSpan>("Timeout");
-var providerSwitches = fluentMigratorConfig.GetValue<string>("ProviderSwitches");
-
-.ConfigureGlobalProcessorOptions(opt => {
-    opt.Timeout = timeout;
-    opt.ProviderSwitches = providerSwitches;
-})
-```
+<<< @/examples/configuration/EnvironmentSettings.cs#OptionsFromConfiguration
 
 ## Transaction Configuration
 
@@ -425,11 +250,7 @@ var providerSwitches = fluentMigratorConfig.GetValue<string>("ProviderSwitches")
 
 A run uses one transaction per migration by default. With transaction per session, the whole run is one transaction: if any migration fails, all of them are rolled back. On some databases, changes made before the failure stay: see [What a Failed Migration Leaves Behind](#what-a-failed-migration-leaves-behind).
 
-```csharp
-services.Configure<RunnerOptions>(opt => {
-    opt.TransactionPerSession = true; // one transaction for the whole run
-});
-```
+<<< @/examples/configuration/TransactionPerSession.cs#TransactionPerSession
 
 On the command line, use `-m Session` (dotnet-fm), `--transaction-per-session` or `--tps` (Migrate.exe), or `TransactionPerSession="true"` (MSBuild task).
 
@@ -437,23 +258,7 @@ On the command line, use `-m Session` (dotnet-fm), `--transaction-per-session` o
 
 A migration marked `TransactionBehavior.None` doesn't open a transaction of its own; the run's mode decides the rest. With transaction per migration, it runs without a transaction. With transaction per session, it runs inside the session's transaction, like every other migration, maintenance migrations included.
 
-```csharp
-[Migration(1, TransactionBehavior.None)]
-public class EnableSnapshotIsolation : Migration
-{
-    public override void Up()
-    {
-        // SQL Server refuses ALTER DATABASE in a transaction, so run this
-        // migration with transaction per migration, not per session.
-        Execute.Sql("ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON");
-    }
-
-    public override void Down()
-    {
-        Execute.Sql("ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION OFF");
-    }
-}
-```
+<<< @/examples/configuration/SnapshotIsolation.cs#SnapshotIsolation
 
 A statement that a database refuses to run in a transaction (PostgreSQL's `CREATE INDEX CONCURRENTLY`, SQL Server's `ALTER DATABASE`, SQLite's `VACUUM`) needs `TransactionBehavior.None` and a run with transaction per migration. In a session run it fails, and the whole session rolls back. To keep the rest of your migrations per session, run that migration in a separate invocation.
 
@@ -488,23 +293,17 @@ A script has nothing that catches an error and rolls back, so run it with a clie
 
 To get scripts without transaction statements or these comments, as before 9.0, use `--no-script-transactions` (dotnet-fm), `--noScriptTransactions` (Migrate.exe), `NoScriptTransactions="true"` (MSBuild task), or in code:
 
-```csharp
-.ConfigureGlobalProcessorOptions(opt => opt.ScriptTransactions = false)
-```
+<<< @/examples/configuration/ProcessorOptions.cs#ScriptTransactions
 
 ## Preview and Output Configuration
 
 ### Preview Mode (SQL Generation Only)
 
-```csharp
-.ConfigureGlobalProcessorOptions(opt => {
-    opt.PreviewOnly = true;
-})
-```
+<<< @/examples/configuration/ProcessorOptions.cs#PreviewOnly
 
 ### SQL Output to File
 
-For console and dotnet-fm runners:
+For console and dotnet-fm runners. These commands also run the migrations, unless you add `--preview`:
 
 ```bash
 # Console runner
@@ -520,111 +319,29 @@ dotnet fm migrate -p sqlserver -c "..." -a "MyApp.dll" --output=migration.sql
 
 A runner's connection string can't be changed. To migrate one database per tenant, build a service provider for each:
 
-```csharp
-public class TenantMigrationRunner
-{
-    public void MigrateTenant(string tenantConnectionString)
-    {
-        using var serviceProvider = new ServiceCollection()
-            .AddFluentMigratorCore()
-            .ConfigureRunner(rb => rb
-                .AddSqlServer()
-                .WithGlobalConnectionString(tenantConnectionString)
-                .ScanIn(typeof(MyMigration).Assembly).For.All())
-            .BuildServiceProvider(false);
-
-        using var scope = serviceProvider.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMigrationRunner>().MigrateUp();
-    }
-}
-```
+<<< @/examples/configuration/TenantMigrationRunner.cs#TenantMigrationRunner
 
 ### Conditional Configuration
 
-```csharp
-public void ConfigureServices(IServiceCollection services, IConfiguration configuration, IHostEnvironment env)
-{
-    services.AddFluentMigratorCore()
-        .ConfigureRunner(rb => rb
-            .AddSqlServer()
-            .WithGlobalConnectionString(configuration.GetConnectionString("Default"))
-            .ScanIn(typeof(MyMigration).Assembly).For.All()
-            .ConfigureGlobalProcessorOptions(opt => {
-                // Shorter timeout in dev, longer timeout in production
-                opt.Timeout = env.IsDevelopment()
-                    ? TimeSpan.FromMinutes(1)
-                    : TimeSpan.FromMinutes(10);
-            }))
-        .AddLogging(lb => {
-            if (env.IsDevelopment())
-            {
-                lb.AddFluentMigratorConsole();
-            }
-            else
-            {
-                // Install: Serilog.Extensions.Logging.File
-                lb.AddFile("logs/migrations.log");
-            }
-        });
-}
-```
+<<< @/examples/configuration/ConditionalConfiguration.cs#ConditionalConfiguration
 
 ## Configuration Validation
 
 ### Validate Configuration at Startup
 
-```csharp
-public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
-{
-    using var scope = app.ApplicationServices.CreateScope();
-
-    // Test the configuration and the database connection
-    try
-    {
-        var versionLoader = scope.ServiceProvider.GetRequiredService<IVersionLoader>();
-        var appliedMigrations = versionLoader.VersionInfo.AppliedMigrations();
-        Console.WriteLine($"Database connection successful. {appliedMigrations.Count()} migrations applied.");
-    }
-    catch (Exception ex)
-    {
-        throw new InvalidOperationException($"FluentMigrator can't use the database: {ex.Message}", ex);
-    }
-}
-```
+<<< @/examples/configuration/StartupCheck.cs#StartupCheck
 
 `IVersionLoader` creates the version table if the database doesn't have one yet.
 
 ### Configuration Health Checks
 
-```csharp
-// Install: Microsoft.Extensions.Diagnostics.HealthChecks
-services.AddHealthChecks()
-    .AddCheck<FluentMigratorHealthCheck>("fluentmigrator");
+Install the `Microsoft.Extensions.Diagnostics.HealthChecks` package:
 
-public class FluentMigratorHealthCheck : IHealthCheck
-{
-    private readonly IServiceProvider _serviceProvider;
+<<< @/examples/configuration/HealthCheck.cs#HealthCheck
 
-    public FluentMigratorHealthCheck(IServiceProvider serviceProvider)
-    {
-        _serviceProvider = serviceProvider;
-    }
+Then register the health check:
 
-    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var versionLoader = _serviceProvider.GetRequiredService<IVersionLoader>();
-            var appliedMigrations = versionLoader.VersionInfo.AppliedMigrations();
-            return Task.FromResult(HealthCheckResult.Healthy($"{appliedMigrations.Count()} migrations applied"));
-        }
-        catch (Exception ex)
-        {
-            return Task.FromResult(HealthCheckResult.Unhealthy("Migration runner unhealthy", ex));
-        }
-    }
-}
-```
+<<< @/examples/configuration/HealthCheck.cs#RegisterHealthCheck
 
 ## Best Practices
 
@@ -649,25 +366,29 @@ public class FluentMigratorHealthCheck : IHealthCheck
 
 ### Common Configuration Problems
 
-**Issue**: `InvalidOperationException: No database provider configured`
+**Issue**: `ProcessorFactoryNotFoundException: No migration processor registered`
 - **Solution**: Ensure you've called the appropriate provider method (`.AddSqlServer()`, etc.)
 
-**Issue**: `ArgumentException: Assembly cannot be found`
-- **Solution**: Verify the assembly path and ensure the assembly contains migrations
+**Issue**: `ProcessorFactoryNotFoundException: More than one processor registered, but no processor id given`
+- **Solution**: Register one provider, or choose one with `services.Configure<SelectingProcessorAccessorOptions>(opt => opt.ProcessorId = ProcessorIdConstants.Postgres)`
 
-**Issue**: `SqlException: Login timeout expired`
-- **Solution**: Increase connection timeout or check database connectivity
+**Issue**: `MissingMigrationsException: No migrations found`
+- **Solution**: Check the assembly in `ScanIn` and the namespace filter. Migrations are public classes with a `[Migration]` attribute
 
-**Issue**: `FluentMigratorException: Version table cannot be created`
-- **Solution**: Ensure database user has DDL permissions
+**Issue**: `UndeterminableConnectionException: Failed to establish database connection`
+- **Solution**: Check the connection string, and whether you can reach the server. The rest of the message has the driver's error. `Timeout` is only for commands, so set the time to wait for a connection in the connection string
+
+**Issue**: `CREATE TABLE permission denied` (SQL Server) or `permission denied for schema public` (PostgreSQL)
+- **Solution**: Ensure the database user has DDL permissions. FluentMigrator needs them for its version table too
+
+**Issue**: The run succeeds, but the database doesn't change
+- **Solution**: Check the connection string. Without one, or with `PreviewOnly`, FluentMigrator generates the SQL and doesn't execute it
 
 ### Configuration Debugging
 
-```csharp
-.AddLogging(lb => lb
-    .AddConsole()
-    .AddFilter("FluentMigrator", LogLevel.Debug)) // Enable debug logging
-```
+To see each SQL statement and how long it took, turn that on for the FluentMigrator console. Other logging providers get the SQL at the `Information` level, so a lower level doesn't show more.
+
+<<< @/examples/configuration/Logging.cs#ShowSql
 
 ## See Also
 
