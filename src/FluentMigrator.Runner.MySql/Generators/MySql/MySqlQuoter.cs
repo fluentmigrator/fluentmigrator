@@ -51,11 +51,13 @@ namespace FluentMigrator.Runner.Generators.MySql
         /// <inheritdoc />
         public override string FromTimeSpan(System.TimeSpan value)
         {
-            return string.Format("{0}{1:00}:{2:00}:{3:00}{0}"
+            var duration = value.Duration();
+            return string.Format("{0}{1}{2:00}:{3:00}:{4:00}{0}"
                 , ValueQuote
-                , value.Hours + (value.Days * 24)
-                , value.Minutes
-                , value.Seconds);
+                , value < System.TimeSpan.Zero ? "-" : string.Empty
+                , duration.Hours + (duration.Days * 24)
+                , duration.Minutes
+                , duration.Seconds);
         }
 
         /// <inheritdoc />
