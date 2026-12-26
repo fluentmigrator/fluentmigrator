@@ -88,6 +88,7 @@
     <ProjectReference Include="..\..\src\FluentMigrator.MSBuild\FluentMigrator.MSBuild.csproj" />
     <PackageReference Include="Microsoft.Build.Utilities.Core" Condition=" '$(TargetFramework)' != 'net8.0' " />
     <PackageReference Include="Microsoft.Build.Utilities.Core" VersionOverride="17.11.48" Condition=" '$(TargetFramework)' == 'net8.0' " />
+    <ProjectReference Include="..\..\src\FluentMigrator.Opinions.SqlServer\FluentMigrator.Opinions.SqlServer.csproj" />
     <ProjectReference Include="..\..\src\FluentMigrator.Runner\FluentMigrator.Runner.csproj" />
     <ProjectReference Include="..\..\src\FluentMigrator.Runner.Core\FluentMigrator.Runner.Core.csproj" />
     <ProjectReference Include="..\..\src\FluentMigrator.Runner.Db2\FluentMigrator.Runner.Db2.csproj" />

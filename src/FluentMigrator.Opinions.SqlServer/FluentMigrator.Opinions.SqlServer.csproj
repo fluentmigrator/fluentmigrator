@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net48;netstandard2.0</TargetFrameworks>
+    <RootNamespace>FluentMigrator.Opinions.SqlServer</RootNamespace>
+    <Description>Opt-in checks for SQL Server databases that FluentMigrator migrates. Finds the stored procedures, views, functions and triggers that refer to something that doesn't exist.</Description>
+    <PackageTags>fluent;migrator;fluentmigrator;migration;database;sqlserver</PackageTags>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>..\..\FluentMigrator.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)../../PackageLibrary.props" />
+  <PropertyGroup>
+    <!-- This package ships for the first time in this release, so there is no published baseline
+         to validate the public API against. Restoring the baseline set in PackageLibrary.props
+         fails with NU1101. Set a baseline here once this package has been released. -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+  <!--
+    This package is a preview, so it adds a prerelease label of its own to the version that it shares
+    with the other packages: with FluentMigrator 9.0.0 it is 9.0.0-preview.1.
+
+    CI packs with -p:Version, a global property that no project file can override, so the label goes
+    into PackageVersion, which CI doesn't set. Any prerelease part of Version is dropped first.
+    NetSdkPackage.props does the same for the SDKs, with a label of their own.
+
+    To ship the package stable, delete OpinionsPrereleaseLabel and the PropertyGroup that uses it.
+  -->
+  <PropertyGroup>
+    <OpinionsPrereleaseLabel>preview.1</OpinionsPrereleaseLabel>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(OpinionsPrereleaseLabel)' != ''">
+    <_OpinionsBaseVersion>$(Version)</_OpinionsBaseVersion>
+    <_OpinionsBaseVersion Condition="'$(_OpinionsBaseVersion)' == ''">$(VersionPrefix)</_OpinionsBaseVersion>
+    <PackageVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(_OpinionsBaseVersion)', '[-+].*$', ''))-$(OpinionsPrereleaseLabel)</PackageVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\FluentMigrator.snk" Link="FluentMigrator.snk" />
+    <EmbeddedResource Include="CheckModules.sql" LogicalName="CheckModules.sql" />
+  </ItemGroup>
+</Project>
