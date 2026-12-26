@@ -247,16 +247,18 @@ Transactions have three parts:
   on its own, and `Unknown` until the documentation or a test settles it.
   `ProcessorBase` passes the answer on for live runs. Override it on the processor only
   when the processor's own commits or options change the answer (Firebird's does).
-- **Scripts.** Implement `ITransactionScriptGenerator` on the generator, so that
-  preview and `--no-connection` scripts, and the output file of a connected run,
-  carry the statements a live run executes: `StopOnErrorAdvice`,
-  `GenerateScriptPrologue`, `GenerateBeginTransaction`, `GenerateCommitTransaction`
-  and `GenerateRollbackTransaction`. With `TransactionalDdl.No`, scripts get a comment
-  instead of blocks. A generator that doesn't implement both interfaces, or answers
-  `Unknown`, writes scripts with no transaction statements and no stop-on-error
-  comment, and says nothing about it. If the engine can't be scripted
-  faithfully (Firebird), leave this interface out, override `ScriptsTransactions` to
-  return `false` on the processor, and say why in the ADR.
+- **Scripts.** `GenericGenerator` implements `IScriptGenerator` and returns `null` for
+  every member. Override what the engine has, so that preview and `--no-connection`
+  scripts, and the output file of a connected run, carry the statements a live run
+  executes: `StopOnErrorAdvice`, `GenerateScriptPrologue`, `GenerateBeginTransaction`,
+  `GenerateCommitTransaction` and `GenerateRollbackTransaction`. The advice and the
+  prologue are written before the first migration, with or without a transaction. With
+  `TransactionalDdl.No`, scripts get a comment instead of blocks. With `Unknown`, or
+  without a commit statement, scripts have no transaction statements, and a comment
+  says so. If the engine can't be scripted faithfully (Firebird), leave the three
+  transaction members at `null`, override `ScriptsTransactions` to return `false` on the
+  processor, and say why in the ADR. A packaged generator must have the interface:
+  `EveryPackagedGeneratorImplementsIScriptGenerator` checks it.
 
 Whichever you choose, fill in the engine's row in
 `adr/proposed/TransactionalDataDefinitionLanguage.md` and in the preview-scripts table
@@ -320,8 +322,8 @@ dotnet test test/FluentMigrator.Tests --framework net8.0 --filter "Category=<Db>
 
 - ADR exists, was written before code, and its matrix matches the overrides.
 - The engine has a row in `adr/proposed/TransactionalDataDefinitionLanguage.md`, and the
-  generator implements `ITransactionalDdlSupport`, and `ITransactionScriptGenerator` or
-  the ADR says why not.
+  generator implements `ITransactionalDdlSupport` and overrides the `IScriptGenerator`
+  members, or the ADR says why not.
 - Every abstract base test is overridden; ❌ operations test both compatibility modes.
 - No `Generate` override silently returns `string.Empty` without going through
   `CompatibilityMode.HandleCompatibility`.

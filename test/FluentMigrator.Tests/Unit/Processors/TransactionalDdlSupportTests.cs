@@ -21,10 +21,6 @@ using System.Collections.Generic;
 
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Generators;
-using FluentMigrator.Runner.Generators.DB2;
-using FluentMigrator.Runner.Generators.DB2.iSeries;
-using FluentMigrator.Runner.Generators.Firebird;
-using FluentMigrator.Runner.Generators.Hana;
 using FluentMigrator.Runner.Processors;
 using FluentMigrator.Runner.Processors.Firebird;
 
@@ -42,30 +38,12 @@ namespace FluentMigrator.Tests.Unit.Processors
 {
     /// <summary>
     /// Whether DDL is rolled back with the transaction: the generator answers for the database, the processor for a live
-    /// run (#2543). <c>ScriptTransactionTests</c> covers the generators that also script transactions.
+    /// run (#2543). <c>ScriptTransactionTests</c> covers the generators.
     /// </summary>
     [TestFixture]
     [Category("Processor")]
     public class TransactionalDdlSupportTests
     {
-        private static IEnumerable<TestCaseData> GeneratorsWithoutScriptedTransactions()
-        {
-            yield return Case("Firebird", new FirebirdGenerator(FirebirdOptions.AutoCommitBehaviour()), TransactionalDdl.Yes);
-            yield return Case("Hana", new HanaGenerator(), TransactionalDdl.No);
-            yield return Case("DB2", new Db2Generator(), TransactionalDdl.Yes);
-            yield return Case("DB2 iSeries", new Db2ISeriesGenerator(), TransactionalDdl.Unknown);
-
-            static TestCaseData Case(string name, IMigrationGenerator generator, TransactionalDdl expected) =>
-                new TestCaseData(generator, expected).SetArgDisplayNames(name);
-        }
-
-        [TestCaseSource(nameof(GeneratorsWithoutScriptedTransactions))]
-        public void AGeneratorAnswersWithoutScriptingTransactions(IMigrationGenerator generator, TransactionalDdl expected)
-        {
-            generator.ShouldNotBeAssignableTo<ITransactionScriptGenerator>();
-            generator.ShouldBeAssignableTo<ITransactionalDdlSupport>().TransactionalDdl.ShouldBe(expected);
-        }
-
         private static IEnumerable<TestCaseData> Processors()
         {
             yield return Case("SqlServer2016", b => b.AddSqlServer2016(), TransactionalDdl.Yes);
@@ -106,17 +84,18 @@ namespace FluentMigrator.Tests.Unit.Processors
         }
 
         /// <summary>
-        /// The script writer needs both interfaces, and an answer: without one, a script can't say whether a block
-        /// protects a migration, so it gets neither blocks nor the comment that DDL commits on its own.
+        /// Transaction statements need the answer that DDL is rolled back: otherwise a block would look like protection
+        /// that it doesn't give. A script says that DDL commits on its own only when that is the answer. Without an answer
+        /// it says only that it has no transaction statements.
         /// </summary>
-        [TestCase(null, false)]
-        [TestCase(TransactionalDdl.Unknown, false)]
-        [TestCase(TransactionalDdl.No, true)]
-        [TestCase(TransactionalDdl.Yes, true)]
-        public void ScriptsNeedToKnowWhetherDdlIsRolledBack(TransactionalDdl? answer, bool scriptsTransactions)
+        [TestCase(null, false, false)]
+        [TestCase(TransactionalDdl.Unknown, false, false)]
+        [TestCase(TransactionalDdl.No, false, true)]
+        [TestCase(TransactionalDdl.Yes, true, false)]
+        public void ScriptsNeedToKnowWhetherDdlIsRolledBack(TransactionalDdl? answer, bool scriptsTransactions, bool saysThatDdlCommits)
         {
             var generator = new Mock<IMigrationGenerator>();
-            var script = generator.As<ITransactionScriptGenerator>();
+            var script = generator.As<IScriptGenerator>();
             script.Setup(g => g.GenerateBeginTransaction()).Returns("BEGIN;");
             script.Setup(g => g.GenerateCommitTransaction()).Returns("COMMIT;");
             if (answer.HasValue)
@@ -124,7 +103,11 @@ namespace FluentMigrator.Tests.Unit.Processors
                 generator.As<ITransactionalDdlSupport>().Setup(g => g.TransactionalDdl).Returns(answer.Value);
             }
 
+            var logged = new List<string>();
             var logger = new Mock<ILogger>();
+            logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
+            logger.Setup(l => l.Log(It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), It.IsAny<Exception>(), (Func<It.IsAnyType, Exception, string>)It.IsAny<object>()))
+                .Callback(new InvocationAction(invocation => logged.Add(invocation.Arguments[2].ToString())));
             var processor = new ConnectionlessProcessor(
                 Mock.Of<IGeneratorAccessor>(a => a.Generator == generator.Object),
                 logger.Object,
@@ -135,12 +118,10 @@ namespace FluentMigrator.Tests.Unit.Processors
             processor.CommitTransaction();
 
             processor.ScriptsTransactions.ShouldBe(scriptsTransactions);
-            script.Verify(g => g.GenerateBeginTransaction(), Times.Exactly(answer == TransactionalDdl.Yes ? 1 : 0));
-            script.Verify(g => g.GenerateCommitTransaction(), Times.Exactly(answer == TransactionalDdl.Yes ? 1 : 0));
-            if (!scriptsTransactions)
-            {
-                logger.VerifyNoOtherCalls();
-            }
+            logged.ShouldBe(
+                scriptsTransactions ? new[] { "BEGIN;", "COMMIT;" }
+                : saysThatDdlCommits ? new[] { "Test commits each DDL statement on its own, so the migrations in this script are not wrapped in transactions." }
+                : new[] { "This script has no transaction statements for Test. An error partway can leave the earlier statements in place, so run it with a client that stops at the first error." });
         }
     }
 }

@@ -58,6 +58,7 @@ updates:
         - "Microsoft.Extensions.Configuration.Binder"
         - "Microsoft.Extensions.Configuration.EnvironmentVariables"
         - "Microsoft.Extensions.Configuration.UserSecrets"
+        - "Microsoft.Extensions.Diagnostics.HealthChecks"
         - "Microsoft.Extensions.Options.ConfigurationExtensions"
 
     test-dependencies:

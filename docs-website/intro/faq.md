@@ -14,42 +14,14 @@ This FAQ answers the most common questions about FluentMigrator. If your questio
 - Assembly isn't being scanned correctly
 
 **Solutions:**
-```csharp
-// ✅ Correct migration structure
-[Migration(20231201120000)]
-public class AddUserTable : Migration  // Must be public and inherit from Migration
-{
-    public override void Up()
-    {
-        Create.Table("Users")
-            .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-            .WithColumn("Name").AsString(100).NotNullable();
-    }
 
-    public override void Down()
-    {
-        Delete.Table("Users");
-    }
-}
-```
+<<< @/examples/faq/AddUserTable.cs#AddUserTable
 
 ### Why aren't my Maintenance Migrations found by the In-Process Runner?
 
 **Solution**: Use `.For.All()` instead of `.For.Migrations()`:
 
-```csharp
-// ❌ Won't find maintenance migrations
-.ConfigureRunner(rb => rb
-    .AddSqlServer()
-    .WithGlobalConnectionString(connectionString)
-    .ScanIn(typeof(MyMigration).Assembly).For.Migrations())
-
-// ✅ Finds all migration types
-.ConfigureRunner(rb => rb
-    .AddSqlServer()
-    .WithGlobalConnectionString(connectionString)
-    .ScanIn(typeof(MyMigration).Assembly).For.All())
-```
+<<< @/examples/faq/MaintenanceScan.cs#MaintenanceScan
 
 ## Assembly Loading Issues
 
@@ -135,13 +107,7 @@ When running multiple instances of your application (load-balanced scenarios), y
 
 Register an `IApplicationLocker`. The runner then holds the lock for every runner operation and every `BeginScope()` scope, and also while it creates the version table. When several instances start at once, only the first creates `VersionInfo`, and the others wait instead of failing on the duplicate table or index ([#1949](https://github.com/fluentmigrator/fluentmigrator/issues/1949)). A `BeforeAll` maintenance migration (shown in the next section) only protects `MigrateUp`. Other entry points create the version table on first use without running maintenance migrations: `HasMigrationsToApplyUp()`, `ListMigrations()`, `LoadVersionInfoIfRequired()`, or resolving `IVersionLoader`.
 
-```csharp
-services
-    .AddFluentMigratorCore()
-    .ConfigureRunner(rb => rb.AddSqlServer().WithGlobalConnectionString(connectionString))
-    .ConfigureApplicationLocker<SqlServerApplicationLocker>(
-        options => options.AcquireTimeout = TimeSpan.FromMinutes(10));
-```
+<<< @/examples/faq/ApplicationLockerServices.cs#ApplicationLockerServices
 
 What an implementation must do:
 
@@ -155,187 +121,42 @@ Nothing is locked in preview mode, with or without a connection, or in connectio
 
 The lock is applied by the `IMigrationRunner` that `AddFluentMigratorCore()` registers. If you register your own `IMigrationRunner` before calling `AddFluentMigratorCore()`, it is not wrapped. Code that resolves `IVersionLoader` or the processor directly, or that uses a runner of its own, can share the scope's lock with `IApplicationLockLease`:
 
-```csharp
-using (scope.ServiceProvider.GetRequiredService<IApplicationLockLease>().Enter())
-{
-    // ...
-}
-```
+<<< @/examples/faq/ApplicationLockLease.cs#ApplicationLockLease
 
 A SQL Server implementation using `sp_getapplock`:
 
-```csharp
-public sealed class SqlServerApplicationLocker : IApplicationLocker
-{
-    private const string Resource = "MyApp.Migrations";
-    private readonly string _connectionString;
-
-    public SqlServerApplicationLocker(IConnectionStringAccessor connectionStringAccessor)
-        => _connectionString = connectionStringAccessor.ConnectionString;
-
-    public IDisposable AcquireLock(CancellationToken cancellationToken)
-    {
-        var connection = new SqlConnection(_connectionString);
-        try
-        {
-            connection.Open();
-            using var command = CreateGetAppLock(connection);
-
-            // Wait on the server one second at a time and check the token in between. Cancellation (and
-            // AcquireTimeout) then takes effect within a second as an OperationCanceledException, without
-            // cancelling a running command, which surfaces as a provider-specific exception instead.
-            do
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                command.ExecuteNonQuery();
-            }
-            while (!IsGranted(command));
-
-            return new Handle(connection);
-        }
-        catch
-        {
-            connection.Dispose();
-            throw;
-        }
-    }
-
-    public async ValueTask<IAsyncDisposable> AcquireLockAsync(CancellationToken cancellationToken)
-    {
-        var connection = new SqlConnection(_connectionString);
-        try
-        {
-            await connection.OpenAsync(cancellationToken);
-            using var command = CreateGetAppLock(connection);
-            do
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await command.ExecuteNonQueryAsync();
-            }
-            while (!IsGranted(command));
-
-            return new Handle(connection);
-        }
-        catch
-        {
-            await connection.DisposeAsync();
-            throw;
-        }
-    }
-
-    private static SqlCommand CreateGetAppLock(SqlConnection connection)
-    {
-        var command = new SqlCommand("sp_getapplock", connection) { CommandType = CommandType.StoredProcedure };
-        command.Parameters.AddWithValue("@Resource", Resource);
-        command.Parameters.AddWithValue("@LockMode", "Exclusive");
-        command.Parameters.AddWithValue("@LockOwner", "Session");
-        command.Parameters.AddWithValue("@LockTimeout", 1000);
-        command.Parameters.Add(new SqlParameter("@Result", SqlDbType.Int) { Direction = ParameterDirection.ReturnValue });
-        return command;
-    }
-
-    private static bool IsGranted(SqlCommand command)
-    {
-        // 0 or 1: granted. -1: timed out, so wait again. Anything else is an error.
-        var result = (int)command.Parameters["@Result"].Value;
-        if (result == -1)
-        {
-            return false;
-        }
-
-        if (result < 0)
-        {
-            throw new InvalidOperationException($"sp_getapplock returned {result}.");
-        }
-
-        return true;
-    }
-
-    private sealed class Handle : IDisposable, IAsyncDisposable
-    {
-        private SqlConnection _connection;
-
-        public Handle(SqlConnection connection) => _connection = connection;
-
-        public void Dispose()
-        {
-            var connection = Interlocked.Exchange(ref _connection, null);
-            if (connection == null) return;
-            using (connection)
-            using (var release = new SqlCommand("sp_releaseapplock", connection) { CommandType = CommandType.StoredProcedure })
-            {
-                release.Parameters.AddWithValue("@Resource", Resource);
-                release.Parameters.AddWithValue("@LockOwner", "Session");
-                release.ExecuteNonQuery();
-            }
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            Dispose();
-            return default;
-        }
-    }
-}
-```
+<<< @/examples/faq/ApplicationLocker.cs#ApplicationLocker
 
 The same pattern works with `pg_advisory_lock`/`pg_advisory_unlock` on PostgreSQL, `GET_LOCK`/`RELEASE_LOCK` on MySQL, and `DBMS_LOCK` on Oracle. A Kubernetes lease or a Redis lock works too, but the database's deadlock detector can't see waits on those.
 
 #### Database-Dependent Application Locking (SQL Server)
 
 **Acquire lock before all migrations:**
-```csharp
-[Maintenance(MigrationStage.BeforeAll, TransactionBehavior.None)]
-public class DbMigrationLockBefore : Migration
-{
-    public override void Up()
-    {
-        Execute.Sql(@"
-            DECLARE @result INT;
-            EXEC @result = sp_getapplock 'MyApp', 'Exclusive', 'Session';
 
-            IF @result < 0
-            BEGIN
-                DECLARE @msg NVARCHAR(1000) = 'Received error code ' +
-                    CAST(@result AS VARCHAR(10)) + ' from sp_getapplock during migrations';
-                THROW 99999, @msg, 1;
-            END
-        ");
-    }
-
-    public override void Down()
-    {
-        throw new NotImplementedException("Down migrations not supported for sp_getapplock");
-    }
-}
-```
+<<< @/examples/faq/LockBefore.cs#LockBefore
 
 **Release lock after all migrations:**
-```csharp
-[Maintenance(MigrationStage.AfterAll, TransactionBehavior.None)]
-public class DbMigrationUnlockAfter : Migration
-{
-    public override void Up()
-    {
-        Execute.Sql("EXEC sp_releaseapplock 'MyApp', 'Session'");
-    }
 
-    public override void Down()
-    {
-        throw new NotImplementedException("Down migrations not supported for sp_releaseapplock");
-    }
-}
-```
+<<< @/examples/faq/LockAfter.cs#LockAfter
+
+`sp_getapplock` waits for the lock until the command times out, after 30 seconds by default. If your migrations take longer, raise the [timeout](#large-dataset-migrations), or the other servers fail while they wait.
 
 #### External Distributed Lock (Redis Example)
 
+<!-- no-compile: needs the RedLock.net package -->
 ```csharp
 async Task RunMigrationsWithDistributedLock(IMigrationRunner runner)
 {
     var resource = "my-app-migrations";
+
+    // RedLock extends the lock while this process holds it, so the expiry only matters after a crash
     var expiry = TimeSpan.FromMinutes(5);
 
-    using var redLock = await redlockFactory.CreateLockAsync(resource, expiry);
+    // Wait for the other servers, and try again every second. Without these two, it gives up at once
+    var wait = TimeSpan.FromMinutes(10);
+    var retry = TimeSpan.FromSeconds(1);
+
+    using var redLock = await redlockFactory.CreateLockAsync(resource, expiry, wait, retry);
 
     if (redLock.IsAcquired)
     {
@@ -388,53 +209,21 @@ Server=.;Database=MyDb;Integrated Security=true;TrustServerCertificate=True
 
 **Error**: `ORA-00900: Invalid SQL Statement`
 
-**Problem**: Oracle requires stored procedures to be wrapped in PL/SQL blocks.
+**Problem**: `Execute.Sql("DBMS_UTILITY.EXEC_DDL_STATEMENT('...');")` isn't a SQL statement. Oracle requires stored procedures to be wrapped in PL/SQL blocks.
 
 **Solution:**
-```csharp
-// ❌ Won't work
-Execute.Sql("DBMS_UTILITY.EXEC_DDL_STATEMENT('Create Index Member_AddrId On Member(AddrId)');");
 
-// ✅ Correct approach
-Execute.Sql(@"
-BEGIN
-    DBMS_UTILITY.EXEC_DDL_STATEMENT('Create Index Member_AddrId On Member(AddrId)');
-END;");
-```
+<<< @/examples/faq/OracleProcedure.cs#OracleProcedure
 
 ### How do I get the SQL Server database name?
 
 **Use case**: Performing `ALTER DATABASE` operations.
 
+<<< @/examples/faq/AlterDatabase.cs#AlterDatabase
+
 ::: warning Important
-To ALTER DATABASE, you must switch to `master` database first, then switch back to avoid running subsequent migrations in the wrong database.
+Don't put a `USE` statement into `Execute.Sql`. The connection then stays in that database, and the next migrations run there. If a statement has to run in `master`, use `EXEC (N'USE [master]; ...')`: that `USE` ends with the `EXEC`.
 :::
-
-```csharp
-public override void Up()
-{
-    Execute.Sql(@"
-        DECLARE @DbName sysname = DB_NAME();
-        DECLARE @SqlCommand NVARCHAR(MAX) = '
-USE [master];
-SET DEADLOCK_PRIORITY 10;
-
--- Your ALTER DATABASE commands here
-ALTER DATABASE [' + @DbName + '] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-
--- Maintenance operations here
-
-ALTER DATABASE [' + @DbName + '] SET MULTI_USER;
-';
-
-        EXEC(@SqlCommand);
-
-        -- Switch back to original database
-        SET @SqlCommand = 'USE [' + @DbName + ']';
-        EXEC(@SqlCommand);
-    ");
-}
-```
 
 ## SQLite-Specific Issues
 
@@ -459,28 +248,20 @@ With pooling disabled, you can safely delete or move the database file after the
 
 **Solutions:**
 
-* **Increase timeout**:
-.ConfigureGlobalProcessorOptions(opt => {
-    opt.Timeout = TimeSpan.FromMinutes(30);
-})
+* **Increase timeout** in the configuration of the runner:
+
+<!-- no-compile: part of a runner configuration -->
+```csharp
+.ConfigureGlobalProcessorOptions(opt => opt.Timeout = TimeSpan.FromMinutes(30))
 ```
+
+* **Update in batches**: see [Large Dataset Updates](#problem-large-dataset-updates).
 
 ### Index Creation on Large Tables
 
-**Best practice**: Create indexes `ONLINE` when possible (SQL Server):
+**Best practice**: Create indexes `ONLINE` when possible. SQL Server needs the Enterprise edition for it, or Developer for tests, and Azure SQL has it too:
 
-```csharp
-public override void Up()
-{
-    // For large tables, create indexes online to avoid blocking
-    IfDatabase(ProcessorIdConstants.SqlServer)
-        .Execute.Sql("CREATE INDEX IX_Users_Email ON Users(Email) WITH (ONLINE=ON)");
-
-    // Fallback for other databases
-    IfDatabase(ProcessorIdConstants.PostgreSQL, ProcessorIdConstants.MySql)
-        .Create.Index("IX_Users_Email").OnTable("Users").OnColumn("Email");
-}
-```
+<<< @/examples/faq/OnlineIndex.cs#OnlineIndex
 
 ## Development and Testing
 
@@ -488,60 +269,21 @@ public override void Up()
 
 **Use case**: Unit testing migrations without a real database.
 
-```csharp
-[Test]
-public void TestMigration()
-{
-    var serviceProvider = new ServiceCollection()
-        .AddFluentMigratorCore()
-        .ConfigureRunner(rb => rb
-            .AddSQLite()
-            .WithGlobalConnectionString("Data Source=:memory:")
-            .ScanIn(typeof(AddUserTable).Assembly).For.Migrations())
-        .AddLogging(lb => lb.AddFluentMigratorConsole())
-        .BuildServiceProvider(false);
+SQLite can keep a database in memory. It has its own SQL and data types, so also test migrations on the database that you use in production.
 
-    using var scope = serviceProvider.CreateScope();
-    var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
-
-    runner.MigrateUp();
-
-    // Assert migration results
-    Assert.That(runner.HasMigrationsToApplyUp(), Is.False);
-}
-```
+<<< @/examples/faq/MigrationTests.cs#MigrationTests
 
 ### Migration Rollback Testing
 
-**Best practice**: Always test Down() methods:
-
-```csharp
-[Test]
-public void TestMigrationRollback()
-{
-    // Migrate up
-    runner.MigrateUp(20231201120000);
-
-    // Verify up migration
-    Assert.That(runner.Processor.TableExists(null, "Users"), Is.True);
-
-    // Migrate down. The version you give stays applied, so 0 rolls everything back
-    runner.MigrateDown(0);
-
-    // Verify down migration
-    Assert.That(runner.Processor.TableExists(null, "Users"), Is.False);
-}
-```
+**Best practice**: Always test `Down()` methods, as `MigratesDown` does in the example above. It also shows that `MigrateDown` keeps the version you give it.
 
 ## Troubleshooting Tools
 
 ### Enable Verbose Logging
 
-```csharp
-.AddLogging(lb => lb
-    .AddConsole()
-    .SetMinimumLevel(LogLevel.Debug))
-```
+FluentMigrator's console doesn't show the SQL unless you ask for it:
+
+<<< @/examples/configuration/Logging.cs#ShowSql
 
 ### Preview Migrations Without Execution
 
@@ -600,9 +342,10 @@ This usually indicates:
 **Solution**: Check the VersionInfo table and resolve conflicts.
 
 ### "Syntax error near 'GO'"
-FluentMigrator doesn't support SQL batch separators like `GO`.
 
-**Solution**: Split statements or use `Execute.Sql()` for each batch.
+`GO` separates batches, but it isn't SQL. On SQL Server and SQLite, FluentMigrator splits the SQL at each `GO` that is on a line of its own. Other databases get it as part of the SQL.
+
+**Solution**: Put `GO` on its own line, or use one `Execute.Sql()` for each batch.
 
 ### "Object name 'dbo.VersionInfo' is invalid"
 The version tracking table hasn't been created.
@@ -616,6 +359,7 @@ This section covers common edge cases you might encounter when using FluentMigra
 ### Migration Version Conflicts
 
 #### Problem: Duplicate Migration Versions
+<!-- no-compile: shortened -->
 ```csharp
 [Migration(20240101120000)]
 public class CreateUsersTable : Migration { /* ... */ }
@@ -627,6 +371,7 @@ public class CreateProductsTable : Migration { /* ... */ }
 **Error**: FluentMigrator will throw an exception about duplicate migration versions.
 
 **Solution**: Use unique version numbers, preferably timestamps:
+<!-- no-compile: shortened -->
 ```csharp
 [Migration(20240101120000)]
 public class CreateUsersTable : Migration { /* ... */ }
@@ -636,6 +381,7 @@ public class CreateProductsTable : Migration { /* ... */ }
 ```
 
 #### Problem: Out-of-Order Migration Versions
+<!-- no-compile: shortened -->
 ```csharp
 // Already applied: 20240101120000, 20240101130000
 [Migration(20240101125000)] // This is between already applied migrations
@@ -643,6 +389,7 @@ public class LateAddition : Migration { /* ... */ }
 ```
 
 **Solution**: FluentMigrator will still apply this migration, but it's better to use a newer timestamp:
+<!-- no-compile: shortened -->
 ```csharp
 [Migration(20240101140000)] // Use a timestamp after the last applied migration
 public class LateAddition : Migration { /* ... */ }
@@ -651,234 +398,78 @@ public class LateAddition : Migration { /* ... */ }
 ### Schema and Table Issues
 
 #### Problem: Column Dependencies
-```csharp
-public override void Down()
-{
-    // This will fail if there are constraints referencing this column
-    Delete.Column("UserId").FromTable("Orders");
-}
-```
+
+SQL Server refuses to delete a column that a constraint or an index uses.
 
 **Solution**: Drop dependent constraints first:
-```csharp
-public override void Down()
-{
-    Delete.ForeignKey("FK_Orders_Users").OnTable("Orders");
-    Delete.Column("UserId").FromTable("Orders");
-}
-```
+
+<<< @/examples/faq/ColumnWithForeignKey.cs#ColumnWithForeignKey
 
 #### Problem: Default Constraints (SQL Server)
-```csharp
-public override void Down()
-{
-    // This may fail if there's a default constraint
-    Delete.Column("IsActive").FromTable("Users");
-}
-```
 
-**Solution**: Drop the default constraint first:
-```csharp
-public override void Down()
-{
-    Delete.DefaultConstraint().OnTable("Users").OnColumn("IsActive");
-    Delete.Column("IsActive").FromTable("Users");
-}
-```
+`ALTER TABLE ... DROP COLUMN` in your own SQL fails when the column has a default value, because SQL Server stores the default as a constraint.
+
+**Solution**: Use `Delete.Column`. It drops the default constraint first:
+
+<<< @/examples/faq/ColumnWithDefault.cs#ColumnWithDefault
 
 ### Data Migration Issues
 
-#### Problem: Large Dataset Migrations
-```csharp
-// This can cause timeouts or memory issues
-Execute.Sql("UPDATE Users SET Status = 'Active' WHERE Status IS NULL");
-```
+#### Problem: Large Dataset Updates
 
-**Solution**: Use batched operations:
-```csharp
-[Migration(1)]
-public class BatchedUpdate : Migration
-{
-    public override void Up()
-    {
-        // SQL Server batch update
-        Execute.Sql(@"
-            WHILE EXISTS (SELECT 1 FROM Users WHERE Status IS NULL)
-            BEGIN
-                UPDATE TOP (1000) Users
-                SET Status = 'Active'
-                WHERE Status IS NULL
-            END");
-    }
+<<< @/examples/execute-sql/UpdateAtOnce.cs#UpdateAtOnce
 
-    public override void Down()
-    {
-        // Leave Status alone: clearing it would also affect users who were active before the migration
-    }
-}
-```
+**Solution**: Use batched operations. This is for SQL Server:
+
+<<< @/examples/execute-sql/UpdateInBatches.cs#UpdateInBatches
 
 #### Problem: Data Loss in Down Migrations
-```csharp
-public override void Up()
-{
-    Alter.Table("Users").AddColumn("NewField").AsString(100).Nullable();
-    Execute.Sql("UPDATE Users SET NewField = 'Default Value'");
-}
 
-public override void Down()
-{
-    // This loses all data in NewField!
-    Delete.Column("NewField").FromTable("Users");
-}
-```
+If `Up()` adds a column, `Down()` deletes it, together with everything that users have entered since.
 
-**Solution**: Consider data preservation strategies:
-```csharp
-public override void Down()
-{
-    // Option 1: Warn about data loss
-    Execute.Sql("-- WARNING: This will lose data in NewField column");
-    Delete.Column("NewField").FromTable("Users");
+**Solution**: Copy the data to another table first:
 
-    // Option 2: Create backup table (if feasible)
-    // Execute.Sql("SELECT * INTO Users_NewField_Backup FROM Users WHERE NewField IS NOT NULL");
-    // Delete.Column("NewField").FromTable("Users");
-}
-```
+<<< @/examples/faq/ColumnBackup.cs#ColumnBackup
 
 ### Cross-Database Compatibility Issues
 
 #### Problem: Database-Specific SQL in Migrations
-```csharp
-public override void Up()
-{
-    Execute.Sql("SELECT TOP 10 * FROM Users"); // SQL Server specific
-}
-```
+
+SQL with functions such as `GETUTCDATE()` runs on one database only.
 
 **Solution**: Use conditional logic:
-```csharp
-public override void Up()
-{
-    IfDatabase(ProcessorIdConstants.SqlServer)
-        .Execute.Sql("SELECT TOP 10 * FROM Users");
 
-    IfDatabase(ProcessorIdConstants.PostgreSQL, ProcessorIdConstants.MySql)
-        .Execute.Sql("SELECT * FROM Users LIMIT 10");
-}
-```
+<<< @/examples/execute-sql/ConditionalSql.cs#ConditionalSql
 
 ### Circular Dependencies
 
 #### Problem: Foreign Key Circular References
-```csharp
-// This creates a circular dependency
-Create.Table("Users")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("ManagerId").AsInt32().Nullable()
-        .ForeignKey("FK_Users_Manager", "Users", "Id");
 
-Create.Table("Departments")
-    .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-    .WithColumn("ManagerId").AsInt32().NotNullable()
-        .ForeignKey("FK_Departments_Users", "Users", "Id");
+A user belongs to a department, and a department has a manager who is a user. Whichever table you create first, its foreign key refers to a table that doesn't exist yet.
 
-Alter.Table("Users")
-    .AddColumn("DepartmentId").AsInt32().Nullable()
-        .ForeignKey("FK_Users_Departments", "Departments", "Id");
-```
+**Solution**: Create the first table without that foreign key, and add it at the end:
 
-**Solution**: Create tables without foreign keys first, then add constraints:
-```csharp
-public override void Up()
-{
-    // Create tables without foreign keys
-    Create.Table("Users")
-        .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-        .WithColumn("ManagerId").AsInt32().Nullable()
-        .WithColumn("DepartmentId").AsInt32().Nullable();
-
-    Create.Table("Departments")
-        .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-        .WithColumn("ManagerId").AsInt32().NotNullable();
-
-    // Add foreign keys after tables exist
-    Create.ForeignKey("FK_Users_Manager")
-        .FromTable("Users").ForeignColumn("ManagerId")
-        .ToTable("Users").PrimaryColumn("Id");
-
-    Create.ForeignKey("FK_Departments_Users")
-        .FromTable("Departments").ForeignColumn("ManagerId")
-        .ToTable("Users").PrimaryColumn("Id");
-
-    Create.ForeignKey("FK_Users_Departments")
-        .FromTable("Users").ForeignColumn("DepartmentId")
-        .ToTable("Departments").PrimaryColumn("Id");
-}
-```
+<<< @/examples/faq/CircularForeignKeys.cs#CircularForeignKeys
 
 ### Identity Column Edge Cases
 
 #### Problem: Identity Insert Issues
-```csharp
-public override void Up()
-{
-    Create.Table("Users")
-        .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-        .WithColumn("Username").AsString(50).NotNullable();
 
-    // This will fail because of IDENTITY column
-    Insert.IntoTable("Users").Row(new { Id = 1, Username = "admin" });
-}
-```
+An insert with a value for an identity column, such as `Row(new { Id = 1, Username = "admin" })`, fails on SQL Server and PostgreSQL.
 
-**Solution**: Handle identity inserts properly:
-```csharp
-public override void Up()
-{
-    Create.Table("Users")
-        .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
-        .WithColumn("Username").AsString(50).NotNullable();
+**Solution**: Allow the explicit value for this insert:
 
-    IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("SET IDENTITY_INSERT Users ON");
-    Insert.IntoTable("Users").Row(new { Id = 1, Username = "admin" });
-    IfDatabase(ProcessorIdConstants.SqlServer).Execute.Sql("SET IDENTITY_INSERT Users OFF");
-}
-```
+<<< @/examples/faq/IdentityInsert.cs#IdentityInsert
 
 ### Transaction and Concurrency Issues
 
 #### Problem: Migrations in Transactions
-Some database operations can't be performed within transactions:
-```csharp
-// This might fail in some databases
-public override void Up()
-{
-    Execute.Sql("CREATE INDEX CONCURRENTLY IX_Users_Email ON Users (Email)"); // PostgreSQL
-}
-```
+
+Some database operations can't be performed within transactions, such as `CREATE INDEX CONCURRENTLY` on PostgreSQL.
 
 **Solution**: Put the operation in its own migration, with `TransactionBehavior.None`:
-```csharp
-[Migration(20240115120000, TransactionBehavior.None)]
-public class AddUsersEmailIndex : Migration
-{
-    public override void Up()
-    {
-        IfDatabase(ProcessorIdConstants.PostgreSQL)
-            .Execute.Sql(@"CREATE INDEX CONCURRENTLY ""IX_Users_Email"" ON ""Users"" (""Email"")");
 
-        IfDatabase(ProcessorIdConstants.SqlServer)
-            .Create.Index("IX_Users_Email").OnTable("Users").OnColumn("Email");
-    }
-
-    public override void Down()
-    {
-        Delete.Index("IX_Users_Email").OnTable("Users");
-    }
-}
-```
+<<< @/examples/faq/ConcurrentIndex.cs#ConcurrentIndex
 
 This needs a run with one transaction per migration, which is the default. See [Per-Migration Transaction Behavior](./configuration.md#per-migration-transaction-behavior).
 

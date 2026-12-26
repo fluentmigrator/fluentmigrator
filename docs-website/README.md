@@ -66,6 +66,7 @@ Show it on a page with:
 <<< @/examples/with-connection/Validation.cs#Validation
 ```
 
+- Put an empty line or a heading before it. Directly after text, VitePress shows the line itself.
 - Use one file and one namespace per example. The `using` lines belong in the region, unless the
   example shows only part of a migration.
 - Put a SQL script that an example runs next to it, and show the whole file:

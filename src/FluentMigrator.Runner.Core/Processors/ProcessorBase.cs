@@ -40,7 +40,7 @@ namespace FluentMigrator.Runner.Processors
     /// <summary>
     /// Base class for migration processors.
     /// </summary>
-    public abstract class ProcessorBase : IMigrationProcessor, ITransactionScriptingProcessor, ITransactionalDdlSupport
+    public abstract class ProcessorBase : IMigrationProcessor, IScriptingProcessor, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected internal readonly IMigrationGenerator Generator;
@@ -336,6 +336,12 @@ namespace FluentMigrator.Runner.Processors
         /// touch a connection in preview mode. <see cref="GenericProcessorBase"/> does.
         /// </remarks>
         public virtual bool ScriptsTransactions => false;
+
+        /// <inheritdoc />
+        /// <remarks>Writes nothing here. <see cref="GenericProcessorBase"/> writes the generator's header.</remarks>
+        public virtual void WriteScriptHeader()
+        {
+        }
 
         /// <inheritdoc />
         /// <remarks>

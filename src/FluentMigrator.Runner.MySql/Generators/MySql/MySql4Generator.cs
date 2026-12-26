@@ -34,7 +34,7 @@ namespace FluentMigrator.Runner.Generators.MySql
     /// <summary>
     /// The MySQL 4 SQL generator for FluentMigrator.
     /// </summary>
-    public class MySql4Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
+    public class MySql4Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected override bool SupportsTableCheckConstraints => false;
@@ -247,18 +247,16 @@ namespace FluentMigrator.Runner.Generators.MySql
         public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
 
         /// <inheritdoc />
-        public virtual string StopOnErrorAdvice => "The mysql client stops at the first error unless it is run with --force.";
+        public override string StopOnErrorAdvice => "The mysql client stops at the first error unless it is run with --force.";
+
 
         /// <inheritdoc />
-        public virtual string GenerateScriptPrologue() => null;
+        public override string GenerateBeginTransaction() => "START TRANSACTION;";
 
         /// <inheritdoc />
-        public virtual string GenerateBeginTransaction() => "START TRANSACTION;";
+        public override string GenerateCommitTransaction() => "COMMIT;";
 
         /// <inheritdoc />
-        public virtual string GenerateCommitTransaction() => "COMMIT;";
-
-        /// <inheritdoc />
-        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
+        public override string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

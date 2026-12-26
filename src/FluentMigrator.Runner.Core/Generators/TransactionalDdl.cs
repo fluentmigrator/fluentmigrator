@@ -24,7 +24,8 @@ namespace FluentMigrator.Runner.Generators
     public enum TransactionalDdl
     {
         /// <summary>
-        /// Not known, so FluentMigrator makes no claim about it, and scripts get no transaction statements.
+        /// Not known, so FluentMigrator makes no claim about it, and scripts get no transaction statements,
+        /// only a comment that says so.
         /// </summary>
         Unknown = 0,
 

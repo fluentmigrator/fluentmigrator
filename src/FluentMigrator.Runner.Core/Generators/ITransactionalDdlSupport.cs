@@ -29,7 +29,7 @@ namespace FluentMigrator.Runner.Generators
     /// <see cref="Processors.ProcessorBase"/> gives its generator's answer unless a processor overrides it.
     /// </para>
     /// <para>
-    /// This is separate from <see cref="ITransactionScriptGenerator"/>, which says how to write a transaction: a
+    /// This is separate from <see cref="IScriptGenerator"/>, which says how to write a transaction: a
     /// generator can know the one without the other. When neither is implemented, the answer is
     /// <see cref="Generators.TransactionalDdl.Unknown"/>.
     /// </para>

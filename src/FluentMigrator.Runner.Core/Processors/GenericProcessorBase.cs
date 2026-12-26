@@ -48,7 +48,7 @@ namespace FluentMigrator.Runner.Processors
         private bool _disposed;
 
         [CanBeNull]
-        private TransactionScriptWriter _transactionScript;
+        private SqlScriptWriter _scriptWriter;
 
         /// <inheritdoc />
         [Obsolete("Use the constructor that accepts IMigrationConnectionFactory instead.")]
@@ -168,17 +168,20 @@ namespace FluentMigrator.Runner.Processors
         internal bool SuppressTransactionLogging { get; set; }
 
         [NotNull]
-        private TransactionScriptWriter TransactionScript =>
-            _transactionScript ??= new TransactionScriptWriter(Generator, Logger, Options, () => DatabaseType);
+        private SqlScriptWriter ScriptWriter =>
+            _scriptWriter ??= new SqlScriptWriter(Generator, Logger, Options, () => DatabaseType);
 
         /// <inheritdoc />
         /// <remarks>
-        /// <c>true</c> when the generator implements <see cref="Generators.ITransactionScriptGenerator"/>, knows whether
-        /// DDL is rolled back (<see cref="Generators.ITransactionalDdlSupport"/>), and
+        /// <c>true</c> when the generator has transaction statements (<see cref="Generators.IScriptGenerator"/>), its
+        /// database rolls DDL back (<see cref="Generators.ITransactionalDdlSupport"/>), and
         /// <see cref="ProcessorOptions.ScriptTransactions"/> is set: in preview mode this processor then writes the
         /// generator's transaction statements and never opens a connection to begin a transaction.
         /// </remarks>
-        public override bool ScriptsTransactions => TransactionScript.Enabled;
+        public override bool ScriptsTransactions => ScriptWriter.WritesTransactions;
+
+        /// <inheritdoc />
+        public override void WriteScriptHeader() => ScriptWriter.WriteHeader(executes: !Options.PreviewOnly);
 
         /// <inheritdoc />
         /// <remarks>
@@ -189,7 +192,7 @@ namespace FluentMigrator.Runner.Processors
         {
             if (Options.PreviewOnly)
             {
-                TransactionScript.Begin();
+                ScriptWriter.BeginTransaction();
                 return;
             }
 
@@ -206,7 +209,7 @@ namespace FluentMigrator.Runner.Processors
 
             if (!SuppressTransactionLogging)
             {
-                TransactionScript.LogBegin();
+                ScriptWriter.LogBeginTransaction();
             }
         }
 
@@ -215,7 +218,7 @@ namespace FluentMigrator.Runner.Processors
         {
             if (Options.PreviewOnly)
             {
-                TransactionScript.Rollback();
+                ScriptWriter.RollbackTransaction();
                 return;
             }
 
@@ -233,7 +236,7 @@ namespace FluentMigrator.Runner.Processors
 
             if (!SuppressTransactionLogging)
             {
-                TransactionScript.LogRollback();
+                ScriptWriter.LogRollbackTransaction();
             }
         }
 
@@ -242,7 +245,7 @@ namespace FluentMigrator.Runner.Processors
         {
             if (Options.PreviewOnly)
             {
-                TransactionScript.Commit();
+                ScriptWriter.CommitTransaction();
                 return;
             }
 
@@ -260,7 +263,7 @@ namespace FluentMigrator.Runner.Processors
 
             if (!SuppressTransactionLogging)
             {
-                TransactionScript.LogCommit();
+                ScriptWriter.LogCommitTransaction();
             }
         }
 

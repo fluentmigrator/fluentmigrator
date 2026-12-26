@@ -37,7 +37,7 @@ namespace FluentMigrator.Runner.Generators.SQLite
     /// The SQLite SQL generator for FluentMigrator.
     /// </summary>
     // ReSharper disable once InconsistentNaming
-    public class SQLiteGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
+    public class SQLiteGenerator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected override bool SupportsTableCheckConstraints => false;
@@ -450,18 +450,16 @@ namespace FluentMigrator.Runner.Generators.SQLite
         public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
 
         /// <inheritdoc />
-        public virtual string StopOnErrorAdvice => "Run this script with sqlite3 -bail, so that it stops at the first error: after most errors SQLite keeps the transaction open, and a later COMMIT would commit the rest.";
+        public override string StopOnErrorAdvice => "Run this script with sqlite3 -bail, so that it stops at the first error: after most errors SQLite keeps the transaction open, and a later COMMIT would commit the rest.";
+
 
         /// <inheritdoc />
-        public virtual string GenerateScriptPrologue() => null;
+        public override string GenerateBeginTransaction() => "BEGIN TRANSACTION;";
 
         /// <inheritdoc />
-        public virtual string GenerateBeginTransaction() => "BEGIN TRANSACTION;";
+        public override string GenerateCommitTransaction() => "COMMIT;";
 
         /// <inheritdoc />
-        public virtual string GenerateCommitTransaction() => "COMMIT;";
-
-        /// <inheritdoc />
-        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
+        public override string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

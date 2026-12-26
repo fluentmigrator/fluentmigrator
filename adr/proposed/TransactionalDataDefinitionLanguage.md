@@ -21,8 +21,8 @@ FluentMigrator needs these facts in five places:
 
 1. **Scripts.** Preview and `--no-connection` scripts, and the output file of a connected run, contain the
    transaction statements a live run executes (#2529, PR #2530). A generator says what to write through
-   `ITransactionScriptGenerator` (the begin, commit and rollback statements, and advice on stopping at the first
-   error), and whether a block protects anything through `ITransactionalDdlSupport`.
+   `IScriptGenerator` (the script's prologue, the begin, commit and rollback statements, and advice on stopping at the
+   first error), and whether a block protects anything through `ITransactionalDdlSupport`.
 2. **Errors.** When the database refuses a statement because it runs in a transaction, its error doesn't say what to
    change in FluentMigrator (#2539). Explaining it takes the error code the database raises, not a list of statements.
 3. **Checks before running.** Some of those statements are ones FluentMigrator generates itself. It could report them
@@ -51,8 +51,17 @@ generate what works, and explain what doesn't with a helpful error.
      database. A processor answers for a live run, because its options can change what happens there: `ProcessorBase`
      passes on its generator's answer, and `FirebirdProcessor` overrides it. A provider that doesn't implement the
      interface is `Unknown`, and FluentMigrator then makes no claim about it.
-   - `ITransactionScriptGenerator` says what to write. A script gets transaction statements, or the comment that DDL
-     commits on its own, only when the generator implements both interfaces and doesn't answer `Unknown`.
+   - `IScriptGenerator` says what to write. `GenericGenerator` implements it and returns `null` for everything, so
+     every FluentMigrator generator has it, and a provider overrides what its database has. A script gets transaction
+     statements only when the answer is `Yes` and the generator has a commit statement. It gets the comment that DDL
+     commits on its own when the answer is `No`. Any other script starts with a comment that it has no transaction
+     statements, unless the user turned them off (#2540).
+   - The header (the comments and the prologue) doesn't depend on a transaction. The runner writes it before the first
+     migration, and a transaction per session begins after it.
+   - Both interfaces are optional for a generator from outside FluentMigrator, and only scripts need
+     `IScriptGenerator`. Without it, a live run says nothing: no error, no warning and no comment. A preview has the
+     statements it had before 9.0, without a transaction, and one comment that says why. It isn't an error, because
+     these previews worked before.
 
    Both follow this ADR. When the ADR changes, `TransactionalDdl` and `StopOnErrorAdvice` change with it.
 3. A new provider adds its row here before its generator is written. The `fluentmigrator-new-database-provider` skill
@@ -76,7 +85,7 @@ An error marked "observed" comes from running the statement in a transaction, no
 
 `TransactionalDdl` is the generator's answer, for the database. Only Firebird's processor answers differently.
 
-| Database | Processor IDs | Rolled back with the transaction? | `TransactionalDdl` | `ITransactionScriptGenerator` | Script statements | Stop at the first error |
+| Database | Processor IDs | Rolled back with the transaction? | `TransactionalDdl` | Transaction statements in `IScriptGenerator` | Script statements | Stop at the first error |
 |---|---|---|---|---|---|---|
 | SQL Server, Azure SQL | `SqlServer`, `SqlServer2000` to `SqlServer2016` | Yes | `Yes` | Yes (`SqlServer2000Generator` and its subclasses) | `SET XACT_ABORT ON;` once, then `BEGIN TRANSACTION;` … `COMMIT TRANSACTION;` | `sqlcmd -b`, or `:On Error exit` in SQLCMD mode |
 | PostgreSQL | `Postgres`, `PostgreSQL`, `Postgres92`, `PostgreSQL92` | Yes, except for databases and tablespaces | `Yes` | Yes | `BEGIN;` … `COMMIT;` | `psql -v ON_ERROR_STOP=1` |
@@ -85,10 +94,10 @@ An error marked "observed" comes from running the statement in a transaction, no
 | MySQL, MariaDB | `MySql`, `MySql4`, `MySql5`, `MySql8`, `MariaDB` | No: DDL commits before and after itself | `No` | Yes | A comment, no blocks | Stops by default; `--force` continues |
 | Oracle | `Oracle`, `OracleManaged`, `Oracle12c`, `Oracle12cManaged` | No: DDL commits before and after itself | `No` | Yes | A comment, no blocks | SQL\*Plus `WHENEVER SQLERROR EXIT FAILURE ROLLBACK` |
 | Snowflake | `Snowflake` | No: DDL commits the open transaction | `No` | Yes | A comment, no blocks | SnowSQL `-o exit_on_error=true` |
-| Firebird | `Firebird` | Yes, but FluentMigrator commits after DDL (see below) | `Yes`; the processor answers `No` unless its transaction model is `None` | No; the processor also opts out | None | `isql -bail` or `SET BAIL ON` |
-| SAP HANA | `Hana` | No by default (`AUTOCOMMIT DDL ON`) | `No` | No | None | Not found |
-| Db2 (Linux, Unix, Windows) | `DB2`, `IBM DB2` | Yes | `Yes` | No | None | `db2 -s` |
-| Db2 for i | `DB2 iSeries`, `IBM DB2 iSeries` | Yes, under commitment control | `Unknown` | No | None | `RUNSQLSTM` `ERRLVL` |
+| Firebird | `Firebird` | Yes, but FluentMigrator commits after DDL (see below) | `Yes`; the processor answers `No` unless its transaction model is `None` | No; the processor also opts out | None; a comment says so | `isql -bail` or `SET BAIL ON` |
+| SAP HANA | `Hana` | No by default (`AUTOCOMMIT DDL ON`) | `No` | Yes | A comment, no blocks | Not found |
+| Db2 (Linux, Unix, Windows) | `DB2`, `IBM DB2` | Yes | `Yes` | No | None; a comment says so | `db2 -s` |
+| Db2 for i | `DB2 iSeries`, `IBM DB2 iSeries` | Yes, under commitment control | `Unknown` | No | None; a comment says so | `RUNSQLSTM` `ERRLVL` |
 
 ## Each database
 
@@ -260,8 +269,8 @@ core developer described this as by design (FirebirdSQL/firebird#3332).
 - So by default a Firebird migration is not rolled back as a unit.
 - The generator answers `TransactionalDdl.Yes`, for the database. The processor answers `No` with any transaction
   model but `None`, because its commits end the transaction partway through a migration.
-- The generator doesn't implement `ITransactionScriptGenerator`, and the processor returns
-  `ScriptsTransactions => false`. A faithful script would need the processor's commit points.
+- The generator has no transaction statements for scripts, and the processor returns `ScriptsTransactions => false`. A
+  faithful script would need the processor's commit points.
 
 **Client:** `isql` commits DDL by default (`SET AUTODDL ON`). `isql -bail` or `SET BAIL ON` stops a script at its
 first error.
@@ -279,7 +288,8 @@ DDL commits on its own by default. Sourced from SAP's public SQL reference, `SET
 **FluentMigrator:**
 - The processor doesn't change the setting, so each DDL statement commits on its own, and the generator answers
   `TransactionalDdl.No`.
-- The generator doesn't implement `ITransactionScriptGenerator`, so a script doesn't say that DDL commits on its own.
+- The generator has the `COMMIT` and `ROLLBACK` statements, but a script doesn't use them: it says that DDL commits on
+  its own (#2540). `StopOnErrorAdvice` is `null`, because no client setting was found.
 
 **Client:** no `hdbsql` option to stop at the first error was found.
 
@@ -298,8 +308,8 @@ work starts after each `COMMIT` or `ROLLBACK`.
 - Sequence and identity values aren't under transaction control.
 - After some `ALTER TABLE`s, the table must be reorganized before most other operations.
 
-**FluentMigrator:** the generator answers `TransactionalDdl.Yes`. It doesn't implement `ITransactionScriptGenerator`,
-which would need `COMMIT;` and `ROLLBACK;` and an empty begin statement.
+**FluentMigrator:** the generator answers `TransactionalDdl.Yes`. It has no transaction statements for scripts yet. It
+would need `COMMIT;` and `ROLLBACK;`, and no begin statement.
 
 **Client:** the `db2` CLP autocommits by default (`-c`); `+c` turns it off. `-s` stops at the first error.
 
@@ -313,7 +323,7 @@ tables. An SQL schema gets a journal when it's created.
 `DROP SCHEMA` is only allowed with isolation level No Commit.
 
 **FluentMigrator:** the generator answers `TransactionalDdl.Unknown`, because it isn't confirmed that every migration
-runs under commitment control. It doesn't implement `ITransactionScriptGenerator`.
+runs under commitment control. It has no transaction statements for scripts.
 
 **Client:** `RUNSQLSTM` stops at errors above `ERRLVL` (default 10), and rolls back if it runs under commitment
 control.
@@ -330,11 +340,10 @@ control.
    `MAXERROR` variable, not psql. Decide whether to name RSQL instead, or both.
 3. **Snowflake stop-on-error advice.** `StopOnErrorAdvice` is `null`. SnowSQL documents `exit_on_error`. Whether
    `snow sql` stops at the first error isn't documented.
-4. **SAP HANA.** Either implement `ITransactionScriptGenerator`, so scripts say that DDL isn't wrapped, or have the
-   processor set `AUTOCOMMIT DDL OFF` and answer `TransactionalDdl.Yes`. The second option changes live behaviour and
-   needs its own decision.
-5. **Db2.** Implement `ITransactionScriptGenerator`. The interface assumes a begin statement, so it needs an empty
-   one. For Db2 for i, first confirm whether every migration runs under commitment control.
+4. **SAP HANA.** Scripts say that DDL commits on its own. The processor could set `AUTOCOMMIT DDL OFF` and answer
+   `TransactionalDdl.Yes` instead. That changes live behaviour and needs its own decision.
+5. **Db2.** Override `GenerateCommitTransaction` and `GenerateRollbackTransaction`; Db2 needs no begin statement. For
+   Db2 for i, first confirm whether every migration runs under commitment control.
 6. **Firebird.** The default `AutoCommitBehaviour()` means migrations are never atomic. Document this on the Firebird
    provider page, or revisit the default.
 7. **SQL Server before 2017.** No official list of refused statements was found for 2000 to 2016.

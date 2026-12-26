@@ -34,7 +34,7 @@ namespace FluentMigrator.Runner.Generators.Snowflake
     /// <summary>
     /// The Snowflake SQL generator for FluentMigrator.
     /// </summary>
-    public class SnowflakeGenerator : GenericGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
+    public class SnowflakeGenerator : GenericGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         protected override bool SupportsTableCheckConstraints => false;
@@ -225,19 +225,15 @@ namespace FluentMigrator.Runner.Generators.Snowflake
         /// <inheritdoc />
         public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
 
-        /// <inheritdoc />
-        public virtual string StopOnErrorAdvice => null;
+
 
         /// <inheritdoc />
-        public virtual string GenerateScriptPrologue() => null;
+        public override string GenerateBeginTransaction() => "BEGIN TRANSACTION;";
 
         /// <inheritdoc />
-        public virtual string GenerateBeginTransaction() => "BEGIN TRANSACTION;";
+        public override string GenerateCommitTransaction() => "COMMIT;";
 
         /// <inheritdoc />
-        public virtual string GenerateCommitTransaction() => "COMMIT;";
-
-        /// <inheritdoc />
-        public virtual string GenerateRollbackTransaction() => "ROLLBACK;";
+        public override string GenerateRollbackTransaction() => "ROLLBACK;";
     }
 }

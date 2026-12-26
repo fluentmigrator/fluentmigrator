@@ -80,9 +80,9 @@ namespace FluentMigrator.Tests.Integration.Processors.Hana
 
             tableExists.ShouldBeFalse();
 
-            // HanaGenerator doesn't implement ITransactionScriptGenerator (#2529), so preview writes no transaction
-            // statements: only the operation's comment.
-            script.ShouldBeScript(@"/* Performing DB Operation */
+            // DDL commits on its own, so preview writes no transaction statements, only a comment that says so (#2540).
+            script.ShouldBeScript(@"/* Hana commits each DDL statement on its own, so the migrations in this script are not wrapped in transactions. */
+/* Performing DB Operation */
 ");
         }
 

@@ -50,8 +50,13 @@ public class DocumentationExampleTests
     [TestCaseSource(nameof(Pages))]
     public void EveryReferenceFindsItsRegion(string page)
     {
+        var lines = ReadPage(page);
         foreach (var (line, reference) in References(page))
         {
+            // Directly after text, it isn't a reference to VitePress, and readers see the line itself.
+            var before = line == 1 ? string.Empty : lines[line - 2];
+            Regex.IsMatch(before, @"^\s*(#+ .*|:::.*)?$").ShouldBeTrue($"{page}:{line}: put an empty line before the reference");
+
             var match = Regex.Match(reference, @"^@/(?<file>examples/[\w/-]+(\.cs#(?<region>\w+)|\.sql))$");
             match.Success.ShouldBeTrue($"{page}:{line}: '{reference}' must look like @/examples/folder/File.cs#Region or @/examples/folder/File.sql");
 
@@ -67,9 +72,9 @@ public class DocumentationExampleTests
 
             // VitePress needs the name after #endregion too.
             var region = match.Groups["region"].Value;
-            var lines = File.ReadAllLines(file).Select(l => l.Trim()).ToList();
-            lines.Count(l => l == $"#region {region}").ShouldBe(1, $"{page}:{line}: '#region {region}' in {file}");
-            lines.Count(l => l == $"#endregion {region}").ShouldBe(1, $"{page}:{line}: '#endregion {region}' in {file}");
+            var source = File.ReadAllLines(file).Select(l => l.Trim()).ToList();
+            source.Count(l => l == $"#region {region}").ShouldBe(1, $"{page}:{line}: '#region {region}' in {file}");
+            source.Count(l => l == $"#endregion {region}").ShouldBe(1, $"{page}:{line}: '#endregion {region}' in {file}");
         }
     }
 

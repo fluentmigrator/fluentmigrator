@@ -231,6 +231,13 @@ namespace FluentMigrator.Runner.Generators.Hana
         /// </remarks>
         public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.No;
 
+        /// <inheritdoc />
+        /// <remarks>HANA has no begin statement: a transaction starts with the first statement.</remarks>
+        public override string GenerateCommitTransaction() => "COMMIT;";
+
+        /// <inheritdoc />
+        public override string GenerateRollbackTransaction() => "ROLLBACK;";
+
         /// <summary>
         /// Puts a line that holds only <c>;</c> between statements, where <c>HanaProcessor</c> splits them into separate
         /// commands, since HANA runs one statement per command. They can't share an anonymous block
