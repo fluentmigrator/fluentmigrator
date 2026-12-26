@@ -152,7 +152,7 @@ namespace FluentMigrator.Runner.Processors.Hana
 
             var querySql = string.Format(template, args);
 
-            LogSql($"{querySql};");
+            Logger.LogSql($"{querySql};");
 
             using (var command = CreateCommand(string.Format(template, args)))
             using (var reader = command.ExecuteReader())
@@ -200,7 +200,7 @@ namespace FluentMigrator.Runner.Processors.Hana
                 return;
             }
 
-            LogSql(Generator.Generate(expression));
+            Logger.LogSql(Generator.Generate(expression));
 
             if (Options.PreviewOnly)
                 return;
@@ -232,7 +232,7 @@ namespace FluentMigrator.Runner.Processors.Hana
         /// <inheritdoc />
         protected override void Process(string sql)
         {
-            LogSql(sql);
+            Logger.LogSql(sql);
 
             if (Options.PreviewOnly || string.IsNullOrEmpty(sql))
                 return;

@@ -97,7 +97,7 @@ namespace FluentMigrator.Runner.Processors
         /// </description></item>
         /// </list>
         /// <para>
-        /// For any other generator (Firebird, SAP HANA and DB2 among the built-in ones) there are no statements to write.
+        /// For any other generator (Firebird and DB2 among the built-in ones) there are no statements to write.
         /// When <c>true</c>, a preview or connectionless script says so in a comment before its first statement. When
         /// <c>false</c>, it has no such comment.
         /// </para>

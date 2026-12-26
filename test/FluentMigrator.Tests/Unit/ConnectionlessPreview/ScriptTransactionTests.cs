@@ -95,6 +95,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             yield return Generator("MySql8", new MySql8Generator(), TransactionalDdl.No, null, "START TRANSACTION;", "COMMIT;", "ROLLBACK;");
             yield return Generator("Oracle", new OracleGenerator(), TransactionalDdl.No, null, null, "COMMIT;", "ROLLBACK;");
             yield return Generator("Snowflake", new SnowflakeGenerator(SnowflakeOptions.QuotingDisabled()), TransactionalDdl.No, null, "BEGIN TRANSACTION;", "COMMIT;", "ROLLBACK;");
+            yield return Generator("Hana", new HanaGenerator(), TransactionalDdl.No, null, null, "COMMIT;", "ROLLBACK;");
         }
 
         [TestCaseSource(nameof(GeneratorCases))]
@@ -117,14 +118,13 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
 
         /// <summary>
         /// Not implemented yet, so their scripts have no transaction statements, only a comment that says so (#2540):
-        /// Firebird needs commit points in the middle of a migration, and the HANA and DB2 rows of the ADR are still to
-        /// be confirmed.
+        /// Firebird needs commit points in the middle of a migration, and the DB2 rows of the ADR are still to be
+        /// confirmed.
         /// </summary>
         [Test]
-        public void FirebirdHanaAndDb2DoNotScriptTransactionsYet()
+        public void FirebirdAndDb2DoNotScriptTransactionsYet()
         {
             new FirebirdGenerator(FirebirdOptions.StandardBehaviour()).ShouldNotBeAssignableTo<ITransactionScriptGenerator>();
-            new HanaGenerator().ShouldNotBeAssignableTo<ITransactionScriptGenerator>();
             new Db2Generator().ShouldNotBeAssignableTo<ITransactionScriptGenerator>();
         }
 
@@ -207,6 +207,27 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         }
 
         /// <summary>
+        /// The same comment through the connectionless processor and through SAP HANA's own (#2540). No SAP HANA database
+        /// has run the script.
+        /// </summary>
+        [Test]
+        public void HanaScriptsSayThatDdlCommitsOnItsOwn()
+        {
+            const string comment = "Hana commits each DDL statement on its own, so the migrations in this script are not wrapped in transactions.";
+
+            var connectionless = Run(builder => builder.AddHana8(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
+            connectionless.Script.First().ShouldBe(comment);
+            connectionless.Script.Skip(1).ShouldBe(connectionless.Sql);
+            connectionless.Sql.ShouldNotContain("COMMIT;");
+
+            var off = Run(builder => builder.AddHana8(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing, scriptTransactions: false);
+            off.Script.ShouldBe(connectionless.Sql);
+
+            PreviewThroughTheProcessor(builder => builder.AddHana8(), scriptTransactions: true).ShouldBe(new[] { comment, "FIRST", "SECOND" });
+            PreviewThroughTheProcessor(builder => builder.AddHana8(), scriptTransactions: false).ShouldBe(new[] { "FIRST", "SECOND" });
+        }
+
+        /// <summary>
         /// SQL*Plus returns 0 after an error without <c>FAILURE</c>, and commits without <c>ROLLBACK</c>.
         /// </summary>
         [Test]
@@ -242,13 +263,6 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
                 builder => builder.AddFirebird(),
                 "CREATE TABLE Users (Id INTEGER NOT NULL, Name VARCHAR(100) NOT NULL, CONSTRAINT PK_Users PRIMARY KEY (Id));",
                 "INSERT INTO VersionInfo (Version, AppliedOn, Description) VALUES (1, CURRENT_TIMESTAMP, 'CreateTableMigration');");
-
-            // Written from the generator's code: no SAP HANA database has run it.
-            yield return Provider(
-                "Hana",
-                builder => builder.AddHana8(),
-                "CREATE COLUMN TABLE \"Users\" (\"Id\" INTEGER NOT NULL, \"Name\" NVARCHAR(100) NOT NULL, PRIMARY KEY (\"Id\"));",
-                "INSERT INTO \"VersionInfo\" (\"Version\", \"AppliedOn\", \"Description\") VALUES (1, CURRENT_UTCTIMESTAMP, N'CreateTableMigration');");
 
             static TestCaseData Provider(string databaseType, Action<IMigrationRunnerBuilder> configure, params string[] statements) =>
                 new TestCaseData(configure, databaseType, statements).SetArgDisplayNames(databaseType);
@@ -314,33 +328,8 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             string databaseType,
             string[] statements)
         {
-            Preview(scriptTransactions: true).ShouldBe(new[] { NoTransactionsComment(databaseType), "FIRST", "SECOND" });
-            Preview(scriptTransactions: false).ShouldBe(new[] { "FIRST", "SECOND" });
-
-            List<string> Preview(bool scriptTransactions)
-            {
-                var captured = new Captured();
-                using var serviceProvider = new ServiceCollection()
-                    .AddFluentMigratorCore()
-                    .AddSingleton<ILoggerProvider>(new CaptureLoggerProvider(captured))
-                    .Configure<ProcessorOptions>(
-                        options =>
-                        {
-                            options.PreviewOnly = true;
-                            options.ScriptTransactions = scriptTransactions;
-                            options.ConnectionString = "No connection is opened";
-                        })
-                    .ConfigureRunner(configureProvider)
-                    .BuildServiceProvider();
-                using var scope = serviceProvider.CreateScope();
-                var processor = scope.ServiceProvider.GetRequiredService<IMigrationProcessor>();
-
-                processor.ShouldNotBeOfType<ConnectionlessProcessor>();
-                processor.Execute("FIRST");
-                processor.Execute("SECOND");
-
-                return captured.Script;
-            }
+            PreviewThroughTheProcessor(configureProvider, scriptTransactions: true).ShouldBe(new[] { NoTransactionsComment(databaseType), "FIRST", "SECOND" });
+            PreviewThroughTheProcessor(configureProvider, scriptTransactions: false).ShouldBe(new[] { "FIRST", "SECOND" });
         }
 
         [Test]
@@ -350,7 +339,8 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             var mySql = Run(builder => builder.AddMySql5(), BasicNamespace, previewOnly: true, runner: PreviewFromNothing);
 
             sqlite.Script.ShouldBe(sqlite.Sql);
-            mySql.Script.ShouldBe(mySql.Sql);
+            mySql.Script.ShouldNotContain(NoTransactionsComment("MySql5"));
+            mySql.Script.Skip(1).ShouldBe(mySql.Sql);
         }
 
         /// <summary>
@@ -555,9 +545,36 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             options.PreviewFromNothing = true;
         }
 
+        private static List<string> PreviewThroughTheProcessor(Action<IMigrationRunnerBuilder> configureProvider, bool scriptTransactions)
+        {
+            var captured = new Captured();
+            using var serviceProvider = new ServiceCollection()
+                .AddFluentMigratorCore()
+                .AddSingleton<ILoggerProvider>(new CaptureLoggerProvider(captured))
+                .Configure<ProcessorOptions>(
+                    options =>
+                    {
+                        options.PreviewOnly = true;
+                        options.ScriptTransactions = scriptTransactions;
+                        options.ConnectionString = "No connection is opened";
+                    })
+                .ConfigureRunner(configureProvider)
+                .BuildServiceProvider();
+            using var scope = serviceProvider.CreateScope();
+            var processor = scope.ServiceProvider.GetRequiredService<IMigrationProcessor>();
+
+            processor.ShouldNotBeOfType<ConnectionlessProcessor>();
+            processor.BeginTransaction();
+            processor.Execute("FIRST");
+            processor.Execute("SECOND");
+            processor.CommitTransaction();
+
+            return captured.Script;
+        }
+
         private static string NoTransactionsComment(string databaseType)
         {
-            return $"This script has no transaction statements for {databaseType}. An error partway leaves the earlier statements in place, unless the client manages its own transaction.";
+            return $"This script has no transaction statements for {databaseType}. An error partway can leave the earlier statements in place, so run it with a client that stops at the first error.";
         }
 
         private static List<List<string>> Blocks(IReadOnlyList<string> sql, string begin, string commit)
@@ -705,7 +722,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             public List<string> ScriptHeader { get; } = new List<string>();
 
             /// <summary>
-            /// Gets the statements and the comment that there are no transaction statements, in the order of the script.
+            /// Gets the statements and the comment on why there are no transaction statements, in the order of the script.
             /// </summary>
             public List<string> Script { get; } = new List<string>();
         }
@@ -774,7 +791,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
                     else if (eventId == RunnerEventIds.Say)
                     {
                         _captured.Say.Add(message);
-                        if (message.Contains("no transaction statements"))
+                        if (message.Contains("no transaction statements") || message.Contains("commits each DDL statement on its own"))
                         {
                             _captured.Script.Add(message);
                         }

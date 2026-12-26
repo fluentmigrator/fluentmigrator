@@ -75,9 +75,10 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         /// <remarks>
         /// It decides both what a script contains and what a connected run logs. On a database whose DDL commits on its
-        /// own (MySQL, Oracle, Snowflake), a connected run still opens a real ADO.NET transaction, but logs no begin or
-        /// commit statement for it, only the header's note that migrations aren't wrapped in transactions. That keeps the
-        /// output of a connected run the same as the preview script, which has no blocks on such a database.
+        /// own (MySQL, Oracle, Snowflake, SAP HANA), a connected run still opens a real ADO.NET transaction, but logs
+        /// no begin or commit statement for it, only the header's note that migrations aren't wrapped in transactions.
+        /// That keeps the output of a connected run the same as the preview script, which has no blocks on such a
+        /// database.
         /// </remarks>
         private bool WritesBlocks => _generator != null && _transactionalDdl == TransactionalDdl.Yes;
 
@@ -191,7 +192,7 @@ namespace FluentMigrator.Runner.Processors
 
             _headerWritten = true;
             _logger.LogSay(
-                $"This script has no transaction statements for {_databaseType()}. An error partway leaves the earlier statements in place, unless the client manages its own transaction.");
+                $"This script has no transaction statements for {_databaseType()}. An error partway can leave the earlier statements in place, so run it with a client that stops at the first error.");
         }
 
         private void WriteHeader(Action<string> writeMessage)
