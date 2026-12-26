@@ -17,21 +17,26 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 using DocsExamples.Configuration.AssemblyScanning;
 using DocsExamples.Configuration.Logging;
+using DocsExamples.Configuration.StartupCheck;
 
 using FluentMigrator.Infrastructure;
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Initialization;
 using FluentMigrator.Runner.Logging;
 using FluentMigrator.Runner.Processors;
+using FluentMigrator.Tests.Integration.Migrations;
 using FluentMigrator.Tests.SyntaxRoots;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -95,6 +100,49 @@ public class ConfigurationExampleTests
         FindsScripts(Scanning.SpecificTypes).ShouldBeTrue();
         FindsScripts(Scanning.SingleAssembly).ShouldBeTrue();
         FindsScripts(Scanning.MigrationsOnly).ShouldBeFalse();
+    }
+
+    /// <summary>The example's types are in one assembly, so this checks that it passes two, and that a runner scans both.</summary>
+    [Test]
+    public void MultipleAssemblies()
+    {
+        ScannedAssemblies(Scanning.MultipleAssemblies).Length.ShouldBe(2);
+
+        Type[] expected = [typeof(Migration1), typeof(TestMigration)];
+        using var provider = new ServiceCollection()
+            .AddFluentMigratorCore()
+            .ConfigureRunner(rb => rb
+                .AddSqlServer()
+                .ScanIn(expected[0].Assembly, expected[1].Assembly).For.All())
+            .BuildServiceProvider(true);
+        using var scope = provider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<IFilteringMigrationSource>().GetMigrations(expected.Contains)
+            .Select(m => m.GetType()).ShouldBe(expected, ignoreOrder: true);
+    }
+
+    /// <summary>Without a connection string, FluentMigrator doesn't contact a database, so the checks have to fail.</summary>
+    [TestCase(null, false)]
+    [TestCase("", false)]
+    [TestCase("Server=example", true)]
+    public async Task ChecksFailWithoutConnection(string connectionString, bool noConnection)
+    {
+        var services = new ServiceCollection()
+            .AddFluentMigratorCore()
+            .ConfigureRunner(rb => rb
+                .AddSqlServer()
+                .WithGlobalConnectionString(connectionString)
+                .ScanIn(typeof(Options.MyMigration).Assembly).For.Migrations())
+            .Configure<TypeFilterOptions>(o => o.Namespace = typeof(Options.MyMigration).Namespace)
+            .Configure<RunnerOptions>(o => o.NoConnection = noConnection);
+        DocsExamples.Configuration.HealthCheck.MigrationServices.Configure(services);
+        using var provider = services.BuildServiceProvider(true);
+
+        Should.Throw<InvalidOperationException>(() => provider.CheckMigrationDatabase())
+            .Message.ShouldBe("FluentMigrator can't use the database: The connection string is missing");
+
+        var entry = (await provider.GetRequiredService<HealthCheckService>().CheckHealthAsync()).Entries["fluentmigrator"];
+        entry.Status.ShouldBe(HealthStatus.Unhealthy);
+        entry.Description.ShouldBe("The connection string is missing");
     }
 
     [Test]
@@ -258,6 +306,14 @@ public class ConfigurationExampleTests
         configure(services);
         using var provider = services.BuildServiceProvider(true);
         return provider.GetServices<ILoggerProvider>().Select(p => p.GetType().Name).ToArray();
+    }
+
+    private static Assembly[] ScannedAssemblies(Action<IServiceCollection> scan)
+    {
+        var services = new ServiceCollection().AddFluentMigratorCore();
+        scan(services);
+        using var provider = services.BuildServiceProvider(true);
+        return provider.GetServices<IAssemblySourceItem>().SelectMany(item => item.Assemblies).ToArray();
     }
 
     private static bool FindsScripts(Action<IServiceCollection> scan)

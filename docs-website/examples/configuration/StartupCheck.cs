@@ -33,6 +33,12 @@ public static class MigrationStartup
         try
         {
             var versionLoader = scope.ServiceProvider.GetRequiredService<IVersionLoader>();
+            if (versionLoader is ConnectionlessVersionLoader)
+            {
+                // Without a connection string, FluentMigrator doesn't contact a database
+                throw new InvalidOperationException("The connection string is missing");
+            }
+
             var appliedMigrations = versionLoader.VersionInfo.AppliedMigrations();
             Console.WriteLine($"Database connection successful. {appliedMigrations.Count()} migrations applied.");
         }

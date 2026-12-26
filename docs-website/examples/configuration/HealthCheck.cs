@@ -39,6 +39,12 @@ public class FluentMigratorHealthCheck : IHealthCheck
         try
         {
             var versionLoader = _serviceProvider.GetRequiredService<IVersionLoader>();
+            if (versionLoader is ConnectionlessVersionLoader)
+            {
+                // Without a connection string, FluentMigrator doesn't contact a database
+                return Task.FromResult(HealthCheckResult.Unhealthy("The connection string is missing"));
+            }
+
             var appliedMigrations = versionLoader.VersionInfo.AppliedMigrations();
             return Task.FromResult(HealthCheckResult.Healthy($"{appliedMigrations.Count()} migrations applied"));
         }
