@@ -70,6 +70,7 @@ public class InProcessExampleTests
 
     [TestCase(null)]
     [TestCase("")]
+    [TestCase(" ")]
     public void MissingConnectionString(string connectionString)
         => Should.Throw<ArgumentException>(() => new ServiceCollection().AddMigrations(connectionString))
             .Message.ShouldStartWith("The connection string is missing");

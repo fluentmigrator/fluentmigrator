@@ -34,6 +34,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using Moq;
+
 using NUnit.Framework;
 
 using Shouldly;
@@ -190,6 +192,29 @@ public class InProcessExampleTests : DocumentationExampleTestBase
 
         Output(() => Should.Throw<Exception>(() => Run<FailingMigration>((runner, _) => MigrationErrors.Details(runner))))
             .ShouldStartWith("SQL Server error 3701, line 1: Cannot drop the table 'DoesNotExist'");
+
+        // The runner doesn't wrap the error of a migration's own command.
+        Output(() => Should.Throw<SqlException>(() => Run<FailingMigration>((runner, _) =>
+        {
+            var ownCommand = new Mock<IMigrationRunner>();
+            ownCommand.Setup(r => r.MigrateUp()).Callback(() => ((MigrationRunner)runner).Up(new FailingCommand()));
+            MigrationErrors.Details(ownCommand.Object);
+        }))).ShouldStartWith("SQL Server error 3701, line 1: Cannot drop the table 'DoesNotExist'");
+    }
+
+    private class FailingCommand : Migration
+    {
+        public override void Up() => Execute.WithConnection((connection, transaction) =>
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "DROP TABLE DoesNotExist";
+            command.ExecuteNonQuery();
+        });
+
+        public override void Down()
+        {
+        }
     }
 
     private void ShouldCreateLogTable(Action<IServiceCollection> configure, Action<IServiceProvider> migrate)

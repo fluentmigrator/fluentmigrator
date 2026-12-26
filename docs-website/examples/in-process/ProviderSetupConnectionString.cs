@@ -26,7 +26,7 @@ public static class MigrationServices
     public static IServiceCollection AddMigrations(this IServiceCollection services, string connectionString)
     {
         // Without a connection string, FluentMigrator generates the SQL and doesn't execute it
-        if (string.IsNullOrEmpty(connectionString))
+        if (string.IsNullOrWhiteSpace(connectionString))
         {
             throw new ArgumentException("The connection string is missing", nameof(connectionString));
         }

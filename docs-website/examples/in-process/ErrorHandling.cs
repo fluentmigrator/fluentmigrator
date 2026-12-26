@@ -55,7 +55,8 @@ public static class MigrationErrors
         {
             runner.MigrateUp();
         }
-        catch (Exception ex) when (ex.InnerException is SqlException error)
+        // The runner wraps the error of a statement, but not one from your own code in Execute.WithConnection
+        catch (Exception ex) when ((ex as SqlException ?? ex.InnerException) is SqlException error)
         {
             Console.WriteLine($"SQL Server error {error.Number}, line {error.LineNumber}: {error.Message}");
             throw;
