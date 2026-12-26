@@ -39,7 +39,7 @@ namespace FluentMigrator.Runner.Generators.Generic
     /// <summary>
     /// Provides a base implementation for SQL generators.
     /// </summary>
-    public abstract class GenericGenerator : GeneratorBase
+    public abstract class GenericGenerator : GeneratorBase, IScriptGenerator
     {
         /// <inheritdoc />
         protected GenericGenerator(
@@ -872,5 +872,25 @@ namespace FluentMigrator.Runner.Generators.Generic
         {
             return FormatStatement("DROP SEQUENCE {0}", Quoter.QuoteSequenceName(expression.SequenceName, expression.SchemaName));
         }
+
+        /// <inheritdoc />
+        /// <remarks><c>null</c> unless a provider overrides it.</remarks>
+        public virtual string StopOnErrorAdvice => null;
+
+        /// <inheritdoc />
+        /// <remarks><c>null</c> unless a provider overrides it.</remarks>
+        public virtual string GenerateScriptPrologue() => null;
+
+        /// <inheritdoc />
+        /// <remarks><c>null</c> unless a provider overrides it.</remarks>
+        public virtual string GenerateBeginTransaction() => null;
+
+        /// <inheritdoc />
+        /// <remarks><c>null</c> unless a provider overrides it, so scripts have no transaction statements.</remarks>
+        public virtual string GenerateCommitTransaction() => null;
+
+        /// <inheritdoc />
+        /// <remarks><c>null</c> unless a provider overrides it.</remarks>
+        public virtual string GenerateRollbackTransaction() => null;
     }
 }

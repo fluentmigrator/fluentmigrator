@@ -19,10 +19,26 @@
 namespace FluentMigrator.Runner.Processors
 {
     /// <summary>
-    /// Implemented by a processor that can write transaction statements into a script.
+    /// Implemented by a processor that writes what a script needs besides the SQL of its migrations: a header, and
+    /// transaction statements.
     /// </summary>
-    public interface ITransactionScriptingProcessor
+    /// <remarks>
+    /// The interface is optional. The runner asks nothing of a processor that doesn't implement it: its scripts have no
+    /// header and no transaction statements, and its live runs are not affected.
+    /// </remarks>
+    public interface IScriptingProcessor
     {
+        /// <summary>
+        /// Writes the header of the script: the comments on running it, and the generator's prologue. The runner calls this
+        /// before every migration and before it removes the version table, and only the first call writes anything.
+        /// </summary>
+        /// <remarks>
+        /// This is separate from <see cref="IMigrationProcessor.BeginTransaction"/>, because a script needs its header even
+        /// when none of its migrations runs in a transaction. An implementation must not open a connection. In a live run,
+        /// it logs the header for the output file and executes nothing.
+        /// </remarks>
+        void WriteScriptHeader();
+
         /// <summary>
         /// Gets a value indicating whether, in preview mode, <see cref="IMigrationProcessor.BeginTransaction"/>,
         /// <see cref="IMigrationProcessor.CommitTransaction"/> and <see cref="IMigrationProcessor.RollbackTransaction"/>
@@ -53,11 +69,11 @@ namespace FluentMigrator.Runner.Processors
         /// </description></item>
         /// <item><description>
         /// There is something to write: the processor's SQL generator implements
-        /// <see cref="Generators.ITransactionScriptGenerator"/>, which supplies the begin, commit and rollback statements
-        /// for its database, and <see cref="Generators.ITransactionalDdlSupport"/> with an answer other than
-        /// <see cref="Generators.TransactionalDdl.Unknown"/>; and <see cref="ProcessorOptions.ScriptTransactions"/> is
-        /// <c>true</c>, which it is unless the user asked for scripts without transaction statements. This is a property
-        /// of the configuration.
+        /// <see cref="Generators.IScriptGenerator"/> and supplies the begin, commit and rollback statements for its
+        /// database; its answer to <see cref="Generators.ITransactionalDdlSupport"/> is
+        /// <see cref="Generators.TransactionalDdl.Yes"/>, so that a block protects something; and
+        /// <see cref="ProcessorOptions.ScriptTransactions"/> is <c>true</c>, which it is unless the user asked for scripts
+        /// without transaction statements. This is a property of the configuration.
         /// </description></item>
         /// </list>
         /// <para>

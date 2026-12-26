@@ -264,7 +264,7 @@ namespace FluentMigrator.Runner.Processors.DB2
         /// <inheritdoc />
         protected override void Process(string sql)
         {
-            LogSql(sql);
+            Logger.LogSql(sql);
 
             if (Options.PreviewOnly || string.IsNullOrEmpty(sql))
             {

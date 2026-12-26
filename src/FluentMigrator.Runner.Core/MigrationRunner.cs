@@ -578,6 +578,7 @@ namespace FluentMigrator.Runner
             {
                 var name = migrationInfo.GetName();
                 _logger.LogHeader($"{name} migrating");
+                (Processor as IScriptingProcessor)?.WriteScriptHeader();
 
                 _stopWatch.Start();
 
@@ -642,6 +643,7 @@ namespace FluentMigrator.Runner
 
             var name = migrationInfo.GetName();
             _logger.LogHeader($"{name} reverting");
+            (Processor as IScriptingProcessor)?.WriteScriptHeader();
 
             _stopWatch.Start();
 
@@ -730,6 +732,7 @@ namespace FluentMigrator.Runner
 
             if (!VersionLoader.VersionInfo.AppliedMigrations().Any())
             {
+                (Processor as IScriptingProcessor)?.WriteScriptHeader();
                 VersionLoader.RemoveVersionTable();
             }
         }
@@ -795,6 +798,7 @@ namespace FluentMigrator.Runner
 
             if (version == 0 && !VersionLoader.VersionInfo.AppliedMigrations().Any())
             {
+                (Processor as IScriptingProcessor)?.WriteScriptHeader();
                 VersionLoader.RemoveVersionTable();
             }
         }

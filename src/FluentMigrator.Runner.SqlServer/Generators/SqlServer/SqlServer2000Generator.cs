@@ -38,7 +38,7 @@ namespace FluentMigrator.Runner.Generators.SqlServer
     /// <summary>
     /// The SQL Server 2000 SQL generator for FluentMigrator.
     /// </summary>
-    public class SqlServer2000Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionScriptGenerator, ITransactionalDdlSupport
+    public class SqlServer2000Generator : GenericGenerator, ICreateTableIfNotExistsGenerator, ITransactionalDdlSupport
     {
         /// <inheritdoc />
         public SqlServer2000Generator()
@@ -447,18 +447,18 @@ namespace FluentMigrator.Runner.Generators.SqlServer
         public virtual TransactionalDdl TransactionalDdl => TransactionalDdl.Yes;
 
         /// <inheritdoc />
-        public virtual string StopOnErrorAdvice => "Run this script with sqlcmd -b, or with :on error exit in SQLCMD mode, so that it stops at the first error. SET XACT_ABORT ON rolls the open transaction back on an error, but SSMS and sqlcmd without -b go on with the next batch, outside any transaction.";
+        public override string StopOnErrorAdvice => "Run this script with sqlcmd -b, or with :on error exit in SQLCMD mode, so that it stops at the first error. SET XACT_ABORT ON rolls the open transaction back on an error, but SSMS and sqlcmd without -b go on with the next batch, outside any transaction.";
 
         /// <inheritdoc />
-        public virtual string GenerateScriptPrologue() => "SET XACT_ABORT ON;";
+        public override string GenerateScriptPrologue() => "SET XACT_ABORT ON;";
 
         /// <inheritdoc />
-        public virtual string GenerateBeginTransaction() => "BEGIN TRANSACTION;";
+        public override string GenerateBeginTransaction() => "BEGIN TRANSACTION;";
 
         /// <inheritdoc />
-        public virtual string GenerateCommitTransaction() => "COMMIT TRANSACTION;";
+        public override string GenerateCommitTransaction() => "COMMIT TRANSACTION;";
 
         /// <inheritdoc />
-        public virtual string GenerateRollbackTransaction() => "ROLLBACK TRANSACTION;";
+        public override string GenerateRollbackTransaction() => "ROLLBACK TRANSACTION;";
     }
 }
