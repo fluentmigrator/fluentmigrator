@@ -8,128 +8,45 @@ The in-process runner is the **recommended approach** for most applications. It 
 
 ::: code-group
 
-```csharp [.NET 8+]
-using System.Data.Common;
-using FluentMigrator.Runner;
-using Microsoft.Data.SqlClient;
-using Microsoft.Extensions.DependencyInjection;
+<<< @/examples/in-process/QuickStart.cs#QuickStart [.NET 8+]
 
-class Program
-{
-    static void Main(string[] args)
-    {
-        using var serviceProvider = CreateServices();
-        using var scope = serviceProvider.CreateScope();
-
-        // Run migrations
-        UpdateDatabase(scope.ServiceProvider);
-    }
-
-    private static ServiceProvider CreateServices()
-    {
-        const string connectionString = "Server=.;Database=MyDb;Integrated Security=true";
-
-        return new ServiceCollection()
-            // Register the provider data source once in the application container.
-            // The data source owns provider-level configuration.
-            .AddSingleton<DbDataSource>(_ =>
-                SqlClientFactory.Instance.CreateDataSource(connectionString))
-
-            // Add common FluentMigrator services
-            .AddFluentMigratorCore()
-            .ConfigureRunner(rb => rb
-                // Add database support (choose your provider)
-                .AddSqlServer()
-                // Use the configured data source for migration connections.
-                .WithDataSource(sp => sp.GetRequiredService<DbDataSource>())
-                // Define the assembly containing the migrations
-                .ScanIn(typeof(AddLogTable).Assembly).For.All())
-            // Enable logging to console
-            .AddLogging(lb => lb.AddFluentMigratorConsole())
-            // Build the service provider
-            .BuildServiceProvider(false);
-    }
-
-    private static void UpdateDatabase(IServiceProvider serviceProvider)
-    {
-        // Instantiate the runner
-        var runner = serviceProvider.GetRequiredService<IMigrationRunner>();
-
-        // Execute the migrations
-        runner.MigrateUp();
-    }
-}
-```
-
-```csharp [.NET Framework / .NET Standard]
-using FluentMigrator.Runner;
-using Microsoft.Extensions.DependencyInjection;
-
-class Program
-{
-    static void Main(string[] args)
-    {
-        using (var serviceProvider = CreateServices())
-        using (var scope = serviceProvider.CreateScope())
-        {
-            // Run migrations
-            UpdateDatabase(scope.ServiceProvider);
-        }
-    }
-
-    private static ServiceProvider CreateServices()
-    {
-        return new ServiceCollection()
-            // Add common FluentMigrator services
-            .AddFluentMigratorCore()
-            .ConfigureRunner(rb => rb
-                // Add database support (choose your provider)
-                .AddSqlServer()
-                // Set the connection string
-                .WithGlobalConnectionString("Server=.;Database=MyDb;Integrated Security=true")
-                // Define the assembly containing the migrations
-                .ScanIn(typeof(AddLogTable).Assembly).For.All())
-            // Enable logging to console
-            .AddLogging(lb => lb.AddFluentMigratorConsole())
-            // Build the service provider
-            .BuildServiceProvider(false);
-    }
-
-    private static void UpdateDatabase(IServiceProvider serviceProvider)
-    {
-        // Instantiate the runner
-        var runner = serviceProvider.GetRequiredService<IMigrationRunner>();
-
-        // Execute the migrations
-        runner.MigrateUp();
-    }
-}
-```
+<<< @/examples/in-process/QuickStartConnectionString.cs#QuickStart [.NET Framework / .NET Standard]
 
 :::
+
+`AddLogTable` is any migration in your assembly, for example:
+
+<<< @/examples/in-process/AddLogTable.cs#AddLogTable
 
 ## Configuration
 
 > [!NOTE]
-> For .NET 8 and later, prefer configuring a provider `DbDataSource` and passing it to FluentMigrator with `WithDataSource(...)`. `WithDataSource(...)` is only available when targeting .NET 8+; on .NET Framework and .NET Standard use `WithGlobalConnectionString(...)`, which also remains supported everywhere for existing applications and simpler setups. The examples on this page show both variants — pick the tab that matches your target framework.
+> For .NET 8 and later, prefer configuring a provider `DbDataSource` and passing it to FluentMigrator with `WithDataSource(...)`. `WithDataSource(...)` is only available when targeting .NET 8+; on .NET Framework and .NET Standard use `WithGlobalConnectionString(...)`, which also remains supported everywhere for existing applications and simpler setups. Where the two differ, the examples on this page show both variants — pick the tab that matches your target framework.
+
+### Basic Provider Setup
+
+In an application with its own services, put the configuration in an extension method:
+
+::: code-group
+
+<<< @/examples/in-process/ProviderSetup.cs#ProviderSetup [.NET 8+]
+
+<<< @/examples/in-process/ProviderSetupConnectionString.cs#ProviderSetup [.NET Framework / .NET Standard]
+
+:::
+
+The in-process runner offers extensive configuration options for database providers, [assembly scanning](/intro/configuration.md#assembly-scanning-configuration), processor options, and more.
+
+For comprehensive configuration details, see the [Configuration Guide](/intro/configuration.md).
 
 ### Custom connections and rotating credentials
 
 Use `WithConnectionFactory(...)` when the connection has to be built by your own code, for example
 when the credential is an access token that is resolved per connection (Azure Entra ID, AWS RDS IAM,
-Vault-issued secrets) or when the target database depends on the current tenant:
+Vault-issued secrets) or when the target database depends on the current tenant. In this example,
+`ITokenProvider` is a service of the application:
 
-```csharp
-services
-    .AddFluentMigratorCore()
-    .ConfigureRunner(runner => runner
-        .AddSqlServer()
-        .WithConnectionFactory(sp => new SqlConnection(connectionString)
-        {
-            AccessToken = sp.GetRequiredService<ITokenProvider>().GetToken()
-        })
-        .ScanIn(typeof(MyMigration).Assembly).For.Migrations());
-```
+<<< @/examples/in-process/Connections.cs#AccessToken
 
 The factory is registered with a scoped lifetime and is asked for a connection **once per migration
 processor** - that is, once per connection and never once per command - so each migration scope
@@ -138,169 +55,57 @@ observes the credential that is current at that moment.
 By default the migration processor closes and disposes the connection it receives. Pass
 `ownsConnection: false` when the application keeps ownership of the connection:
 
-```csharp
-.WithConnectionFactory(sp => sp.GetRequiredService<MyConnectionHolder>().Connection, ownsConnection: false)
-```
+<<< @/examples/in-process/Connections.cs#OwnConnection
 
 Both `WithConnectionFactory(...)` and `WithDataSource(...)` take precedence over
 `WithGlobalConnectionString(...)` regardless of the order in which they are configured, and the last
 configured factory wins.
 
-The in-process runner offers extensive configuration options for database providers, assembly scanning, processor options, and more.
-
-For comprehensive configuration details, see the [Configuration Guide](/intro/configuration.md).
-
-### Basic Provider Setup
-
-::: code-group
-
-```csharp [.NET 8+]
-const string connectionString = "Server=.;Database=MyDb;Integrated Security=true";
-
-services
-    // Register the provider data source once in the application container.
-    // The data source stays owned by the application.
-    .AddSingleton<DbDataSource>(_ =>
-        SqlClientFactory.Instance.CreateDataSource(connectionString));
-
-services
-    .AddFluentMigratorCore()
-    .ConfigureRunner(runner => runner
-        // Database provider
-        .AddSqlServer()
-        // Use the configured data source for migration connections.
-        .WithDataSource(sp => sp.GetRequiredService<DbDataSource>())
-        // Assembly scanning
-        .ScanIn(typeof(MyMigration).Assembly).For.Migrations());
-```
-
-```csharp [.NET Framework / .NET Standard]
-const string connectionString = "Server=.;Database=MyDb;Integrated Security=true";
-
-services
-    .AddFluentMigratorCore()
-    .ConfigureRunner(runner => runner
-        // Database provider
-        .AddSqlServer()
-        // Connection string
-        .WithGlobalConnectionString(connectionString)
-        // Assembly scanning
-        .ScanIn(typeof(MyMigration).Assembly).For.Migrations());
-```
-
-:::
-
-### Common Configuration Patterns
-
-::: code-group
-
-```csharp [.NET 8+]
-const string connectionString = "Server=.;Database=MyDb;Integrated Security=true";
-
-services
-    // Register the provider data source once in the application container.
-    // The data source stays owned by the application.
-    .AddSingleton<DbDataSource>(_ =>
-        SqlClientFactory.Instance.CreateDataSource(connectionString));
-
-services
-    .AddFluentMigratorCore()
-    .ConfigureRunner(runner => runner
-        // Database provider
-        .AddSqlServer()
-        // Use the configured data source for migration connections.
-        .WithDataSource(sp => sp.GetRequiredService<DbDataSource>())
-        // Scan multiple assemblies for migrations.
-        .ScanIn(typeof(Migration1).Assembly, typeof(Migration2).Assembly)
-        .For.All());
-```
-
-```csharp [.NET Framework / .NET Standard]
-const string connectionString = "Server=.;Database=MyDb;Integrated Security=true";
-
-services
-    .AddFluentMigratorCore()
-    .ConfigureRunner(runner => runner
-        // Database provider
-        .AddSqlServer()
-        // Connection string
-        .WithGlobalConnectionString(connectionString)
-        // Scan multiple assemblies for migrations.
-        .ScanIn(typeof(Migration1).Assembly, typeof(Migration2).Assembly)
-        .For.All());
-```
-
-:::
-
 ## Application Integration
+
+These examples run the migrations when the application starts. They use `AddMigrations` from [Basic Provider Setup](#basic-provider-setup) and this extension method:
+
+<<< @/examples/in-process/MigrateDatabase.cs#MigrateDatabase
+
+If several instances of the application can start at the same time, [take a lock](/intro/faq.md#how-can-i-run-migrations-safely-from-multiple-application-servers).
 
 ### ASP.NET Core Startup
 
 ::: code-group
 
-```csharp [.NET 8+]
-public class Startup
-{
-    public void ConfigureServices(IServiceCollection services)
-    {
-        var connectionString = Configuration.GetConnectionString("DefaultConnection");
+<!-- no-compile: needs ASP.NET Core -->
+```csharp [Program.cs]
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddMigrations(builder.Configuration.GetConnectionString("DefaultConnection"));
 
-        // Register the provider data source once in the application container.
-        // The data source stays owned by the application.
-        services.AddSingleton<DbDataSource>(_ =>
-            SqlClientFactory.Instance.CreateDataSource(connectionString));
+var app = builder.Build();
 
-        // Add FluentMigrator
-        services.AddFluentMigratorCore()
-            .ConfigureRunner(rb => rb
-                .AddSqlServer()
-                .WithDataSource(sp => sp.GetRequiredService<DbDataSource>())
-                .ScanIn(typeof(AddUserTable).Assembly).For.All())
-            .AddLogging(lb => lb.AddFluentMigratorConsole());
-    }
+// Before the application handles requests
+app.Services.MigrateDatabase();
 
-    public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
-    {
-        // Run migrations on startup
-        MigrateDatabase(app);
-    }
-
-    private void MigrateDatabase(IApplicationBuilder app)
-    {
-        using var scope = app.ApplicationServices.CreateScope();
-        var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
-        runner.MigrateUp();
-    }
-}
+app.Run();
 ```
 
-```csharp [.NET Framework / .NET Standard]
+<!-- no-compile: needs ASP.NET Core -->
+```csharp [Startup.cs]
 public class Startup
 {
+    private readonly IConfiguration _configuration;
+
+    public Startup(IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
     public void ConfigureServices(IServiceCollection services)
     {
-        // Add FluentMigrator
-        services.AddFluentMigratorCore()
-            .ConfigureRunner(rb => rb
-                .AddSqlServer()
-                .WithGlobalConnectionString(Configuration.GetConnectionString("DefaultConnection"))
-                .ScanIn(typeof(AddUserTable).Assembly).For.All())
-            .AddLogging(lb => lb.AddFluentMigratorConsole());
+        services.AddMigrations(_configuration.GetConnectionString("DefaultConnection"));
     }
 
-    public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
+    public void Configure(IApplicationBuilder app)
     {
-        // Run migrations on startup
-        MigrateDatabase(app);
-    }
-
-    private void MigrateDatabase(IApplicationBuilder app)
-    {
-        using (var scope = app.ApplicationServices.CreateScope())
-        {
-            var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
-            runner.MigrateUp();
-        }
+        // Before the application handles requests
+        app.ApplicationServices.MigrateDatabase();
     }
 }
 ```
@@ -309,143 +114,66 @@ public class Startup
 
 ### Console Application with Hosting
 
-::: code-group
-
-```csharp [.NET 8+]
+<!-- no-compile: needs the Microsoft.Extensions.Hosting package -->
+```csharp
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
-class Program
+public static class Program
 {
-    static async Task Main(string[] args)
+    public static async Task Main(string[] args)
     {
-        var host = CreateHostBuilder(args).Build();
-
-        // Run migrations
-        using var scope = host.Services.CreateScope();
-        var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
-        runner.MigrateUp();
-
-        await host.RunAsync();
-    }
-
-    static IHostBuilder CreateHostBuilder(string[] args) =>
-        Host.CreateDefaultBuilder(args)
-            .ConfigureServices((context, services) =>
-            {
-                var connectionString 
-                    = context.Configuration.GetConnectionString("DefaultConnection");
-
-                // Register the provider data source once in the application container.
-                // The data source stays owned by the application.
-                services.AddSingleton<DbDataSource>(_ =>
-                    SqlClientFactory.Instance.CreateDataSource(connectionString));
-
-                services.AddFluentMigratorCore()
-                    .ConfigureRunner(rb => rb
-                        .AddSqlServer()
-                        .WithDataSource(sp => sp.GetRequiredService<DbDataSource>())
-                        .ScanIn(typeof(MyMigration).Assembly).For.All());
-            });
-}
-```
-
-```csharp [.NET Framework / .NET Standard]
-using Microsoft.Extensions.Hosting;
-
-class Program
-{
-    static async Task Main(string[] args)
-    {
-        var host = CreateHostBuilder(args).Build();
-
-        // Run migrations
-        using (var scope = host.Services.CreateScope())
+        using (var host = CreateHostBuilder(args).Build())
         {
-            var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
-            runner.MigrateUp();
-        }
+            // Before the hosted services start
+            host.Services.MigrateDatabase();
 
-        await host.RunAsync();
+            await host.RunAsync();
+        }
     }
 
-    static IHostBuilder CreateHostBuilder(string[] args) =>
+    public static IHostBuilder CreateHostBuilder(string[] args) =>
         Host.CreateDefaultBuilder(args)
             .ConfigureServices((context, services) =>
-            {
-                services.AddFluentMigratorCore()
-                    .ConfigureRunner(rb => rb
-                        .AddSqlServer()
-                        .WithGlobalConnectionString(
-                            context.Configuration.GetConnectionString("DefaultConnection"))
-                        .ScanIn(typeof(MyMigration).Assembly).For.All());
-            });
+                services.AddMigrations(context.Configuration.GetConnectionString("DefaultConnection")));
 }
 ```
-
-:::
 
 ## Migration Operations
 
 ### Migrate to Latest Version
-```csharp
-runner.MigrateUp();
-```
+
+<<< @/examples/in-process/Operations.cs#MigrateUp
 
 ### Migrate to Specific Version
-```csharp
-runner.MigrateUp(20200801120000); // Migrate to version 20200801120000
-```
+
+<<< @/examples/in-process/Operations.cs#MigrateUpToVersion
 
 ### Rollback Migrations
-```csharp
-runner.MigrateDown(20200801120000); // Rollback to version 20200801120000
-runner.Rollback(3); // Rollback last 3 migrations
-```
+
+<<< @/examples/in-process/Operations.cs#MigrateDown
+
+<<< @/examples/in-process/Operations.cs#Rollback
 
 ### List Applied Migrations
-```csharp
-// Log every migration, and whether it is applied
-runner.ListMigrations();
 
-// Or get the versions of the applied migrations
-var versionLoader = scope.ServiceProvider.GetRequiredService<IVersionLoader>();
-foreach (var version in versionLoader.VersionInfo.AppliedMigrations())
-{
-    Console.WriteLine($"Applied: {version}");
-}
-```
+<<< @/examples/in-process/Operations.cs#ListMigrations
 
 ## Error Handling
 
 ### Basic Error Handling
-```csharp
-try
-{
-    runner.MigrateUp();
-    Console.WriteLine("Migrations completed successfully");
-}
-catch (FluentMigratorException ex)
-{
-    Console.WriteLine($"Migration failed: {ex.Message}");
-    // Log details for debugging
-    Console.WriteLine($"Details: {ex.InnerException?.Message}");
-}
-```
+
+When a statement fails, the runner doesn't raise a `FluentMigratorException`. With most databases it raises an `Exception` that has the SQL in its message and the database's error as its `InnerException`. With some, such as MySQL, it raises the database's error itself. So catch both kinds:
+
+<<< @/examples/in-process/ErrorHandling.cs#ErrorHandling
+
+The examples throw the error again, so that the application doesn't start with a database that isn't up to date. See also [What a Failed Migration Leaves Behind](/intro/configuration.md#what-a-failed-migration-leaves-behind).
 
 ### Advanced Error Handling
-```csharp
-try
-{
-    runner.MigrateUp();
-    Console.WriteLine("Migrations completed successfully");
-}
-catch (FluentMigratorException ex)
-{
-    Console.WriteLine($"Migration failed: {ex.Message}");
-    // Log details for debugging
-    Console.WriteLine($"Details: {ex.InnerException?.Message}");
-}
-```
+
+To get the details of the database's error, catch the exception type of its driver. For SQL Server:
+
+<<< @/examples/in-process/ErrorHandling.cs#DatabaseError
 
 For advanced processor configuration options, see the [Configuration Guide](/intro/configuration.md#global-processor-options).
 
@@ -456,9 +184,10 @@ The in-process runner supports various logging configurations. See the [Configur
 When elapsed-time logging is enabled, the final `=>` line after a successful migration reports the whole migration duration. Expression durations and batched-insert totals are measured in independent disposable performance-logging scopes, for both forward migrations and rollbacks. A failed non-insert expression also reports its elapsed time before the error is logged; failed inserts are excluded from the insert totals.
 
 ### Basic Console Logging
-```csharp
-.AddLogging(lb => lb.AddFluentMigratorConsole())
-```
+
+<<< @/examples/configuration/Logging.cs#ConsoleLogging
+
+ASP.NET Core and the generic host have logging of their own, which shows FluentMigrator's messages too, SQL included. To see only warnings and errors, set `Logging:LogLevel:FluentMigrator` to `Warning` in `appsettings.json`.
 
 ## Best Practices
 
@@ -471,24 +200,12 @@ When elapsed-time logging is enabled, the final `=>` line after a successful mig
 
 ### ❌ Don't
 - Run migrations without proper error handling
-- Use in-process runner in high-concurrency scenarios without locks
+- Use in-process runner in high-concurrency scenarios without [locks](/intro/faq.md#how-can-i-run-migrations-safely-from-multiple-application-servers)
 - Ignore migration failures
 - Run untested migrations in production
 
 ## Troubleshooting
 
-### Common Issues
-
-**Issue**: `No migrations found`
-- **Solution**: Ensure migrations are public, inherit from `Migration`, and have `[Migration]` attribute
-
-**Issue**: `Assembly not found`
-- **Solution**: Verify the assembly containing migrations is referenced correctly
-
-**Issue**: `Database connection failed`
-- **Solution**: Check connection string and database server availability
-
-**Issue**: `Version table not found`
-- **Solution**: Ensure database user has permission to create tables
+See [Common Configuration Problems](/intro/configuration.md#common-configuration-problems) for the errors that you can get when the runner starts, and what to do about them.
 
 See the [FAQ](/intro/faq.md) for more troubleshooting help.

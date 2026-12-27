@@ -34,6 +34,8 @@ using Npgsql;
 
 using NUnit.Framework;
 
+using Shouldly;
+
 namespace FluentMigrator.Tests.Integration.Documentation;
 
 /// <summary>
@@ -148,6 +150,14 @@ public abstract class DocumentationExampleTestBase
 
     /// <summary>Counts the rows of a view of <c>INFORMATION_SCHEMA</c>.</summary>
     protected int Count(string view, string condition) => Scalar<int>($"SELECT COUNT(*) FROM INFORMATION_SCHEMA.{view} WHERE {condition}");
+
+    protected void ShouldHaveTables(params string[] tables)
+    {
+        foreach (var table in tables)
+        {
+            Count("TABLES", $"TABLE_NAME = '{table}'").ShouldBe(1, table);
+        }
+    }
 
     protected int Indexes(string table)
         => Scalar<int>(IsSqlServer

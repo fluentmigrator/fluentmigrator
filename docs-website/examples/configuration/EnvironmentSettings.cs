@@ -31,8 +31,11 @@ public static class MigrationServices
         this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         // Development, Staging or Production. Without a connection string, the runner only generates SQL
-        var connectionString = configuration.GetConnectionString(environment.EnvironmentName)
-            ?? throw new InvalidOperationException($"No connection string for {environment.EnvironmentName}");
+        var connectionString = configuration.GetConnectionString(environment.EnvironmentName);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException($"No connection string for {environment.EnvironmentName}");
+        }
 
         return services
             .AddFluentMigratorCore()

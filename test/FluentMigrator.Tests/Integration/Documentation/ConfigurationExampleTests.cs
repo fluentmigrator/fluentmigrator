@@ -326,14 +326,6 @@ public class ConfigurationExampleTests : DocumentationExampleTestBase
         scope.ServiceProvider.GetRequiredService<IMigrationRunner>().MigrateUp();
     }
 
-    private void ShouldHaveTables(params string[] tables)
-    {
-        foreach (var table in tables)
-        {
-            Count("TABLES", $"TABLE_NAME = '{table}'").ShouldBe(1, table);
-        }
-    }
-
     private string Constraint(string type, string table)
         => Scalar<string>($"SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE CONSTRAINT_TYPE = '{type}' AND TABLE_NAME = '{table}'");
 
