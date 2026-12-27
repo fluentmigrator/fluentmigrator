@@ -62,6 +62,13 @@ namespace FluentMigrator.Tests.Unit.Generators.MySql4
                 .ShouldBe("'-26:13:05'");
         }
 
+        [Test]
+        public void NegativeTimeSpanUnderOneHourIsFormattedWithLeadingSign()
+        {
+            _quoter.QuoteValue(-TimeSpan.FromMinutes(5))
+                .ShouldBe("'-00:05:00'");
+        }
+
         /// <summary>
         /// MySQL needs backslashes doubled inside a string literal, and that escaping is what
         /// <see cref="MySqlQuoter.QuoteValue"/> adds on top of the generic quoter.
