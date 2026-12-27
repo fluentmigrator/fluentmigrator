@@ -215,6 +215,10 @@ public class BatchIdentityInserts : Migration
 - The identity seed will continue from the highest inserted value
 - Use with caution in production environments to avoid primary key conflicts
 
+## Broken Stored Procedures, Views, Functions and Triggers
+
+When a migration changes a table, SQL Server doesn't check the stored procedures, views, functions and triggers that use it. The preview package `FluentMigrator.Opinions.SqlServer` finds the ones that refer to something that doesn't exist. See [Broken SQL Server Modules](../advanced/broken-modules.md).
+
 ## Azure SQL Database Considerations
 
 ### Differences from On-Premises SQL Server

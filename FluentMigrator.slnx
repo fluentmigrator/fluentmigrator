@@ -72,6 +72,7 @@
     <Project Path="src/FluentMigrator.Extensions.Snowflake/FluentMigrator.Extensions.Snowflake.csproj" />
     <Project Path="src/FluentMigrator.Extensions.SQLite/FluentMigrator.Extensions.SQLite.csproj" />
     <Project Path="src/FluentMigrator.Extensions.SqlServer/FluentMigrator.Extensions.SqlServer.csproj" />
+    <Project Path="src/FluentMigrator.Opinions.SqlServer/FluentMigrator.Opinions.SqlServer.csproj" />
   </Folder>
   <Folder Name="/src/runners/">
     <Project Path="src/FluentMigrator.Console/FluentMigrator.Console.csproj">
