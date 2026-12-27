@@ -222,11 +222,12 @@ namespace FluentMigrator.Tests.Unit.Generators.SQLite
         [Test]
         public virtual void CanCreateUniqueColumnWithDefaultSchema()
         {
+            // The unique index is an expression of its own, see SQLiteProcessorTests.UniqueColumnCanBeAddedToAnExistingTable.
             var expression = GeneratorTestHelper.GetCreateColumnExpression();
             expression.Column.IsUnique = true;
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE \"TestTable1\" ADD COLUMN \"TestColumn1\" TEXT NOT NULL UNIQUE;");
+            result.ShouldBe("ALTER TABLE \"TestTable1\" ADD COLUMN \"TestColumn1\" TEXT NOT NULL;");
         }
 
         [Test]
@@ -237,7 +238,7 @@ namespace FluentMigrator.Tests.Unit.Generators.SQLite
             expression.SchemaName = "TestSchema";
 
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE \"TestSchema\".\"TestTable1\" ADD COLUMN \"TestColumn1\" TEXT NOT NULL UNIQUE;");
+            result.ShouldBe("ALTER TABLE \"TestSchema\".\"TestTable1\" ADD COLUMN \"TestColumn1\" TEXT NOT NULL;");
         }
 
         [Test]
