@@ -109,6 +109,17 @@ namespace FluentMigrator.Tests.Unit.Processors.Snowflake
         }
 
         [Test]
+        public void SemicolonInsideStringDoesNotSplitStatement()
+        {
+            using (var processor = CreateProcessor())
+            {
+                processor.Execute("SELECT ';'; SELECT 2;");
+            }
+
+            Assert.That(CapturedCommandTexts, Is.EqualTo(new[] { "SELECT ';'", "SELECT 2" }));
+        }
+
+        [Test]
         public override void Issue842()
         {
             // No GO support in Snowflake
