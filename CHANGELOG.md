@@ -113,7 +113,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
-- Connected runs keep instructions for replaying the SQL script in the output file and log them at `Debug` so they stay out of application logs at `Information` (Issue #2610).
+- Connected runs keep instructions for replaying the SQL script in the output file and log them at `Debug` so they stay out of application logs at `Information` (Issue #2610, PR #2615).
 
 - Migration elapsed-time logs include every expression in both directions, including batched inserts. Each expression uses an independent disposable performance-logging scope, so it cannot reset the migration total (Issue #1667, PR #2525).
 
