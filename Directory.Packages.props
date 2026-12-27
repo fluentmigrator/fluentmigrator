@@ -100,7 +100,7 @@
       FluentMigrator.Console and FluentMigrator.DotNet.Cli ship both packages, so they reference
       them directly to lift them. Nothing else should.
     -->
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16"
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1"
                     Label="security-floor: #:package Microsoft.Bcl.Cryptography@10.0.16; until: transitive-floor(Microsoft.IdentityModel.Tokens) >= 10.0.16; note: GHSA-jhxf-6qff-p2jg, brought in by Snowflake.Data" />
     <PackageVersion Include="System.Text.Json" Version="10.0.16"
                     Label="security-floor: #:package System.Text.Json@10.0.16; until: transitive-floor(Azure.Core) >= 10.0.16; note: GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89, brought in by Snowflake.Data" />
