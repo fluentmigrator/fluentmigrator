@@ -29,6 +29,11 @@ namespace FluentMigrator.Runner
         public const string RunnerCategory = "FluentMigrator.Runner";
 
         /// <summary>
+        /// The logger category for script header comments in connected runs.
+        /// </summary>
+        public const string ScriptHeaderCategory = "FluentMigrator.Runner.ScriptHeader";
+
+        /// <summary>
         /// Gets the event ID for a heading
         /// </summary>
         public static readonly EventId Heading = new EventId(1000, RunnerCategory);

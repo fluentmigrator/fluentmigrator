@@ -122,8 +122,10 @@ namespace Microsoft.Extensions.DependencyInjection
                 // Add support for options
                 .AddOptions()
 
-                // Add logging support
-                .AddLogging()
+                // Keep connected-run header comments in SQL scripts even when the host logs at Information.
+                .AddLogging(builder => builder
+                    .AddFilter<LogFileFluentMigratorLoggerProvider>(RunnerEventIds.ScriptHeaderCategory, LogLevel.Debug)
+                    .AddFilter<SqlScriptFluentMigratorLoggerProvider>(RunnerEventIds.ScriptHeaderCategory, LogLevel.Debug))
                 .AddScoped<ILogger>(provider => NullLogger.Instance);
 
             services

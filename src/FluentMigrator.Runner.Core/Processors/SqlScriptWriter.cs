@@ -40,6 +40,7 @@ namespace FluentMigrator.Runner.Processors
         [CanBeNull] private readonly IScriptGenerator _generator;
         private readonly TransactionalDdl _transactionalDdl;
         [NotNull] private readonly ILogger _logger;
+        [NotNull] private readonly ILogger _scriptHeaderLogger;
         [NotNull] private readonly Func<string> _databaseType;
         private readonly bool _enabled;
         private bool _headerWritten;
@@ -48,7 +49,8 @@ namespace FluentMigrator.Runner.Processors
             [NotNull] IMigrationGenerator generator,
             [NotNull] ILogger logger,
             [CanBeNull] ProcessorOptions options,
-            [NotNull] Func<string> databaseType)
+            [NotNull] Func<string> databaseType,
+            [CanBeNull] ILogger scriptHeaderLogger = null)
         {
             _transactionalDdl = (generator as ITransactionalDdlSupport)?.TransactionalDdl ?? TransactionalDdl.Unknown;
 
@@ -56,6 +58,7 @@ namespace FluentMigrator.Runner.Processors
             _enabled = options?.ScriptTransactions != false;
             _generator = _enabled ? generator as IScriptGenerator : null;
             _logger = logger;
+            _scriptHeaderLogger = scriptHeaderLogger ?? logger;
             _databaseType = databaseType;
         }
 
@@ -187,7 +190,13 @@ namespace FluentMigrator.Runner.Processors
             _headerWritten = true;
 
             Action<string> writeMessage = executes
-                ? message => _logger.LogInformation(RunnerEventIds.ScriptHeader, message)
+                ? message =>
+                {
+                    if (_logger.IsEnabled(LogLevel.Information))
+                    {
+                        _scriptHeaderLogger.LogDebug(RunnerEventIds.ScriptHeader, message);
+                    }
+                }
                 : message => _logger.LogSay(message);
 
             if (_transactionalDdl == TransactionalDdl.No)
