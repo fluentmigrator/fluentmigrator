@@ -172,11 +172,18 @@ public class MaintenanceExampleTests : DocumentationExampleTestBase
 
         Run<CreateOrders>().ShouldBe("BackupDatabase,20241212100300: CreateOrders");
 
+        // "This writes a new backup file on every run, also when no migration is pending"
+        Run<CreateOrders>().ShouldBe("BackupDatabase");
+
         const string Backup = "FROM msdb.dbo.backupset s JOIN msdb.dbo.backupmediafamily f ON f.media_set_id = s.media_set_id WHERE s.database_name = DB_NAME()";
-        Scalar<int>($"SELECT COUNT(*) {Backup} AND s.is_copy_only = 1").ShouldBe(1);
-        var file = Scalar<string>($"SELECT f.physical_device_name {Backup}");
-        file.ShouldMatch(@"docs_\w{32}_\d{8}_\d{6}\.bak$");
-        Sql($"EXEC master.sys.xp_delete_file 0, N'{file}'");
+        Scalar<int>($"SELECT COUNT(DISTINCT f.physical_device_name) {Backup} AND s.is_copy_only = 1").ShouldBe(2);
+        foreach (var order in new[] { "MIN", "MAX" })
+        {
+            var file = Scalar<string>($"SELECT {order}(f.physical_device_name) {Backup}");
+            file.ShouldMatch(@"docs_\w{32}_\d{8}_\d{6}_\d{3}\.bak$");
+            Sql($"EXEC master.sys.xp_delete_file 0, N'{file}'");
+        }
+
         Sql("DECLARE @database sysname = DB_NAME(); EXEC msdb.dbo.sp_delete_database_backuphistory @database");
     }
 

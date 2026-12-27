@@ -25,7 +25,7 @@ public class BackupDatabase : ForwardOnlyMigration
         // SQL Server refuses BACKUP in a transaction. The file is in the server's default backup folder.
         Execute.Sql(@"
             DECLARE @database sysname = DB_NAME();
-            DECLARE @file nvarchar(260) = CONCAT(@database, FORMAT(SYSUTCDATETIME(), '_yyyyMMdd_HHmmss'), '.bak');
+            DECLARE @file nvarchar(260) = CONCAT(@database, FORMAT(SYSUTCDATETIME(), '_yyyyMMdd_HHmmss_fff'), '.bak');
             BACKUP DATABASE @database TO DISK = @file WITH COPY_ONLY;");
     }
 }
