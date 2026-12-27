@@ -25,6 +25,7 @@ using FluentMigrator.Builders.Insert;
 using FluentMigrator.Expressions;
 using FluentMigrator.Model;
 using FluentMigrator.Runner;
+using FluentMigrator.Runner.Conventions;
 using FluentMigrator.Runner.Initialization;
 using FluentMigrator.Runner.Logging;
 using FluentMigrator.Runner.Processors;
@@ -253,6 +254,68 @@ ROLLBACK;
             }
 
             return output.ToString();
+        }
+
+        /// <summary>
+        /// <c>Unique()</c> creates a unique index. A <c>UNIQUE</c> clause on the column as well would make SQLite create a
+        /// second index on the same column (issue #1851).
+        /// </summary>
+        [Test]
+        public void UniqueColumnOfANewTableGetsOneIndex()
+        {
+            RunMigration(
+                migration => migration.Create.Table("Users").WithColumn("Email").AsString().NotNullable().Unique(),
+                AssertUsersEmailIsUnique);
+        }
+
+        /// <summary>
+        /// SQLite rejects <c>ALTER TABLE ... ADD COLUMN ... UNIQUE</c> with "Cannot add a UNIQUE column".
+        /// </summary>
+        [Test]
+        public void UniqueColumnCanBeAddedToAnExistingTable()
+        {
+            RunMigration(
+                migration =>
+                {
+                    migration.Create.Table("Users").WithColumn("Id").AsInt32().Nullable();
+                    migration.Alter.Table("Users").AddColumn("Email").AsString().Nullable().Unique();
+                },
+                AssertUsersEmailIsUnique);
+        }
+
+        private static void AssertUsersEmailIsUnique(SQLiteProcessor processor)
+        {
+            using (var indexes = processor.Read("SELECT name FROM pragma_index_list('Users')"))
+            {
+                indexes.Tables[0].Rows.Cast<DataRow>().Select(row => row["name"]).ShouldBe(["IX_Users_Email"]);
+            }
+
+            var insertTwice = () => processor.Execute("INSERT INTO \"Users\" (\"Email\") VALUES ('a@example.com'), ('a@example.com')");
+            insertTwice.ShouldThrow<Exception>().Message.ShouldContain("UNIQUE constraint failed: Users.Email");
+        }
+
+        private void RunMigration(Action<Migration> up, Action<SQLiteProcessor> assert)
+        {
+            using (var serviceProvider = CreateProcessorServices(
+                services => services.AddSingleton<IConventionSet>(ConventionSets.NoSchemaName),
+                binaryGuid: false,
+                useStrictTables: false))
+            {
+                using (var scope = serviceProvider.CreateScope())
+                {
+                    scope.ServiceProvider.GetRequiredService<IMigrationRunner>().Up(new DelegateMigration(up));
+                    assert(scope.ServiceProvider.GetRequiredService<SQLiteProcessor>());
+                }
+            }
+        }
+
+        private sealed class DelegateMigration(Action<Migration> up) : Migration
+        {
+            public override void Up() => up(this);
+
+            public override void Down()
+            {
+            }
         }
 
         private ServiceProvider CreateProcessorServices([CanBeNull] Action<IServiceCollection> initAction, bool binaryGuid, bool useStrictTables)

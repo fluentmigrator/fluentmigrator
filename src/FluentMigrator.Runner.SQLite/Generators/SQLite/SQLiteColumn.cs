@@ -14,15 +14,11 @@ namespace FluentMigrator.Runner.Generators.SQLite
         public SQLiteColumn(IQuoter quoter)
             : this(quoter, new SQLiteTypeMap())
         {
-            // Add UNIQUE before IDENTITY and after PRIMARY KEY
-            ClauseOrder.Insert(ClauseOrder.Count - 2, FormatUniqueConstraint);
         }
 
         public SQLiteColumn(IQuoter quoter, ISQLiteTypeMap typeMap)
             : base(typeMap, quoter)
         {
-            // Add UNIQUE before IDENTITY and after PRIMARY KEY
-            ClauseOrder.Insert(ClauseOrder.Count - 2, FormatUniqueConstraint);
         }
 
         /// <inheritdoc />
@@ -55,17 +51,6 @@ namespace FluentMigrator.Runner.Generators.SQLite
             */
             // Append foreign key definitions after all column definitions and the primary key definition
             return base.Generate(colDefs, tableName) + primaryKeyString + string.Concat(foreignKeyClauses);
-        }
-
-        /// <summary>
-        /// Formats the unique SQL fragment
-        /// </summary>
-        /// <param name="column">The column definition</param>
-        /// <returns>The formatted unique SQL fragment</returns>
-        protected virtual string FormatUniqueConstraint(ColumnDefinition column)
-        {
-            // Define unique constraints on columns in addition to creating a unique index
-            return column.IsUnique ? "UNIQUE" : string.Empty;
         }
 
         /// <inheritdoc />
