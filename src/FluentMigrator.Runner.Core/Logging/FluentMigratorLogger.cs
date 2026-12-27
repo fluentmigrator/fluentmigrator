@@ -61,6 +61,7 @@ namespace FluentMigrator.Runner.Logging
                     }
 
                     break;
+                case LogLevel.Debug when eventId.Name == RunnerEventIds.RunnerCategory && eventId.Id == RunnerEventIds.ScriptHeader.Id:
                 case LogLevel.Information:
                     if (eventId.Name == RunnerEventIds.RunnerCategory)
                     {
@@ -118,7 +119,7 @@ namespace FluentMigrator.Runner.Logging
         /// <inheritdoc />
         public bool IsEnabled(LogLevel logLevel)
         {
-            return logLevel >= LogLevel.Information;
+            return logLevel >= LogLevel.Debug;
         }
 
         /// <inheritdoc />

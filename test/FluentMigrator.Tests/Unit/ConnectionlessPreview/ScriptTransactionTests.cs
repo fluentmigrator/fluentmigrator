@@ -754,6 +754,38 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
         }
 
         [Test]
+        public void AConnectedRunKeepsScriptAdviceOutOfApplicationLogs()
+        {
+            var captured = new Captured();
+            var path = Path.Combine(_directory, "connected.sql");
+            var generator = new SqlServer2016Generator();
+            using var script = new StringWriter();
+            using var provider = new SqlScriptFluentMigratorLoggerProvider(script, disposeWriter: false);
+            using (var services = new ServiceCollection()
+                .AddFluentMigratorCore()
+                .AddSingleton<ILoggerProvider>(new CaptureLoggerProvider(captured))
+                .AddSingleton<ILoggerProvider>(provider)
+                .AddSingleton<ILoggerProvider, LogFileFluentMigratorLoggerProvider>()
+                .Configure<LogFileFluentMigratorLoggerOptions>(options => options.OutputFileName = path)
+                .BuildServiceProvider())
+            {
+                var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("FluentMigrator.Runner.Processors.SqlServer");
+                var writer = new SqlScriptWriter(generator, logger, new ProcessorOptions(), () => "SqlServer2016");
+                writer.LogBeginTransaction();
+                writer.LogCommitTransaction();
+                logger.LogDebug("Unrelated debug message");
+            }
+
+            captured.Sql.ShouldContain("BEGIN TRANSACTION;");
+            captured.ScriptHeader.ShouldBeEmpty();
+            var advice = ((IScriptGenerator)generator).StopOnErrorAdvice;
+            script.ToString().ShouldContain(advice);
+            var file = File.ReadAllText(path);
+            file.ShouldContain(advice);
+            file.ShouldNotContain("Unrelated debug message");
+        }
+
+        [Test]
         public void AConnectedSqlServerRunStartsWithXactAbort()
         {
             var connected = new Captured();
@@ -940,6 +972,8 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             var captured = new Captured();
             var services = new ServiceCollection()
                 .AddFluentMigratorCore()
+                // Capture the complete script, including connected-run comments logged at Debug.
+                .AddLogging(builder => builder.AddFilter<CaptureLoggerProvider>("FluentMigrator", LogLevel.Debug))
                 .AddSingleton<ILoggerProvider>(new CaptureLoggerProvider(captured))
                 .Configure<RunnerOptions>(options => runner?.Invoke(options))
                 .Configure<ProcessorOptions>(

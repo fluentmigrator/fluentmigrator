@@ -187,7 +187,7 @@ namespace FluentMigrator.Runner.Processors
             _headerWritten = true;
 
             Action<string> writeMessage = executes
-                ? message => _logger.LogInformation(RunnerEventIds.ScriptHeader, message)
+                ? message => _logger.LogDebug(RunnerEventIds.ScriptHeader, message)
                 : message => _logger.LogSay(message);
 
             if (_transactionalDdl == TransactionalDdl.No)
