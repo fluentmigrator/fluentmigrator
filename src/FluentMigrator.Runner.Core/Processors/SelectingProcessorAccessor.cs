@@ -25,6 +25,7 @@ using FluentMigrator.Runner.Initialization;
 using JetBrains.Annotations;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace FluentMigrator.Runner.Processors
@@ -94,6 +95,12 @@ namespace FluentMigrator.Runner.Processors
                         processorOptions,
                         databaseIds);
                 }
+            }
+
+            if (foundProcessor is GenericProcessorBase processor)
+            {
+                processor.ScriptHeaderLogger = serviceProvider.GetService<ILoggerFactory>()
+                    ?.CreateLogger(RunnerEventIds.ScriptHeaderCategory);
             }
 
             Processor = foundProcessor;

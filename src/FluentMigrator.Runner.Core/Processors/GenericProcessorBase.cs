@@ -167,9 +167,12 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         internal bool SuppressTransactionLogging { get; set; }
 
+        [CanBeNull]
+        internal ILogger ScriptHeaderLogger { get; set; }
+
         [NotNull]
         private SqlScriptWriter ScriptWriter =>
-            _scriptWriter ??= new SqlScriptWriter(Generator, Logger, Options, () => DatabaseType);
+            _scriptWriter ??= new SqlScriptWriter(Generator, Logger, Options, () => DatabaseType, ScriptHeaderLogger);
 
         /// <inheritdoc />
         /// <remarks>

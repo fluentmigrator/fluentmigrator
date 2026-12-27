@@ -753,8 +753,9 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             preview.Console.ShouldContain(advice);
         }
 
-        [Test]
-        public void AConnectedRunKeepsScriptAdviceOutOfApplicationLogs()
+        [TestCase(LogLevel.Information)]
+        [TestCase(LogLevel.Warning)]
+        public void AConnectedRunKeepsScriptAdviceOutOfApplicationLogs(LogLevel minimumLevel)
         {
             var captured = new Captured();
             var path = Path.Combine(_directory, "connected.sql");
@@ -763,26 +764,57 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             using var provider = new SqlScriptFluentMigratorLoggerProvider(script, disposeWriter: false);
             using (var services = new ServiceCollection()
                 .AddFluentMigratorCore()
+                .AddLogging(builder =>
+                {
+                    if (minimumLevel == LogLevel.Warning)
+                    {
+                        builder.SetMinimumLevel(LogLevel.Warning);
+                    }
+                })
                 .AddSingleton<ILoggerProvider>(new CaptureLoggerProvider(captured))
                 .AddSingleton<ILoggerProvider>(provider)
                 .AddSingleton<ILoggerProvider, LogFileFluentMigratorLoggerProvider>()
                 .Configure<LogFileFluentMigratorLoggerOptions>(options => options.OutputFileName = path)
                 .BuildServiceProvider())
             {
-                var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("FluentMigrator.Runner.Processors.SqlServer");
-                var writer = new SqlScriptWriter(generator, logger, new ProcessorOptions(), () => "SqlServer2016");
+                var factory = services.GetRequiredService<ILoggerFactory>();
+                var logger = factory.CreateLogger("FluentMigrator.Runner.Processors.SqlServer");
+                logger.IsEnabled(LogLevel.Debug).ShouldBeFalse();
+                logger.IsEnabled(LogLevel.Information).ShouldBe(minimumLevel == LogLevel.Information);
+                var writer = new SqlScriptWriter(generator, logger, new ProcessorOptions(), () => "SqlServer2016",
+                    factory.CreateLogger(RunnerEventIds.ScriptHeaderCategory));
                 writer.LogBeginTransaction();
                 writer.LogCommitTransaction();
                 logger.LogDebug("Unrelated debug message");
             }
 
-            captured.Sql.ShouldContain("BEGIN TRANSACTION;");
             captured.ScriptHeader.ShouldBeEmpty();
+            captured.All.ShouldNotContain("Unrelated debug message");
             var advice = ((IScriptGenerator)generator).StopOnErrorAdvice;
-            script.ToString().ShouldContain(advice);
-            var file = File.ReadAllText(path);
-            file.ShouldContain(advice);
+            var file = File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+            var text = script.ToString();
             file.ShouldNotContain("Unrelated debug message");
+            text.ShouldNotContain("Unrelated debug message");
+
+            if (minimumLevel == LogLevel.Warning)
+            {
+                captured.Sql.ShouldBeEmpty();
+                foreach (var output in new[] { file, text })
+                {
+                    output.ShouldNotContain("SET XACT_ABORT ON;");
+                    output.ShouldNotContain("BEGIN TRANSACTION;");
+                    output.ShouldNotContain("COMMIT TRANSACTION;");
+                    output.ShouldNotContain(advice);
+                }
+
+                return;
+            }
+
+            captured.Sql.ShouldContain("BEGIN TRANSACTION;");
+            file.ShouldContain("BEGIN TRANSACTION;");
+            text.ShouldContain("BEGIN TRANSACTION;");
+            file.ShouldContain(advice);
+            text.ShouldContain(advice);
         }
 
         [Test]
@@ -973,7 +1005,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             var services = new ServiceCollection()
                 .AddFluentMigratorCore()
                 // Capture the complete script, including connected-run comments logged at Debug.
-                .AddLogging(builder => builder.AddFilter<CaptureLoggerProvider>("FluentMigrator", LogLevel.Debug))
+                .AddLogging(builder => builder.AddFilter<CaptureLoggerProvider>(RunnerEventIds.ScriptHeaderCategory, LogLevel.Debug))
                 .AddSingleton<ILoggerProvider>(new CaptureLoggerProvider(captured))
                 .Configure<RunnerOptions>(options => runner?.Invoke(options))
                 .Configure<ProcessorOptions>(
