@@ -298,6 +298,17 @@ namespace FluentMigrator.Tests.Unit.BatchParser
             });
         }
 
+        [TestCase(false, "SELECT 1 --\n", "SELECT 2 --\n")]
+        [TestCase(true, "SELECT 1 \n", "SELECT 2 \n")]
+        public void TestSqlEmptyCommentDoesNotContinueOnTheNextLine(bool stripComments, string first, string second)
+        {
+            var output = new List<string>();
+            var batchParser = new SqlServerBatchParser("\n");
+            batchParser.SqlText += (sender, evt) => { output.Add(evt.SqlText); };
+            batchParser.Process(new TextReaderSource(new StringReader("SELECT 1 --\nGO\nSELECT 2 --")), stripComments);
+            Assert.That(output, Is.EqualTo(new[] { first, second }));
+        }
+
         [Test]
         public void TestSqlMultipleGo()
         {

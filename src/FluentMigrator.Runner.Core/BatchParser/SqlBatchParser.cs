@@ -90,7 +90,10 @@ namespace FluentMigrator.Runner.BatchParser
                 var sqlText = output.ToString();
                 OnSqlText(new SqlTextEventArgs(sqlText));
                 OnSpecialToken(evt);
-                output = new StringWriter();
+                output = new StringWriter()
+                {
+                    NewLine = _newLine,
+                };
             };
 
             var reader = source.CreateReader();
