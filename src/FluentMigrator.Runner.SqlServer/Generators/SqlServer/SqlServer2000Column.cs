@@ -58,8 +58,9 @@ namespace FluentMigrator.Runner.Generators.SqlServer
 
         private static string GetIdentityString(ColumnDefinition column)
         {
+            // The seed is a boxed int or long, depending on the Identity() overload, so don't unbox it to a fixed type.
             return string.Format(CultureInfo.InvariantCulture, "IDENTITY({0},{1})",
-                column.GetAdditionalFeature(SqlServerExtensions.IdentitySeed, 1),
+                column.GetAdditionalFeature<object>(SqlServerExtensions.IdentitySeed, 1),
                 column.GetAdditionalFeature(SqlServerExtensions.IdentityIncrement, 1));
         }
 

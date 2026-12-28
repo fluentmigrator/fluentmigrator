@@ -154,6 +154,18 @@ namespace FluentMigrator.Tests.Unit.Generators.SqlServer2005
         }
 
         [Test]
+        public void CanCreateTableWithBigIntSeededIdentityWithDefaultSchema()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithAutoIncrementExpression();
+            expression.Columns[0].Type = DbType.Int64;
+            expression.Columns[0].AdditionalFeatures.Add(SqlServerExtensions.IdentitySeed, 3000000000L);
+            expression.Columns[0].AdditionalFeatures.Add(SqlServerExtensions.IdentityIncrement, 1);
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE [dbo].[TestTable1] ([TestColumn1] BIGINT NOT NULL IDENTITY(3000000000,1), [TestColumn2] INT NOT NULL);");
+        }
+
+        [Test]
         public void CanCreateXmlColumnWithCustomSchema()
         {
             var expression = new CreateColumnExpression();
