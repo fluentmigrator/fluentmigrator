@@ -27,6 +27,8 @@ namespace FluentMigrator
         public const string PostgreSQL10_0 = nameof(PostgreSQL10_0);
         public const string PostgreSQL11_0 = nameof(PostgreSQL11_0);
         public const string PostgreSQL15_0 = nameof(PostgreSQL15_0);
+        /// <summary>The PostgreSQL 18 migration processor.</summary>
+        public const string PostgreSQL18_0 = nameof(PostgreSQL18_0);
         public const string Redshift = nameof(Redshift);
         public const string Snowflake = nameof(Snowflake);
         public const string SQLite = nameof(SQLite);

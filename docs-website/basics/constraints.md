@@ -38,7 +38,8 @@ Check the existing data before replacing a predicate. Firebird accepts the new c
 | Provider | Create, replace and drop | Skip existing rows on create | Change enforcement or validate |
 | --- | --- | --- | --- |
 | SQL Server, Oracle | Yes | Yes | Disable, enable and validate, or enable without validation |
-| PostgreSQL | Yes | Yes, from PostgreSQL 9.2 | Enable validates. Enable without validation leaves the existing state in place. Disabling is unsupported. |
+| PostgreSQL generators through 15 | Yes | Yes, from PostgreSQL 9.2 | Enable validates. Enable without validation leaves the existing state in place. Disabling is unsupported. |
+| PostgreSQL 18 generator | Yes, including disabled checks on 18+ | Yes | Enable validates a `NOT VALID` check. To change enforcement, replace the check with its condition. |
 | MySQL 8 | Yes, use 8.0.19+ for all three operations | Unsupported | Disable or enable with validation |
 | MariaDB through the MySQL 8 generator | Yes on MariaDB 10.11 | Unsupported | MariaDB rejects MySQL's enforcement switches |
 | Firebird | Yes | Always skips existing rows | Unsupported |
@@ -46,9 +47,13 @@ Check the existing data before replacing a predicate. Firebird accepts the new c
 | Db2 for i, SAP HANA | Yes | Unsupported | Unsupported |
 | MySQL 4/5, SQLite, Snowflake, Redshift | Unsupported | Unsupported | Unsupported |
 
+The PostgreSQL rows describe the [selected generator](../providers/postgresql.md#configuration). `AddPostgres()` selects the 18 generator even on older servers.
+
+On PostgreSQL 18, `Create.Check("ck_qty").OnTable("items").Condition("qty > 0").Disabled()` creates a `NOT ENFORCED` check. Even new rows can violate it. Use `.WithNoCheck()` instead to allow only existing violations. PostgreSQL cannot change a check's enforcement in place. To start enforcing the rule, use `Alter.Check("ck_qty").OnTable("items").Condition("qty > 0")`. Append `.WithNoCheck()` to defer validation, or `.Disabled()` to replace an enforced check with a disabled one. `.Enabled()` alone cannot validate a `NOT ENFORCED` check. Without the condition, `.Disabled()` throws in strict mode and produces no SQL in loose mode.
+
 A Db2 LUW table already in the set-integrity-pending state still requires its usual `SET INTEGRITY` operation. MySQL versions before 8.0.16 do not enforce CHECK constraints. On Oracle, enabling with `.WithNoCheck()` marks a previously validated constraint as unvalidated. On SQL Server, enabling without validation preserves an already enabled, trusted constraint's trust state.
 
-`AutoReversingMigration` reverses a create by dropping the named constraint. To alter or delete a check, inherit from `Migration` and write `Down()` yourself, since the previous predicate and enforcement state are needed to restore it. If a provider supports CHECK constraints but cannot honour a requested create option, creation fails in both compatibility modes. For example, MySQL 8 cannot create an enforced check while skipping validation of existing rows. Enabling a disabled check without validating existing rows (`Alter.Check(...).Enabled().WithNoCheck()`) also fails in both modes on MySQL 8 and Db2 LUW: both can disable a check but can't enforce one without validating the existing rows, so skipping the statement would leave the check unenforced with nothing ever failing. Use `IfDatabase(...)` for provider-specific options. Other unsupported CHECK operations follow the compatibility mode: strict mode throws and loose mode skips the operation.
+`AutoReversingMigration` reverses a create by dropping the named constraint. To alter or delete a check, inherit from `Migration` and write `Down()` yourself, since the previous predicate and enforcement state are needed to restore it. If a provider supports CHECK constraints but cannot honour a requested create option, creation fails in both compatibility modes. For example, MySQL 8 cannot create an enforced check while skipping validation of existing rows. Enabling a disabled check without validating existing rows (`Alter.Check(...).Enabled().WithNoCheck()`) also fails in both modes on MySQL 8, Db2 LUW and the PostgreSQL 18 generator. Skipping that statement could silently leave the check unenforced. Use `IfDatabase(...)` for provider-specific options. Other unsupported CHECK operations follow the compatibility mode: strict mode throws and loose mode skips the operation.
 
 ## Default Constraints
 

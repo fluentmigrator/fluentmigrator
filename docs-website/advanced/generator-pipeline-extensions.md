@@ -221,8 +221,9 @@ namespace MyDatabase.Migrations.Generators
 
 ## Part 5 — Wire Up Dependency Injection
 
-FluentMigrator registers generators as scoped services. After calling `AddPostgres()`,
-replace the `Postgres15_0Generator` registration so the processor uses your subclass.
+FluentMigrator registers generators as scoped services. This example calls `AddPostgres15_0()`
+and replaces `Postgres15_0Generator` so the processor uses your subclass. If you use `AddPostgres()`
+in FluentMigrator 9.0, derive from and replace `Postgres18_0Generator` instead.
 
 Create `ServiceCollectionExtensions.cs`:
 
@@ -242,7 +243,7 @@ namespace MyDatabase.Migrations
         /// <summary>
         /// Registers MyDatabase's custom PostgreSQL generator,
         /// replacing the default <see cref="Postgres15_0Generator"/>.
-        /// Call this <em>after</em> <c>.AddPostgres()</c>.
+        /// Call this <em>after</em> <c>.AddPostgres15_0()</c>.
         /// </summary>
         public static IServiceCollection AddMyDatabaseGeneratorExtensions(
             this IServiceCollection services)
@@ -265,7 +266,7 @@ Register it alongside the standard FluentMigrator setup in your application:
 ```csharp
 services.AddFluentMigratorCore()
     .ConfigureRunner(rb => rb
-        .AddPostgres()
+        .AddPostgres15_0()
         .WithGlobalConnectionString("Host=localhost;Port=5432;Database=myapp;Username=myuser;Password=mypassword")
         .ScanIn(typeof(MyFirstMigration).Assembly).For.Migrations())
     .AddMyDatabaseGeneratorExtensions();  // ← register the custom generator
@@ -497,7 +498,7 @@ You have learned how to:
 1. **Define a feature key** — a namespaced string constant that identifies your option.
 2. **Write an extension method** — casts to `ISupportAdditionalFeatures`, stores the value with `SetAdditionalFeature`, returns the builder for chaining.
 3. **Subclass the generator** — overrides `Generate`, reads the value with `TryGetAdditionalFeature`, and overrides `IsAdditionalFeatureSupported` for strict-mode compatibility.
-4. **Register the generator** — replaces the default scoped registration after `AddPostgres()`.
+4. **Register the generator** — replaces the scoped registration after `AddPostgres15_0()`.
 5. **Use the extension** — call it just like any other FluentMigrator fluent method.
 6. **Test all three layers** — extension method, generator, and pipeline tests independently.
 

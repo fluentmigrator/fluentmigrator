@@ -35,13 +35,14 @@ namespace FluentMigrator.Runner
     public static class PostgresRunnerBuilderExtensions
     {
         /// <summary>
-        /// Adds Postgres support
+        /// Adds PostgreSQL support using the latest generator (PostgreSQL 18).
         /// </summary>
         /// <param name="builder">The builder to add the Postgres-specific services to</param>
         /// <returns>The migration runner builder</returns>
         public static IMigrationRunnerBuilder AddPostgres(this IMigrationRunnerBuilder builder)
         {
             builder.Services.TryAddScoped<IPostgresTypeMap, PostgresTypeMap>();
+            // Keep the concrete types previously available through AddPostgres().
             builder.Services
                 .AddScoped<PostgresProcessor>(sp =>
                     new PostgresProcessor(
@@ -59,7 +60,6 @@ namespace FluentMigrator.Runner
                         sp.GetRequiredService<IOptionsSnapshot<ProcessorOptions>>(),
                         sp.GetRequiredService<IMigrationConnectionFactory>(),
                         sp.GetRequiredService<PostgresOptions>()))
-                .AddScoped<IMigrationProcessor>(sp => sp.GetRequiredService<Postgres15_0Processor>())
                 .AddScoped(sp => new PostgresGenerator(
                     sp.GetRequiredService<PostgresQuoter>(),
                     sp.GetRequiredService<IOptions<GeneratorOptions>>(),
@@ -67,10 +67,9 @@ namespace FluentMigrator.Runner
                 .AddScoped(sp => new Postgres15_0Generator(
                     sp.GetRequiredService<PostgresQuoter>(),
                     sp.GetRequiredService<IOptions<GeneratorOptions>>(),
-                    sp.GetRequiredService<IPostgresTypeMap>()))
-                .AddScoped<IMigrationGenerator>(sp => sp.GetRequiredService<Postgres15_0Generator>());
+                    sp.GetRequiredService<IPostgresTypeMap>()));
 
-            return builder.AddCommonPostgresServices();
+            return builder.AddPostgres18_0();
         }
 
         /// <summary>
@@ -176,6 +175,32 @@ namespace FluentMigrator.Runner
                     sp.GetRequiredService<IOptions<GeneratorOptions>>(),
                     sp.GetRequiredService<IPostgresTypeMap>()))
                 .AddScoped<IMigrationGenerator>(sp => sp.GetRequiredService<Postgres15_0Generator>());
+            return builder.AddCommonPostgresServices();
+        }
+
+        /// <summary>
+        /// Adds the PostgreSQL 18 processor and generator.
+        /// </summary>
+        /// <param name="builder">The builder to add the Postgres-specific services to</param>
+        /// <returns>The migration runner builder</returns>
+        public static IMigrationRunnerBuilder AddPostgres18_0(this IMigrationRunnerBuilder builder)
+        {
+            builder.Services.TryAddScoped<IPostgresTypeMap, Postgres92TypeMap>();
+            builder.Services
+                .AddScoped<Postgres18_0Processor>(sp =>
+                    new Postgres18_0Processor(
+                        sp.GetRequiredService<PostgresDbFactory>(),
+                        sp.GetRequiredService<Postgres18_0Generator>(),
+                        sp.GetRequiredService<ILogger<Postgres18_0Processor>>(),
+                        sp.GetRequiredService<IOptionsSnapshot<ProcessorOptions>>(),
+                        sp.GetRequiredService<IMigrationConnectionFactory>(),
+                        sp.GetRequiredService<PostgresOptions>()))
+                .AddScoped<IMigrationProcessor>(sp => sp.GetRequiredService<Postgres18_0Processor>())
+                .AddScoped(sp => new Postgres18_0Generator(
+                    sp.GetRequiredService<PostgresQuoter>(),
+                    sp.GetRequiredService<IOptions<GeneratorOptions>>(),
+                    sp.GetRequiredService<IPostgresTypeMap>()))
+                .AddScoped<IMigrationGenerator>(sp => sp.GetRequiredService<Postgres18_0Generator>());
             return builder.AddCommonPostgresServices();
         }
 

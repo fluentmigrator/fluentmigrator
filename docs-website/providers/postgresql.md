@@ -5,7 +5,9 @@ FluentMigrator provides comprehensive support for PostgreSQL with extensions for
 ## Supported Versions
 
 FluentMigrator supports:
-- **PostgreSQL 16** ✅ (Latest)
+- **PostgreSQL 18** ✅
+- **PostgreSQL 17** ✅
+- **PostgreSQL 16** ✅
 - **PostgreSQL 15** ✅
 - **PostgreSQL 14** ✅
 - **PostgreSQL 13** ✅
@@ -25,6 +27,12 @@ Install-Package FluentMigrator.Runner.Postgres
 ```
 
 ## Configuration
+
+`AddPostgres()` and the `Postgres` and `PostgreSQL` aliases select the latest generator, currently PostgreSQL 18. They do not detect the server version. To select a specific dialect, use `AddPostgres18_0()` or `AddPostgres15_0()` in the runner, or `-p PostgreSQL18_0` or `-p PostgreSQL15_0` in `dotnet fm`.
+
+If your in-process runner sets `SelectingProcessorAccessorOptions.ProcessorId` or `SelectingGeneratorAccessorOptions.GeneratorId` to `PostgreSQL15_0`, change `AddPostgres()` to `AddPostgres15_0()`. Setting the ID alone does not register that dialect. `AddAllDatabases()` registers both versions.
+
+Only use [disabled CHECK constraints](../basics/constraints.md#check-constraints) on PostgreSQL 18 or later. Earlier servers reject `NOT ENFORCED`.
 
 ### Basic Configuration
 

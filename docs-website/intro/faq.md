@@ -75,6 +75,7 @@ This allows loading migration assemblies (e.g., .NET 6.0) in a different runtime
 | **SQL Server 2008**     | `SqlServer2008`    | `SqlServer`             |
 | **SQL Server 2005**     | `SqlServer2005`    | `SqlServer`             |
 | **PostgreSQL**          | `Postgres`         | `PostgreSQL`            |
+| **PostgreSQL 18.0**     | `PostgreSQL18_0`   | `PostgreSQL`, `Postgres` |
 | **PostgreSQL 15.0**     | `PostgreSQL15_0`   | `PostgreSQL`            |
 | **PostgreSQL 11.0**     | `PostgreSQL11_0`   | `PostgreSQL`            |
 | **PostgreSQL 10.0**     | `PostgreSQL10_0`   | `PostgreSQL`            |

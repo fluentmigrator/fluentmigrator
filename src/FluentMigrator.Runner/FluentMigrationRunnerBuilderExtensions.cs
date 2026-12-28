@@ -43,6 +43,7 @@ namespace FluentMigrator.Runner
                 .AddOracle12CManaged()
                 .AddPostgres()
                 .AddPostgres92()
+                .AddPostgres15_0()
                 .AddRedshift()
                 .AddSnowflake()
                 .AddSQLite()
