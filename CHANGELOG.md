@@ -128,7 +128,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Firebird: a `DateTime` value with no time of day is written as a date only (`'1991-08-25'`), because Firebird 4 rejects `'1991-08-25 00:00:00'` for a `DATE` column. Date-only strings still convert to `TIMESTAMP`. The format is now culture-invariant. Found by the PR #2370 creation-script tests
 - Oracle: `Alter.Table(...).WithDescription(...)` ends its `COMMENT ON TABLE` statement with `;` like every other statement, so a script runs it on its own instead of joining it to the next statement. Found by the PR #2370 creation-script tests
 - An apostrophe is escaped in a `char` value (`Insert`, `Update`, `WithDefaultValue`; `'\''` was written `'''`), in a Snowflake column description set by `Alter.Column`, and in a `char` argument of the PostgreSQL Anonymizer `MaskedWithFunction` or padding character of `MaskedWithPartialScrambling` (PR #2448 by @efeesrefinal)
-- SQL Server and SAP HANA: a `char` value (`Insert`, `Update`, `Delete`, `WithDefaultValue` and `$[name]` tokens) is written as `N'...'`, as a `string` already is. SQL Server converts a literal without the `N` to the code page of the database, so a character that is not in it was stored as another one without an error (PR by @pratikcghag)
+- SQL Server and SAP HANA: a `char` value (`Insert`, `Update`, `Delete`, `WithDefaultValue` and `$[name]` tokens) is written as `N'...'`, as a `string` already is. SQL Server converts a literal without the `N` to the code page of the database, so a character that is not in it was stored as another one without an error (PR #2618 by @pratikcghag)
 - Oracle: `COMMENT ON TABLE` and `COMMENT ON COLUMN` quote the table, schema and column names with the generator's quoter, as `CREATE TABLE` does. With quoted identifiers (`OracleQuoterQuotedIdentifier`), `Create.Table("TestTable1").WithDescription(...)` created `"TestTable1"` and then commented on `TestTable1`, which Oracle reads as `TESTTABLE1` (ORA-00942); with the default quoter, a table or column named after a keyword (`"Order"`) gave a syntax error. `new OracleDescriptionGenerator()` still writes names as given (PR #2449 by @efeesrefinal)
 - Version tables with `CreateWithPrimaryKey = true` no longer get a unique index. The primary key already carries `UniqueIndexName`, so the index with the same name failed on SQL Server and PostgreSQL when the version table was created; the 7.2.0 fix made that index non-clustered but kept the name (Issue #2051 by @zane-gers, diagnosed by @DevFearScar; found by Copilot review on PR #2370)
 - Connectionless runs script migrations marked `BreakingChange = true` without `AllowBreakingChange`, as preview mode does. The connectionless processor has no database to break; it threw unless `--preview` was also set. Found by Copilot review on PR #2370
@@ -200,6 +200,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - menes97 (PR #2451)
 - Merlin-Taylor (PR #2002)
 - PhenX (PRs #2238, #2243, #2295, #2313)
+- pratikcghag (PR #2618)
 - RaphaelFakhri (PRs #2384, #2385, #2399, #2401, #2402, #2403, #2404, #2405, #2426, #2438)
 - ScottishTapWater (PR #2457)
 - Sherif-Ahmed (PR #2268)
