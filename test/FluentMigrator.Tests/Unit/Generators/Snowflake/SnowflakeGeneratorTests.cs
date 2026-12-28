@@ -96,6 +96,18 @@ namespace FluentMigrator.Tests.Unit.Generators.Snowflake
             result.ShouldBe(@"CREATE TABLE ""TestSchema"".""TestTable1"" (""TestColumn1"" NUMBER NOT NULL IDENTITY(45,23), ""TestColumn2"" NUMBER NOT NULL);", _quotingEnabled);
         }
 
+        [Test]
+        public void CanCreateTableWithBigIntSeededIdentity()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithAutoIncrementExpression();
+            expression.SchemaName = "TestSchema";
+            expression.Columns[0].AdditionalFeatures.Add(SnowflakeExtensions.IdentitySeed, 3000000000L);
+            expression.Columns[0].AdditionalFeatures.Add(SnowflakeExtensions.IdentityIncrement, 1);
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe(@"CREATE TABLE ""TestSchema"".""TestTable1"" (""TestColumn1"" NUMBER NOT NULL IDENTITY(3000000000,1), ""TestColumn2"" NUMBER NOT NULL);", _quotingEnabled);
+        }
+
         [Test, SetCulture("nb-NO")]
         public void CanCreateTableWithNegativeSeededIdentityInAnyCulture()
         {

@@ -92,7 +92,8 @@ namespace FluentMigrator.Runner.Generators.Snowflake
 
         private static string GetIdentityString(ColumnDefinition column)
         {
-            return System.FormattableString.Invariant($"IDENTITY({column.GetAdditionalFeature(SnowflakeExtensions.IdentitySeed, 1)},{column.GetAdditionalFeature(SnowflakeExtensions.IdentityIncrement, 1)})");
+            // The seed is a boxed int or long, depending on the Identity() overload, so don't unbox it to a fixed type.
+            return System.FormattableString.Invariant($"IDENTITY({column.GetAdditionalFeature<object>(SnowflakeExtensions.IdentitySeed, 1)},{column.GetAdditionalFeature(SnowflakeExtensions.IdentityIncrement, 1)})");
         }
     }
 }
