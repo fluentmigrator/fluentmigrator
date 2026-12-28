@@ -85,5 +85,20 @@ namespace FluentMigrator.Runner.Generators.SqlServer
         {
             return column.Expression == null ? null : $"AS ({column.Expression}){(column.ExpressionStored ? " PERSISTED" : "")}";
         }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// SQL Server accepts <c>NOT NULL</c> on a computed column only when it is persisted, so a column that isn't
+        /// gets it only when the migration asks for it.
+        /// </remarks>
+        protected override string FormatNullable(ColumnDefinition column)
+        {
+            if (column.Expression != null && !column.ExpressionStored && column.IsNullable is null)
+            {
+                return string.Empty;
+            }
+
+            return base.FormatNullable(column);
+        }
     }
 }

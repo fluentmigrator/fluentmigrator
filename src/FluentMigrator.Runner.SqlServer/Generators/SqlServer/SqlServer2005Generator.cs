@@ -317,7 +317,12 @@ namespace FluentMigrator.Runner.Generators.SqlServer
         public override string Generate(AlterColumnExpression expression)
         {
             string alterTableStatement;
-            if (expression.IfExists)
+            if (expression.IfExists && expression.Column.Expression is not null)
+            {
+                alterTableStatement = $"IF OBJECT_ID('{Quoter.QuoteTableName(expression.TableName, expression.SchemaName)}','U') IS NOT NULL "
+                    + GenerateAlterComputedColumn(expression);
+            }
+            else if (expression.IfExists)
             {
                 alterTableStatement = FormatStatement(
                     "IF OBJECT_ID('{0}','U') IS NOT NULL " + AlterColumn,

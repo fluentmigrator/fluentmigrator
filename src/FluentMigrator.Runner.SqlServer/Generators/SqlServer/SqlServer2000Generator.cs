@@ -294,6 +294,52 @@ namespace FluentMigrator.Runner.Generators.SqlServer
         }
 
         /// <inheritdoc />
+        public override string Generate(AlterColumnExpression expression)
+        {
+            if (expression.Column.Expression is null || expression.IfExists)
+            {
+                return base.Generate(expression);
+            }
+
+            var errors = ValidateAdditionalFeatureCompatibility(expression.Column.AdditionalFeatures);
+            if (!string.IsNullOrEmpty(errors))
+            {
+                return errors;
+            }
+
+            return GenerateAlterComputedColumn(expression);
+        }
+
+        /// <summary>
+        /// Drops a computed column and adds it again with the new expression, because <c>ALTER COLUMN</c> can't change one.
+        /// </summary>
+        /// <remarks>
+        /// A column that isn't computed holds values that dropping it would delete, so the statement raises an error instead.
+        /// It is a single <c>IF ... ELSE</c>, so a condition can be put in front of it.
+        /// </remarks>
+        private protected string GenerateAlterComputedColumn(AlterColumnExpression expression)
+        {
+            CompatibilityMode.HandleCompatibility("SQL Server can't alter a computed column, or make an existing column computed. Delete the column and create it again");
+
+            var tableName = Quoter.QuoteTableName(expression.TableName, expression.SchemaName);
+            var columnName = Quoter.QuoteColumnName(expression.Column.Name);
+            var tableLiteral = FormatHelper.FormatSqlEscape(tableName);
+
+            var builder = new StringBuilder();
+            builder.AppendLine($"IF COLUMNPROPERTY(OBJECT_ID(N'{tableLiteral}'), N'{FormatHelper.FormatSqlEscape(Quoter.UnQuote(expression.Column.Name))}', 'IsComputed') = 1");
+            builder.AppendLine("BEGIN");
+            builder.AppendLine(FormatStatement(DropColumn, tableName, columnName));
+            builder.AppendLine(FormatStatement(AddColumn, tableName, Column.Generate(expression.Column)));
+            builder.AppendLine("END");
+            builder.AppendLine("ELSE");
+            builder.Append(FormatStatement(
+                "RAISERROR(N'%s is not a computed column of %s. Delete the column and create it again to make it computed.', 16, 1, N'{0}', N'{1}')",
+                FormatHelper.FormatSqlEscape(columnName),
+                tableLiteral));
+            return builder.ToString();
+        }
+
+        /// <inheritdoc />
         public override string GeneratorId => GeneratorIdConstants.SqlServer2000;
 
         /// <inheritdoc />

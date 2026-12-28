@@ -26,7 +26,7 @@ public class CreateOrdersWithTotal : Migration
             .WithColumn("Id").AsInt32().NotNullable().PrimaryKey().Identity()
             .WithColumn("Subtotal").AsDecimal(10, 2).NotNullable()
             .WithColumn("Tax").AsDecimal(10, 2).NotNullable()
-            .WithColumn("Total").AsDecimal(10, 2).Nullable().Computed("Subtotal + Tax");
+            .WithColumn("Total").AsDecimal(10, 2).Computed("Subtotal + Tax");
         #endregion ComputedColumn
     }
 

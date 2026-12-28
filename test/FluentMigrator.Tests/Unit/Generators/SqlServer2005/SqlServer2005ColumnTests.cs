@@ -19,6 +19,8 @@
 using System;
 using System.Linq;
 
+using FluentMigrator.Exceptions;
+using FluentMigrator.Runner;
 using FluentMigrator.Runner.Generators.SqlServer;
 using NUnit.Framework;
 
@@ -351,7 +353,7 @@ namespace FluentMigrator.Tests.Unit.Generators.SqlServer2005
             var expression = GeneratorTestHelper.GetCreateColumnExpressionWithComputed();
             
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE [dbo].[TestTable1] ADD [TestColumn1] AS (Price * Quantity) NOT NULL;");
+            result.ShouldBe("ALTER TABLE [dbo].[TestTable1] ADD [TestColumn1] AS (Price * Quantity);");
         }
 
         [Test]
@@ -369,7 +371,7 @@ namespace FluentMigrator.Tests.Unit.Generators.SqlServer2005
             var expression = GeneratorTestHelper.GetAlterColumnExpressionWithComputed();
             
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE [dbo].[TestTable1] ALTER COLUMN [TestColumn1] AS (Price * Quantity) NOT NULL;");
+            result.ShouldBe(DropAndAddComputedColumn("AS (Price * Quantity)"));
         }
 
         [Test]
@@ -378,7 +380,82 @@ namespace FluentMigrator.Tests.Unit.Generators.SqlServer2005
             var expression = GeneratorTestHelper.GetAlterColumnExpressionWithStoredComputed();
             
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE [dbo].[TestTable1] ALTER COLUMN [TestColumn1] AS (Price * Quantity) PERSISTED NOT NULL;");
+            result.ShouldBe(DropAndAddComputedColumn("AS (Price * Quantity) PERSISTED NOT NULL"));
+        }
+
+        [Test]
+        public void CanCreateNotNullableColumnWithComputedExpression()
+        {
+            var expression = GeneratorTestHelper.GetCreateColumnExpressionWithComputed();
+            expression.Column.IsNullable = false;
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("ALTER TABLE [dbo].[TestTable1] ADD [TestColumn1] AS (Price * Quantity) NOT NULL;");
+        }
+
+        [Test]
+        public void CanCreateTableWithComputedColumn()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithComputedColumn();
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE [dbo].[TestTable1] ([Price] DECIMAL(10,2) NOT NULL, [Quantity] INT NOT NULL, [Total] AS (Price * Quantity));");
+        }
+
+        [Test]
+        public void AlterColumnWithComputedExpressionThrowsInStrictMode()
+        {
+            var expression = GeneratorTestHelper.GetAlterColumnExpressionWithComputed();
+            Generator.CompatibilityMode = CompatibilityMode.STRICT;
+
+            Assert.Throws<DatabaseOperationNotSupportedException>(() => Generator.Generate(expression));
+        }
+
+        [Test]
+        public void AlterColumnWithComputedExpressionEscapesNames()
+        {
+            var expression = GeneratorTestHelper.GetAlterColumnExpressionWithComputed();
+            expression.TableName = "Test'Table";
+            expression.Column.Name = "i'd";
+
+            var result = Generator.Generate(expression);
+            result.ShouldStartWith("IF COLUMNPROPERTY(OBJECT_ID(N'[dbo].[Test''Table]'), N'i''d', 'IsComputed') = 1");
+            result.ShouldContain("ALTER TABLE [dbo].[Test'Table] DROP COLUMN [i'd];");
+            result.ShouldEndWith("16, 1, N'[i''d]', N'[dbo].[Test''Table]');");
+        }
+
+        [Test]
+        public void CanAlterColumnIfExistsWithComputedExpression()
+        {
+            var expression = GeneratorTestHelper.GetAlterColumnExpressionWithComputed();
+            expression.IfExists = true;
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("IF OBJECT_ID('[dbo].[TestTable1]','U') IS NOT NULL " + DropAndAddComputedColumn("AS (Price * Quantity)"));
+        }
+
+        [Test]
+        public void AlterColumnWithComputedExpressionAddsTheDescriptionToTheNewColumn()
+        {
+            var expression = GeneratorTestHelper.GetAlterColumnExpressionWithComputed();
+            expression.Column.ColumnDescription = "Price for all items";
+
+            var result = Generator.Generate(expression);
+            result.ShouldStartWith(DropAndAddComputedColumn("AS (Price * Quantity)") + Environment.NewLine + "GO" + Environment.NewLine);
+            result.ShouldContain("Price for all items");
+        }
+
+        private static string DropAndAddComputedColumn(string definition)
+        {
+            return string.Join(
+                Environment.NewLine,
+                "IF COLUMNPROPERTY(OBJECT_ID(N'[dbo].[TestTable1]'), N'TestColumn1', 'IsComputed') = 1",
+                "BEGIN",
+                "ALTER TABLE [dbo].[TestTable1] DROP COLUMN [TestColumn1];",
+                $"ALTER TABLE [dbo].[TestTable1] ADD [TestColumn1] {definition};",
+                "END",
+                "ELSE",
+                "RAISERROR(N'%s is not a computed column of %s. Delete the column and create it again to make it computed.', 16, 1, N'[TestColumn1]', N'[dbo].[TestTable1]');");
         }
     }
 }
