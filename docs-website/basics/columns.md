@@ -48,13 +48,23 @@ The expression goes into the SQL as you write it. FluentMigrator quotes column n
 
 ### Basic Computed Column
 
-This example is for SQL Server, which allows a NOT NULL computed column only if it is persisted. That is why it calls `Nullable()`:
+This example is for SQL Server, which allows a NOT NULL computed column only if it is persisted, so don't call `NotNullable()` on one that isn't:
 
 <<< @/examples/columns/ComputedColumn.cs#ComputedColumn
 
 ### Persisted Computed Column
 
 <<< @/examples/columns/StoredComputedColumn.cs#StoredComputedColumn
+
+### Changing a Computed Column on SQL Server
+
+SQL Server can't alter a computed column. In `LOOSE` compatibility mode, the default, `Alter.Column(...).Computed(...)` drops the column and creates it again with the new expression, so:
+
+- The column moves to the end of the table, and a description that the migration doesn't set again is lost.
+- If an index or a constraint uses the column, the migration fails. Delete the index or constraint first, and create it again afterwards.
+- If the column isn't computed yet, the migration fails, because dropping the column would delete its values. Delete it yourself and create it again.
+
+In `STRICT` compatibility mode, it throws a `DatabaseOperationNotSupportedException`.
 
 ## Documentation and Descriptions
 

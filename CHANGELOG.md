@@ -113,6 +113,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- SQL Server: `Computed(...)` no longer writes `NOT NULL` for a column that isn't stored, unless the migration calls `NotNullable()`. SQL Server rejected it (Issue #2605)
+- SQL Server: `Alter.Column(...).Computed(...)` drops a computed column and creates it again with the new expression, and fails if the column isn't computed, so its values aren't deleted. In strict compatibility mode it throws `DatabaseOperationNotSupportedException`. Before, it wrote an `ALTER COLUMN ... AS`, which isn't valid T-SQL (Issue #2605)
 - Migration elapsed-time logs include every expression in both directions, including batched inserts. Each expression uses an independent disposable performance-logging scope, so it cannot reset the migration total (Issue #1667, PR #2525).
 
 - .NET 11: `FluentMigrator.DotNet.Cli`, `FluentMigrator.MSBuild` and `FluentMigrator.Runner.SqlServer` target `net11.0` (Issue #2430)

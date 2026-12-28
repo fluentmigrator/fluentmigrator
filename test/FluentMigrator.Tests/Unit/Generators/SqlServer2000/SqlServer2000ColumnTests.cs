@@ -19,6 +19,8 @@
 using System;
 using System.Linq;
 
+using FluentMigrator.Exceptions;
+using FluentMigrator.Runner;
 using FluentMigrator.Runner.Generators.SqlServer;
 using NUnit.Framework;
 
@@ -330,7 +332,7 @@ namespace FluentMigrator.Tests.Unit.Generators.SqlServer2000
             var expression = GeneratorTestHelper.GetCreateColumnExpressionWithComputed();
             
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE [TestTable1] ADD [TestColumn1] AS (Price * Quantity) NOT NULL;");
+            result.ShouldBe("ALTER TABLE [TestTable1] ADD [TestColumn1] AS (Price * Quantity);");
         }
 
         [Test]
@@ -348,7 +350,7 @@ namespace FluentMigrator.Tests.Unit.Generators.SqlServer2000
             var expression = GeneratorTestHelper.GetAlterColumnExpressionWithComputed();
             
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE [TestTable1] ALTER COLUMN [TestColumn1] AS (Price * Quantity) NOT NULL;");
+            result.ShouldBe(DropAndAddComputedColumn("AS (Price * Quantity)"));
         }
 
         [Test]
@@ -357,7 +359,61 @@ namespace FluentMigrator.Tests.Unit.Generators.SqlServer2000
             var expression = GeneratorTestHelper.GetAlterColumnExpressionWithStoredComputed();
             
             var result = Generator.Generate(expression);
-            result.ShouldBe("ALTER TABLE [TestTable1] ALTER COLUMN [TestColumn1] AS (Price * Quantity) PERSISTED NOT NULL;");
+            result.ShouldBe(DropAndAddComputedColumn("AS (Price * Quantity) PERSISTED NOT NULL"));
+        }
+
+        [Test]
+        public void CanCreateNotNullableColumnWithComputedExpression()
+        {
+            var expression = GeneratorTestHelper.GetCreateColumnExpressionWithComputed();
+            expression.Column.IsNullable = false;
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("ALTER TABLE [TestTable1] ADD [TestColumn1] AS (Price * Quantity) NOT NULL;");
+        }
+
+        [Test]
+        public void CanCreateTableWithComputedColumn()
+        {
+            var expression = GeneratorTestHelper.GetCreateTableWithComputedColumn();
+
+            var result = Generator.Generate(expression);
+            result.ShouldBe("CREATE TABLE [TestTable1] ([Price] DECIMAL(10,2) NOT NULL, [Quantity] INT NOT NULL, [Total] AS (Price * Quantity));");
+        }
+
+        [Test]
+        public void AlterColumnWithComputedExpressionThrowsInStrictMode()
+        {
+            var expression = GeneratorTestHelper.GetAlterColumnExpressionWithComputed();
+            Generator.CompatibilityMode = CompatibilityMode.STRICT;
+
+            Assert.Throws<DatabaseOperationNotSupportedException>(() => Generator.Generate(expression));
+        }
+
+        [Test]
+        public void AlterColumnWithComputedExpressionEscapesNames()
+        {
+            var expression = GeneratorTestHelper.GetAlterColumnExpressionWithComputed();
+            expression.TableName = "Test'Table";
+            expression.Column.Name = "i'd";
+
+            var result = Generator.Generate(expression);
+            result.ShouldStartWith("IF COLUMNPROPERTY(OBJECT_ID(N'[Test''Table]'), N'i''d', 'IsComputed') = 1");
+            result.ShouldContain("ALTER TABLE [Test'Table] DROP COLUMN [i'd];");
+            result.ShouldEndWith("16, 1, N'[i''d]', N'[Test''Table]');");
+        }
+
+        private static string DropAndAddComputedColumn(string definition)
+        {
+            return string.Join(
+                Environment.NewLine,
+                "IF COLUMNPROPERTY(OBJECT_ID(N'[TestTable1]'), N'TestColumn1', 'IsComputed') = 1",
+                "BEGIN",
+                "ALTER TABLE [TestTable1] DROP COLUMN [TestColumn1];",
+                $"ALTER TABLE [TestTable1] ADD [TestColumn1] {definition};",
+                "END",
+                "ELSE",
+                "RAISERROR(N'%s is not a computed column of %s. Delete the column and create it again to make it computed.', 16, 1, N'[TestColumn1]', N'[TestTable1]');");
         }
     }
 }
