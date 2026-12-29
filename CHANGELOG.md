@@ -152,7 +152,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - SAP HANA: description SQL quotes the table and column names with the generator's quoter, doubles apostrophes in the description, ends each `COMMENT ON` with `;`, and runs a statement and its descriptions as separate commands, with a line holding only `;` between them, instead of in a `BEGIN … END;` block. HANA rejected the block, so every `Create.Table`, `Create.Column` and `Alter.Column` with a description failed; an anonymous block (`DO BEGIN … END`) doesn't take `COMMENT ON` or `ALTER TABLE` either. `Alter.Table(...).WithDescription()` named a mixed-case table that didn't exist, and a description containing `'` ended the string literal (Issue #2473; PR #2488 by @Asimmirzac)
 - `dotnet fm ... -p OracleManaged` finds its generator. It failed with "A migration generator with the ID OracleManaged couldn't be found" (PR #2269 by @bdariusb; the processor registration that change broke before release was fixed in PR #2313 by @PhenX)
 - Every processor ID and alias finds a generator. When no generator has the processor's ID, the runner uses the generator that the processor itself uses. Before, 17 of the names `Migrate.exe` accepts, among them `Oracle12cManaged`, `DotConnectOracle`, `IBM DB2`, `MySQL 5` and `PostgreSQL92`, failed with "A migration generator with the ID ... couldn't be found". `dotnet-fm` and the MSBuild task failed the same way (Issue #2576; PR #2577)
-- `dotnet-fm` uses the SQL dialect selected by `--generator` for scripts, previews and migrations. Previously the processor's default dialect could silently change the generated SQL. For example, `-p PostgreSQL11_0 --generator PostgreSQL15_0` omitted `NULLS NOT DISTINCT` from unique indexes. SQL Server batch separators in output files now follow the selected dialect too (Issue #2622)
+- `dotnet-fm` uses the SQL dialect selected by `--generator` for scripts, previews and migrations. Previously the processor's default dialect could silently change the generated SQL. For example, `-p PostgreSQL11_0 --generator PostgreSQL15_0` omitted `NULLS NOT DISTINCT` from unique indexes. SQL Server batch separators in output files now follow the selected dialect too (Issue #2622, PR #2624)
 - The runner no longer rolls back a transaction that the processor already has open when it checks the connection. To test the connection, it began a transaction and rolled it back. When a transaction was already open, that rollback ended the existing transaction, and the migrations then ran in transactions of their own. The check is now skipped when `IMigrationProcessor.HasTransaction()` returns `true` (PR #2267 by @concept-hf)
 - SQL Server: `Alter.Table(...).AddColumn(...).PrimaryKey()` adds the primary key, written as `ALTER TABLE ... ADD [c] ... CONSTRAINT [PK_Name] PRIMARY KEY`, or `PRIMARY KEY` when the key is unnamed. Before, the key was left out of the statement without an error (Issue #1438; PR #2247 by @Copilot)
 - Snowflake: `AsString(n)` accepts lengths up to 134,217,728, Snowflake's `VARCHAR` maximum. It threw `NotSupportedException` above 4,194,304 (Issue #2240; PR #2246 by @Copilot)
@@ -203,7 +203,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - RaphaelFakhri (PRs #2384, #2385, #2399, #2401, #2402, #2403, #2404, #2405, #2426, #2438)
 - ScottishTapWater (PR #2457)
 - Sherif-Ahmed (PR #2268)
-- stefanraito
+- stefanraito (PR #2624)
 - TohruSu (PR #2479)
 - toftalisk (PR #2464)
 - toondedo (PR #2292)
