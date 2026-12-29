@@ -167,6 +167,19 @@ namespace FluentMigrator.Runner.Processors
         /// </summary>
         internal bool SuppressTransactionLogging { get; set; }
 
+        internal override void SelectGenerator(IMigrationGenerator generator)
+        {
+            if (ReferenceEquals(Generator, generator))
+                return;
+
+            if (Transaction is not null || _scriptWriter?.IsTransactionOpen == true)
+                throw new InvalidOperationException("Cannot change the SQL generator during a transaction.");
+
+            // Reading ScriptsTransactions can initialize the writer before processor selection.
+            base.SelectGenerator(generator);
+            _scriptWriter = new SqlScriptWriter(generator, Logger, Options, () => generator.GeneratorId ?? DatabaseType);
+        }
+
         [NotNull]
         private SqlScriptWriter ScriptWriter =>
             _scriptWriter ??= new SqlScriptWriter(Generator, Logger, Options, () => DatabaseType);

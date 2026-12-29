@@ -44,8 +44,8 @@ namespace FluentMigrator.DotNet.Cli
         {
             var conventionSet = new DefaultConventionSet(defaultSchemaName: options.SchemaName, options.WorkingDirectory);
 
-            var targetIsSqlServer = !string.IsNullOrEmpty(options.ProcessorType)
-             && options.ProcessorType.StartsWith("sqlserver", StringComparison.OrdinalIgnoreCase);
+            var dialect = string.IsNullOrEmpty(options.GeneratorType) ? options.ProcessorType : options.GeneratorType;
+            var targetIsSqlServer = dialect?.StartsWith("sqlserver", StringComparison.OrdinalIgnoreCase) == true;
 
             services
                 .AddLogging(lb =>

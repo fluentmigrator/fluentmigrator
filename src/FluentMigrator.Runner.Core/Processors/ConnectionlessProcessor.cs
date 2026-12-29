@@ -103,13 +103,22 @@ namespace FluentMigrator.Runner.Processors
             [NotNull] ILogger logger,
             [NotNull] IOptionsSnapshot<ProcessorOptions> options,
             [NotNull] IReadOnlyCollection<string> processorIds)
+            : this(generatorAccessor.Generator, logger, options, processorIds, scriptDialect: null)
+        {
+        }
+
+        internal ConnectionlessProcessor(
+            [NotNull] IMigrationGenerator generator,
+            [NotNull] ILogger logger,
+            [NotNull] IOptionsSnapshot<ProcessorOptions> options,
+            [NotNull] IReadOnlyCollection<string> processorIds,
+            [CanBeNull] string scriptDialect)
         {
             _logger = logger;
-            var generator = generatorAccessor.Generator;
             DatabaseType = processorIds.FirstOrDefault() ?? generator.GeneratorId;
             DatabaseTypeAliases = processorIds.Count == 0 ? Array.Empty<string>() : processorIds.Skip(1).ToArray();
             Generator = generator;
-            _scriptWriter = new SqlScriptWriter(generator, logger, options?.Value, () => DatabaseType);
+            _scriptWriter = new SqlScriptWriter(generator, logger, options?.Value, () => scriptDialect ?? DatabaseType);
         }
 
         /// <summary>

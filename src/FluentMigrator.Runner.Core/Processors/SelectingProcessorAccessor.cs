@@ -49,8 +49,9 @@ namespace FluentMigrator.Runner.Processors
         {
             var procs = processors.ToList();
 
+            var generatorId = generatorSelectorOptions.Value.GeneratorId;
             var processorId = string.IsNullOrEmpty(options.Value.ProcessorId)
-                ? generatorSelectorOptions.Value.GeneratorId
+                ? generatorId
                 : options.Value.ProcessorId;
 
             IMigrationProcessor foundProcessor;
@@ -80,19 +81,29 @@ namespace FluentMigrator.Runner.Processors
             // id, and the real processor would then connect and run every migration again (#2527).
             var connectionFactory = serviceProvider.GetRequiredService<IMigrationConnectionFactory>();
             var noConnection = serviceProvider.GetService<IOptions<RunnerOptions>>()?.Value.NoConnection == true;
-            if (noConnection || !connectionFactory.HasConnection)
+            if (foundProcessor is ProcessorBase processorBase)
             {
-                if (foundProcessor is ProcessorBase processorBase)
+                // Keep the processor's own generator unless the caller explicitly selected a dialect.
+                var generator = string.IsNullOrEmpty(generatorId)
+                    ? null
+                    : serviceProvider.GetRequiredService<IGeneratorAccessor>().Generator;
+
+                if (noConnection || !connectionFactory.HasConnection)
                 {
                     var databaseIds = new List<string> { processorBase.DatabaseType };
                     databaseIds.AddRange(processorBase.DatabaseTypeAliases);
 
                     var processorOptions = serviceProvider.GetRequiredService<IOptionsSnapshot<ProcessorOptions>>();
                     foundProcessor = new ConnectionlessProcessor(
-                        new PassThroughGeneratorAccessor(processorBase.Generator),
+                        generator ?? processorBase.Generator,
                         processorBase.Logger,
                         processorOptions,
-                        databaseIds);
+                        databaseIds,
+                        generator?.GeneratorId);
+                }
+                else if (generator is not null)
+                {
+                    processorBase.SelectGenerator(generator);
                 }
             }
 
@@ -144,17 +155,6 @@ namespace FluentMigrator.Runner.Processors
             }
 
             return null;
-        }
-
-        private class PassThroughGeneratorAccessor : IGeneratorAccessor
-        {
-            public PassThroughGeneratorAccessor(IMigrationGenerator generator)
-            {
-                Generator = generator;
-            }
-
-            /// <inheritdoc />
-            public IMigrationGenerator Generator { get; }
         }
     }
 }
