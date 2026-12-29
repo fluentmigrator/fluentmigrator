@@ -63,6 +63,7 @@ namespace FluentMigrator.Tests.Unit.ConnectionlessPreview
             yield return Case("Postgres10_0", builder => builder.AddPostgres10_0());
             yield return Case("Postgres11_0", builder => builder.AddPostgres11_0());
             yield return Case("Postgres15_0", builder => builder.AddPostgres15_0());
+            yield return Case("Postgres18_0", builder => builder.AddPostgres18_0());
             yield return Case("Redshift", builder => builder.AddRedshift());
             yield return Case("Snowflake", builder => builder.AddSnowflake());
             yield return Case("SQLite", builder => builder.AddSQLite());

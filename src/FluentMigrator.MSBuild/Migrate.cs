@@ -287,37 +287,9 @@ namespace FluentMigrator.MSBuild
 
         private static IServiceCollection CreateCoreServices()
         {
-            var services = new ServiceCollection()
+            return new ServiceCollection()
                 .AddFluentMigratorCore()
-                .ConfigureRunner(
-                    builder => builder
-                        .AddDb2()
-                        .AddDb2ISeries()
-                        .AddDotConnectOracle()
-                        .AddDotConnectOracle12C()
-                        .AddFirebird()
-                        .AddMySql4()
-                        .AddMySql5()
-                        .AddMySql8()
-                        .AddOracle()
-                        .AddOracle12C()
-                        .AddOracleManaged()
-                        .AddOracle12CManaged()
-                        .AddPostgres()
-                        .AddPostgres92()
-                        .AddRedshift()
-                        .AddSnowflake()
-                        .AddSQLite()
-                        .AddSqlServer()
-                        .AddSqlServer2000()
-                        .AddSqlServer2005()
-                        .AddSqlServer2008()
-                        .AddSqlServer2012()
-                        .AddSqlServer2014()
-                        .AddSqlServer2016()
-
-                        );
-            return services;
+                .ConfigureRunner(builder => builder.AddAllDatabases());
         }
     }
 }

@@ -138,13 +138,15 @@ namespace FluentMigrator.Tests.Unit.Runners
         }
 
         /// <summary>
-        /// These processors have no generator with the same ID, so the task failed with "A migration generator with the
-        /// ID ... couldn't be found" (#2576).
+        /// The Oracle drivers have no generator with the same ID (#2576). PostgreSQL 15 must remain
+        /// selectable when the default PostgreSQL dialect advances to 18 (#2496).
         /// </summary>
-        [TestCase("Oracle12cManaged")]
-        [TestCase("DotConnectOracle")]
-        [TestCase("DotConnectOracle12c")]
-        public void ProcessorWithoutGeneratorOfTheSameIdWritesTheScript(string database)
+        [TestCase("Oracle12cManaged", "CREATE TABLE Users")]
+        [TestCase("DotConnectOracle", "CREATE TABLE Users")]
+        [TestCase("DotConnectOracle12c", "CREATE TABLE Users")]
+        [TestCase(ProcessorIdConstants.PostgreSQL15_0, "CREATE TABLE \"public\".\"Users\"")]
+        [TestCase(ProcessorIdConstants.PostgreSQL18_0, "CREATE TABLE \"public\".\"Users\"")]
+        public void SelectedProcessorWritesTheScript(string database, string expectedSql)
         {
             var outputFileName = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"msbuild-{database}.sql");
             var messages = new List<string>();
@@ -172,7 +174,7 @@ namespace FluentMigrator.Tests.Unit.Runners
 
                 var log = string.Join(Environment.NewLine, messages);
                 succeeded.ShouldBeTrue(log);
-                File.ReadAllText(outputFileName).ShouldContain("CREATE TABLE Users", customMessage: log);
+                File.ReadAllText(outputFileName).ShouldContain(expectedSql, customMessage: log);
             }
             finally
             {

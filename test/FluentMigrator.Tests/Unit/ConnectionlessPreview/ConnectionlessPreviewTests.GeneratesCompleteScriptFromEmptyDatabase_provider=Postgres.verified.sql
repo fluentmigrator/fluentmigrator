@@ -1,5 +1,5 @@
-﻿-- Processor: PostgreSQL15_0
--- Generator: Postgres15_0Generator
+﻿-- Processor: PostgreSQL18_0
+-- Generator: Postgres18_0Generator
 
 BEGIN;
 CREATE TABLE "public"."VersionInfo" ("Version" bigint NOT NULL);

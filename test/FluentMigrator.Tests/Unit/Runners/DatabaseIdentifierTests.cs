@@ -50,6 +50,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 using NUnit.Framework;
 
+using Shouldly;
+
 namespace FluentMigrator.Tests.Unit.Runners
 {
     [TestFixture]
@@ -72,6 +74,7 @@ namespace FluentMigrator.Tests.Unit.Runners
         [TestCase(typeof(Postgres10_0Processor), typeof(Postgres10_0Generator), ProcessorIdConstants.PostgreSQL10_0, GeneratorIdConstants.PostgreSQL10_0)]
         [TestCase(typeof(Postgres11_0Processor), typeof(Postgres11_0Generator), ProcessorIdConstants.PostgreSQL11_0, GeneratorIdConstants.PostgreSQL11_0)]
         [TestCase(typeof(Postgres15_0Processor), typeof(Postgres15_0Generator), ProcessorIdConstants.PostgreSQL15_0, GeneratorIdConstants.PostgreSQL15_0)]
+        [TestCase(typeof(Postgres18_0Processor), typeof(Postgres18_0Generator), ProcessorIdConstants.PostgreSQL18_0, GeneratorIdConstants.PostgreSQL18_0)]
         [TestCase(typeof(RedshiftProcessor), typeof(RedshiftGenerator), ProcessorIdConstants.Redshift, GeneratorIdConstants.Redshift)]
         [TestCase(typeof(SnowflakeProcessor), typeof(SnowflakeGenerator), ProcessorIdConstants.Snowflake, GeneratorIdConstants.Snowflake)]
         [TestCase(typeof(SQLiteProcessor), typeof(SQLiteGenerator), ProcessorIdConstants.SQLite, GeneratorIdConstants.SQLite)]
@@ -106,10 +109,12 @@ namespace FluentMigrator.Tests.Unit.Runners
         // PostgreSQL, generic "Postgres" alias (issue #2305: "dotnet fm migrate -p Postgres" must select the latest version)
         [TestCase(typeof(Postgres10_0Processor), typeof(Postgres10_0Generator), ProcessorIdConstants.PostgreSQL10_0, GeneratorIdConstants.PostgreSQL10_0, ProcessorIdConstants.Postgres, GeneratorIdConstants.Postgres, false)]
         [TestCase(typeof(Postgres11_0Processor), typeof(Postgres11_0Generator), ProcessorIdConstants.PostgreSQL11_0, GeneratorIdConstants.PostgreSQL11_0, ProcessorIdConstants.Postgres, GeneratorIdConstants.Postgres, false)]
-        [TestCase(typeof(Postgres15_0Processor), typeof(Postgres15_0Generator), ProcessorIdConstants.PostgreSQL15_0, GeneratorIdConstants.PostgreSQL15_0, ProcessorIdConstants.Postgres, GeneratorIdConstants.Postgres, true)]
+        [TestCase(typeof(Postgres15_0Processor), typeof(Postgres15_0Generator), ProcessorIdConstants.PostgreSQL15_0, GeneratorIdConstants.PostgreSQL15_0, ProcessorIdConstants.Postgres, GeneratorIdConstants.Postgres, false)]
+        [TestCase(typeof(Postgres18_0Processor), typeof(Postgres18_0Generator), ProcessorIdConstants.PostgreSQL18_0, GeneratorIdConstants.PostgreSQL18_0, ProcessorIdConstants.Postgres, GeneratorIdConstants.Postgres, true)]
         [TestCase(typeof(Postgres10_0Processor), typeof(Postgres10_0Generator), ProcessorIdConstants.PostgreSQL10_0, GeneratorIdConstants.PostgreSQL10_0, ProcessorIdConstants.PostgreSQL, GeneratorIdConstants.PostgreSQL, false)]
         [TestCase(typeof(Postgres11_0Processor), typeof(Postgres11_0Generator), ProcessorIdConstants.PostgreSQL11_0, GeneratorIdConstants.PostgreSQL11_0, ProcessorIdConstants.PostgreSQL, GeneratorIdConstants.PostgreSQL, false)]
-        [TestCase(typeof(Postgres15_0Processor), typeof(Postgres15_0Generator), ProcessorIdConstants.PostgreSQL15_0, GeneratorIdConstants.PostgreSQL15_0, ProcessorIdConstants.PostgreSQL, GeneratorIdConstants.PostgreSQL, true)]
+        [TestCase(typeof(Postgres15_0Processor), typeof(Postgres15_0Generator), ProcessorIdConstants.PostgreSQL15_0, GeneratorIdConstants.PostgreSQL15_0, ProcessorIdConstants.PostgreSQL, GeneratorIdConstants.PostgreSQL, false)]
+        [TestCase(typeof(Postgres18_0Processor), typeof(Postgres18_0Generator), ProcessorIdConstants.PostgreSQL18_0, GeneratorIdConstants.PostgreSQL18_0, ProcessorIdConstants.PostgreSQL, GeneratorIdConstants.PostgreSQL, true)]
         // SQL Server
         [TestCase(typeof(SqlServer2000Processor), typeof(SqlServer2000Generator), ProcessorIdConstants.SqlServer2000, GeneratorIdConstants.SqlServer2000, ProcessorIdConstants.SqlServer, GeneratorIdConstants.SqlServer,  false)]
         [TestCase(typeof(SqlServer2005Processor), typeof(SqlServer2005Generator), ProcessorIdConstants.SqlServer2005, GeneratorIdConstants.SqlServer2005, ProcessorIdConstants.SqlServer, GeneratorIdConstants.SqlServer, false)]
@@ -127,6 +132,40 @@ namespace FluentMigrator.Tests.Unit.Runners
             var generatorMatcher = isLatestVersion ? Is.EqualTo(generatorId) : Is.Not.EqualTo(generatorId);
             Assert.That(migrationProcessorAccessor.Processor.DatabaseType, processorMatcher);
             Assert.That(migrationGeneratorAccessor.Generator.GeneratorId, generatorMatcher);
+        }
+
+        [TestCase(ProcessorIdConstants.Postgres, ProcessorIdConstants.PostgreSQL18_0)]
+        [TestCase(ProcessorIdConstants.PostgreSQL18_0, ProcessorIdConstants.PostgreSQL18_0)]
+        [TestCase(ProcessorIdConstants.PostgreSQL15_0, ProcessorIdConstants.PostgreSQL15_0)]
+        public void AddAllDatabasesSelectsTheLatestOrPinnedPostgresDialect(string processorId, string expectedId)
+        {
+            using var services = new ServiceCollection()
+                .AddFluentMigratorCore()
+                .ConfigureRunner(builder => builder.AddAllDatabases())
+                .Configure<SelectingProcessorAccessorOptions>(opt => opt.ProcessorId = processorId)
+                .BuildServiceProvider();
+            using var scope = services.CreateScope();
+
+            var processor = scope.ServiceProvider.GetRequiredService<IProcessorAccessor>().Processor;
+            var generator = scope.ServiceProvider.GetRequiredService<IGeneratorAccessor>().Generator;
+            processor.DatabaseType.ShouldBe(expectedId);
+            generator.GeneratorId.ShouldBe(expectedId);
+        }
+
+        [Test]
+        public void CanPinThePostgres15ProcessorAndGeneratorInProcess()
+        {
+            using var services = new ServiceCollection()
+                .AddFluentMigratorCore()
+                .ConfigureRunner(builder => builder.AddPostgres15_0())
+                .Configure<SelectingProcessorAccessorOptions>(opt => opt.ProcessorId = ProcessorIdConstants.PostgreSQL15_0)
+                .Configure<SelectingGeneratorAccessorOptions>(opt => opt.GeneratorId = GeneratorIdConstants.PostgreSQL15_0)
+                .BuildServiceProvider();
+            using var scope = services.CreateScope();
+
+            var processor = scope.ServiceProvider.GetRequiredService<IProcessorAccessor>().Processor;
+            processor.DatabaseType.ShouldBe(ProcessorIdConstants.PostgreSQL15_0);
+            scope.ServiceProvider.GetRequiredService<IGeneratorAccessor>().Generator.ShouldBeOfType<Postgres15_0Generator>();
         }
 
         private IServiceProvider GetServiceProvider(string processorId, string generatorId)

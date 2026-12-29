@@ -183,16 +183,46 @@ namespace FluentMigrator.Tests.Integration.Processors.Postgres
         }
 
         [Test]
+        public void Postgres18CreatesAndReversesAnUnenforcedCheck()
+        {
+            IntegrationTestOptions.Postgres.IgnoreIfNotEnabled();
+            using var services = ServiceCollectionExtensions.CreateServices(addAssemblySource: false)
+                .ConfigureRunner(builder => builder.AddPostgres18_0()
+                    .WithGlobalConnectionString(IntegrationTestOptions.Postgres.ConnectionString))
+                .BuildServiceProvider();
+            using var scope = services.CreateScope();
+            var processor = scope.ServiceProvider.GetRequiredService<Postgres18_0Processor>();
+            using var table = new PostgresTestTable(processor, null, "code text");
+            if (table.Connection.PostgreSqlVersion.Major < 18)
+            {
+                Assert.Ignore("NOT ENFORCED for CHECK constraints requires PostgreSQL 18.");
+            }
+
+            var runner = (MigrationRunner)scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
+            var migration = new AddDisabledCodeConstraint(table.Name);
+            InsertCode(table, "abc");
+
+            runner.Up(migration);
+
+            processor.ConstraintExists(null, table.Name, ConstraintName).ShouldBeTrue();
+            InsertCode(table, "abc");
+
+            runner.Down(migration);
+
+            processor.ConstraintExists(null, table.Name, ConstraintName).ShouldBeFalse();
+        }
+
+        [Test]
         public void UnsupportedCreateLeavesTheMigrationUnappliedAndTheOriginalCheckEnforcedAfterRollback()
         {
             IntegrationTestOptions.Postgres.IgnoreIfNotEnabled();
             var versionTable = new TestVersionTableMetaData { SchemaName = "versions_" + Guid.NewGuid().ToString("N") };
             using var services = ServiceCollectionExtensions.CreateServices(addAssemblySource: false)
-                .ConfigureRunner(builder => builder.AddPostgres().WithGlobalConnectionString(IntegrationTestOptions.Postgres.ConnectionString)
+                .ConfigureRunner(builder => builder.AddPostgres15_0().WithGlobalConnectionString(IntegrationTestOptions.Postgres.ConnectionString)
                     .WithVersionTable(versionTable))
                 .BuildServiceProvider();
             using var scope = services.CreateScope();
-            var processor = scope.ServiceProvider.GetRequiredService<PostgresProcessor>();
+            var processor = scope.ServiceProvider.GetRequiredService<Postgres15_0Processor>();
             using var table = new PostgresTestTable(processor, null, "code text");
             var runner = (MigrationRunner)scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
             runner.Up(new AddCodeConstraint(table.Name, null));

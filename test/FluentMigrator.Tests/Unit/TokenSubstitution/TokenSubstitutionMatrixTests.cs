@@ -141,6 +141,7 @@ namespace FluentMigrator.Tests.Unit.TokenSubstitution
                 yield return new DialectCase($"Postgres10_0(ForceQuote={fq})", "Postgres", WithOptions(x => x.AddPostgres10_0()));
                 yield return new DialectCase($"Postgres11_0(ForceQuote={fq})", "Postgres", WithOptions(x => x.AddPostgres11_0()));
                 yield return new DialectCase($"Postgres15_0(ForceQuote={fq})", "Postgres", WithOptions(x => x.AddPostgres15_0()));
+                yield return new DialectCase($"Postgres18_0(ForceQuote={fq})", "Postgres", WithOptions(x => x.AddPostgres18_0()));
             }
 
             // --- SQLite: the only provider exposing all three switches independently.
