@@ -42,8 +42,14 @@ namespace FluentMigrator.Runner.Processors
     /// </summary>
     public abstract class ProcessorBase : IMigrationProcessor, IScriptingProcessor, ITransactionalDdlSupport
     {
-        /// <inheritdoc />
-        protected internal readonly IMigrationGenerator Generator;
+        /// <summary>
+        /// The SQL generator for this processor. The runner can select a different dialect
+        /// for the scoped processor before it starts processing expressions.
+        /// </summary>
+        protected internal IMigrationGenerator Generator;
+
+        internal virtual void SelectGenerator([NotNull] IMigrationGenerator generator)
+            => Generator = generator;
 
         /// <inheritdoc />
         public IQuoter Quoter => Generator.Quoter;
